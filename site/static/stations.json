@@ -1,0 +1,6767 @@
+{
+  "generated_utc": "2026-12-02T18:00:07Z",
+  "sources": {
+    "osuked": "https://raw.githubusercontent.com/OSUKED/Power-Station-Dictionary/shiro",
+    "elexon_bmu_ref": "https://data.elexon.co.uk/bmrs/api/v1/reference/bmunits/all",
+    "repd": "https://assets.publishing.service.gov.uk/media/6af42ff0a4004bdbe54e54a5/REPD_Publication_Q3_2026.csv",
+    "manual_overrides": "data/manual_bmu_overrides.json"
+  },
+  "stats": {
+    "station_count": 264,
+    "bmu_lookup_count": 1061,
+    "gsp_bmu_lookup_count": 1208
+  },
+  "stations": {
+    "aberdare-district-energy": {
+      "id": "aberdare-district-energy",
+      "name": "Aberdare District Energy",
+      "fuel": "OTHER",
+      "lat": 51.71118,
+      "lon": -3.44926,
+      "capacity_mw": 15.4,
+      "bmus": [
+        "E_ABERDARE"
+      ],
+      "ngc_bmus": [
+        "ABERU-1"
+      ],
+      "dno_region_id": 7
+    },
+    "aberdeen-bay": {
+      "id": "aberdeen-bay",
+      "name": "Aberdeen Bay",
+      "fuel": "WIND",
+      "lat": 57.2226,
+      "lon": -1.9728,
+      "capacity_mw": 99.0,
+      "bmus": [
+        "T_ABRBO-1"
+      ],
+      "ngc_bmus": [
+        "ABRBO-1"
+      ],
+      "dno_region_id": 1
+    },
+    "aberthaw-b": {
+      "id": "aberthaw-b",
+      "name": "Aberthaw B",
+      "fuel": "COAL",
+      "lat": 51.38731,
+      "lon": -3.40487,
+      "capacity_mw": null,
+      "bmus": [
+        "T_ABTH7",
+        "T_ABTH7G",
+        "T_ABTH8",
+        "T_ABTH8G",
+        "T_ABTH9",
+        "T_ABTH9G"
+      ],
+      "ngc_bmus": [
+        "ABTH7",
+        "ABTH7G",
+        "ABTH8",
+        "ABTH8G",
+        "ABTH9",
+        "ABTH9G"
+      ],
+      "dno_region_id": 7
+    },
+    "achlachan": {
+      "id": "achlachan",
+      "name": "Achlachan",
+      "fuel": "WIND",
+      "lat": 58.4479,
+      "lon": -3.4565,
+      "capacity_mw": 11.3,
+      "bmus": [
+        "C__PSMAR001"
+      ],
+      "ngc_bmus": [
+        "ACHLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "achruach-wind-farm": {
+      "id": "achruach-wind-farm",
+      "name": "AChruach Wind Farm",
+      "fuel": "WIND",
+      "lat": 56.34286,
+      "lon": -5.39372,
+      "capacity_mw": 48.3,
+      "bmus": [
+        "T_ACHRW-1"
+      ],
+      "ngc_bmus": [
+        "ACHRW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "afton": {
+      "id": "afton",
+      "name": "Afton",
+      "fuel": "WIND",
+      "lat": 55.3128,
+      "lon": -4.1691,
+      "capacity_mw": 50.0,
+      "bmus": [
+        "T_AFTOW-1"
+      ],
+      "ngc_bmus": [
+        "AFTOW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "aikengall-2-wind-farm-generation": {
+      "id": "aikengall-2-wind-farm-generation",
+      "name": "Aikengall 2 Wind Farm Generation",
+      "fuel": "WIND",
+      "lat": 55.92332,
+      "lon": -2.49299,
+      "capacity_mw": 227.2,
+      "bmus": [
+        "T_AKGLW-2",
+        "T_AKGLW-3"
+      ],
+      "ngc_bmus": [
+        "AKGLW-2",
+        "AKGLW-3"
+      ],
+      "dno_region_id": 2
+    },
+    "airies-windfarm": {
+      "id": "airies-windfarm",
+      "name": "Airies Windfarm",
+      "fuel": "WIND",
+      "lat": 54.9709,
+      "lon": -4.71344,
+      "capacity_mw": 38.0,
+      "bmus": [
+        "E_AIRSW-1"
+      ],
+      "ngc_bmus": [
+        "AIRSW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "aldershot-military-generator": {
+      "id": "aldershot-military-generator",
+      "name": "Aldershot Military Generator",
+      "fuel": "OTHER",
+      "lat": 51.2599,
+      "lon": 0.7598,
+      "capacity_mw": null,
+      "bmus": [
+        "E_ALDMG-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 14
+    },
+    "an-suidhe-windfarm": {
+      "id": "an-suidhe-windfarm",
+      "name": "An Suidhe Windfarm",
+      "fuel": "WIND",
+      "lat": 56.0659,
+      "lon": -5.44922,
+      "capacity_mw": 19.4,
+      "bmus": [
+        "T_ANSUW-1"
+      ],
+      "ngc_bmus": [
+        "ANSUW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "andershaw-wind-farm": {
+      "id": "andershaw-wind-farm",
+      "name": "Andershaw Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.51487,
+      "lon": -3.81416,
+      "capacity_mw": 35.0,
+      "bmus": [
+        "E_ASHWW-1"
+      ],
+      "ngc_bmus": [
+        "ASHWW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "arecleoch-windfarm": {
+      "id": "arecleoch-windfarm",
+      "name": "Arecleoch Windfarm",
+      "fuel": "WIND",
+      "lat": 55.14121,
+      "lon": -4.63623,
+      "capacity_mw": 120.0,
+      "bmus": [
+        "T_ARCHW-1"
+      ],
+      "ngc_bmus": [
+        "ARCHW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "assel-valley-wind-farm": {
+      "id": "assel-valley-wind-farm",
+      "name": "Assel Valley Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.22281,
+      "lon": -4.82565,
+      "capacity_mw": 26.0,
+      "bmus": [
+        "E_ASLVW-1"
+      ],
+      "ngc_bmus": [
+        "ASLVW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "auchrobert-wind-farm": {
+      "id": "auchrobert-wind-farm",
+      "name": "Auchrobert Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.62176,
+      "lon": -3.98868,
+      "capacity_mw": 36.0,
+      "bmus": [
+        "E_ABRTW-1"
+      ],
+      "ngc_bmus": [
+        "ABRTW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "bad-a-cheo": {
+      "id": "bad-a-cheo",
+      "name": "Bad a Cheo",
+      "fuel": "WIND",
+      "lat": 58.4194,
+      "lon": -3.4209,
+      "capacity_mw": 27.0,
+      "bmus": [
+        "T_BDCHW-1"
+      ],
+      "ngc_bmus": [
+        "BDCHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "baglan-bay": {
+      "id": "baglan-bay",
+      "name": "Baglan Bay",
+      "fuel": "CCGT",
+      "lat": 51.72022,
+      "lon": -5.03174,
+      "capacity_mw": 532.0,
+      "bmus": [
+        "T_BAGE-1",
+        "T_BAGE-2"
+      ],
+      "ngc_bmus": [
+        "BAGE-1",
+        "BAGE-2"
+      ],
+      "dno_region_id": 7
+    },
+    "baillie-wind-farm": {
+      "id": "baillie-wind-farm",
+      "name": "Baillie Wind Farm",
+      "fuel": "WIND",
+      "lat": 58.43048,
+      "lon": -4.37256,
+      "capacity_mw": 52.5,
+      "bmus": [
+        "E_BABAW-1"
+      ],
+      "ngc_bmus": [
+        "BABAW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "barking-2-mgt": {
+      "id": "barking-2-mgt",
+      "name": "Barking 2 MGT",
+      "fuel": "CCGT",
+      "lat": 51.55658,
+      "lon": 0.15381,
+      "capacity_mw": null,
+      "bmus": [
+        "T_BARK-1",
+        "T_BARKB2"
+      ],
+      "ngc_bmus": [
+        "BARK-1",
+        "BARKB2"
+      ],
+      "dno_region_id": 10
+    },
+    "barrow-offshore-windfarm": {
+      "id": "barrow-offshore-windfarm",
+      "name": "Barrow Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 53.98333,
+      "lon": -3.28333,
+      "capacity_mw": 90.0,
+      "bmus": [
+        "T_BOWLW-1"
+      ],
+      "ngc_bmus": [
+        "BOWLW-1"
+      ],
+      "dno_region_id": 3
+    },
+    "barry": {
+      "id": "barry",
+      "name": "Barry",
+      "fuel": "OCGT",
+      "lat": 51.37178,
+      "lon": -3.33984,
+      "capacity_mw": null,
+      "bmus": [
+        "E_AESB-1",
+        "E_BRYP-1"
+      ],
+      "ngc_bmus": [
+        "BRYP-1"
+      ],
+      "dno_region_id": 7
+    },
+    "beatrice": {
+      "id": "beatrice",
+      "name": "Beatrice",
+      "fuel": "WIND",
+      "lat": 58.1299,
+      "lon": -3.07,
+      "capacity_mw": 681.5,
+      "bmus": [
+        "T_BEATO-1",
+        "T_BEATO-2",
+        "T_BEATO-3",
+        "T_BEATO-4"
+      ],
+      "ngc_bmus": [
+        "BEATO-1",
+        "BEATO-2",
+        "BEATO-3",
+        "BEATO-4"
+      ],
+      "dno_region_id": 1
+    },
+    "beauly-cascade": {
+      "id": "beauly-cascade",
+      "name": "Beauly Cascade",
+      "fuel": "NPSHYD",
+      "lat": 57.4447,
+      "lon": -4.55259,
+      "capacity_mw": 93.5,
+      "bmus": [
+        "M_CAS-BEU01"
+      ],
+      "ngc_bmus": [
+        "CAS-BEU01"
+      ],
+      "dno_region_id": 1
+    },
+    "beinn-an-tuirc-2-windfarm": {
+      "id": "beinn-an-tuirc-2-windfarm",
+      "name": "Beinn An Tuirc 2 Windfarm",
+      "fuel": "WIND",
+      "lat": 55.68378,
+      "lon": -5.53711,
+      "capacity_mw": 95.7,
+      "bmus": [
+        "E_BTUIW-2",
+        "E_BTUIW-3"
+      ],
+      "ngc_bmus": [
+        "BTUIW-2",
+        "BTUIW-3"
+      ],
+      "dno_region_id": 1
+    },
+    "beinn-tharsuinn": {
+      "id": "beinn-tharsuinn",
+      "name": "Beinn Tharsuinn",
+      "fuel": "WIND",
+      "lat": 58.07788,
+      "lon": -4.42749,
+      "capacity_mw": 29.8,
+      "bmus": [
+        "E_BETHW-1"
+      ],
+      "ngc_bmus": [
+        "BETHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "beinneun-wind-farm": {
+      "id": "beinneun-wind-farm",
+      "name": "Beinneun Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.17556,
+      "lon": -4.78906,
+      "capacity_mw": 108.8,
+      "bmus": [
+        "T_BEINW-1"
+      ],
+      "ngc_bmus": [
+        "BEINW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "bentinck": {
+      "id": "bentinck",
+      "name": "Bentinck",
+      "fuel": "OTHER",
+      "lat": 53.09049,
+      "lon": -1.27014,
+      "capacity_mw": null,
+      "bmus": [
+        "E_BENIG-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 9
+    },
+    "berry-burn-windfarm": {
+      "id": "berry-burn-windfarm",
+      "name": "Berry Burn Windfarm",
+      "fuel": "WIND",
+      "lat": 57.36209,
+      "lon": -3.96606,
+      "capacity_mw": 62.7,
+      "bmus": [
+        "E_BRYBW-1"
+      ],
+      "ngc_bmus": [
+        "BRYBW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "bhlaraidh-windfarm-1": {
+      "id": "bhlaraidh-windfarm-1",
+      "name": "Bhlaraidh Windfarm 1",
+      "fuel": "WIND",
+      "lat": 57.22303,
+      "lon": -4.66892,
+      "capacity_mw": 108.1,
+      "bmus": [
+        "T_BHLAW-1"
+      ],
+      "ngc_bmus": [
+        "BHLAW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "black-law-wind-farm": {
+      "id": "black-law-wind-farm",
+      "name": "Black Law Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.59076,
+      "lon": -3.48267,
+      "capacity_mw": 187.0,
+      "bmus": [
+        "T_BLLA-1",
+        "T_BLLA-2"
+      ],
+      "ngc_bmus": [
+        "BLLA-1",
+        "BLLA-2"
+      ],
+      "dno_region_id": 2
+    },
+    "blackcraig-windfarm": {
+      "id": "blackcraig-windfarm",
+      "name": "Blackcraig Windfarm",
+      "fuel": "WIND",
+      "lat": 55.11796,
+      "lon": -4.03398,
+      "capacity_mw": 56.2,
+      "bmus": [
+        "T_BLKWW-1"
+      ],
+      "ngc_bmus": [
+        "BLKWW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "blackhillock-bess": {
+      "id": "blackhillock-bess",
+      "name": "Blackhillock BESS",
+      "fuel": "BESS",
+      "lat": 57.532,
+      "lon": -2.976,
+      "capacity_mw": 200.0,
+      "bmus": [
+        "T_BLWNB-1",
+        "T_BLWNB-2"
+      ],
+      "ngc_bmus": [
+        "BLWNB-1",
+        "BLWNB-2"
+      ],
+      "dno_region_id": 1
+    },
+    "bloxwich": {
+      "id": "bloxwich",
+      "name": "Bloxwich",
+      "fuel": "BESS",
+      "lat": 52.6147,
+      "lon": -2.0043,
+      "capacity_mw": 41.7,
+      "bmus": [
+        "E_ARNKB-1"
+      ],
+      "ngc_bmus": [
+        "ARNKB-1"
+      ],
+      "dno_region_id": 8
+    },
+    "blyth-offshore-demonstrator-windfarm-generation": {
+      "id": "blyth-offshore-demonstrator-windfarm-generation",
+      "name": "Blyth Offshore Demonstrator Windfarm Generation",
+      "fuel": "WIND",
+      "lat": 55.131,
+      "lon": -1.401,
+      "capacity_mw": null,
+      "bmus": [
+        "E_BODW-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 4
+    },
+    "bradwell": {
+      "id": "bradwell",
+      "name": "Bradwell",
+      "fuel": "WIND",
+      "lat": 51.74139,
+      "lon": 0.89694,
+      "capacity_mw": 20.0,
+      "bmus": [
+        "T_BRWE-1",
+        "T_BRWE-2",
+        "T_BRWE-3",
+        "T_BRWE-4",
+        "T_BRWE-5",
+        "T_BRWE-6"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 10
+    },
+    "braes-of-doune": {
+      "id": "braes-of-doune",
+      "name": "Braes of Doune",
+      "fuel": "WIND",
+      "lat": 56.41998,
+      "lon": -3.36182,
+      "capacity_mw": 74.0,
+      "bmus": [
+        "E_BRDUW-1"
+      ],
+      "ngc_bmus": [
+        "BRDUW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "bridgewater-district-energy": {
+      "id": "bridgewater-district-energy",
+      "name": "Bridgewater District Energy",
+      "fuel": "OTHER",
+      "lat": 51.12752,
+      "lon": -3.00596,
+      "capacity_mw": 10.2,
+      "bmus": [
+        "E_BRIDGWTR"
+      ],
+      "ngc_bmus": [
+        "BRIDU-1"
+      ],
+      "dno_region_id": 11
+    },
+    "brigg": {
+      "id": "brigg",
+      "name": "Brigg",
+      "fuel": "CCGT",
+      "lat": 53.44226,
+      "lon": -0.32959,
+      "capacity_mw": 50.0,
+      "bmus": [
+        "E_BRGG-1"
+      ],
+      "ngc_bmus": [
+        "BRGG-1"
+      ],
+      "dno_region_id": 5
+    },
+    "brockloch-rig-2-windfarm": {
+      "id": "brockloch-rig-2-windfarm",
+      "name": "Brockloch Rig 2 Windfarm",
+      "fuel": "WIND",
+      "lat": 55.25516,
+      "lon": -4.14123,
+      "capacity_mw": 87.6,
+      "bmus": [
+        "T_WISTW-2"
+      ],
+      "ngc_bmus": [
+        "WISTW-2"
+      ],
+      "dno_region_id": 2
+    },
+    "brownieleys-windfarm": {
+      "id": "brownieleys-windfarm",
+      "name": "Brownieleys Windfarm",
+      "fuel": "WIND",
+      "lat": 56.84401,
+      "lon": -2.37456,
+      "capacity_mw": 7.5,
+      "bmus": [
+        "E_BRNLW-1"
+      ],
+      "ngc_bmus": [
+        "BRNLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "burbo-bank-offshore-windfarm": {
+      "id": "burbo-bank-offshore-windfarm",
+      "name": "Burbo Bank Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 53.48774,
+      "lon": -3.19582,
+      "capacity_mw": 347.7,
+      "bmus": [
+        "E_BURBO",
+        "T_BRBEO-1"
+      ],
+      "ngc_bmus": [
+        "BRBEO-1",
+        "BURBW-1"
+      ],
+      "dno_region_id": 6
+    },
+    "burn-of-whilk-windfarm": {
+      "id": "burn-of-whilk-windfarm",
+      "name": "Burn of Whilk Windfarm",
+      "fuel": "WIND",
+      "lat": 58.35197,
+      "lon": -3.21433,
+      "capacity_mw": 22.5,
+      "bmus": [
+        "E_BNWKW-1"
+      ],
+      "ngc_bmus": [
+        "BNWKW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "cairn-uish-rothes-windfarm-extension": {
+      "id": "cairn-uish-rothes-windfarm-extension",
+      "name": "Cairn Uish / Rothes Windfarm Extension",
+      "fuel": "WIND",
+      "lat": 57.50497,
+      "lon": -3.0639,
+      "capacity_mw": 42.0,
+      "bmus": [
+        "2__PSTAT001"
+      ],
+      "ngc_bmus": [
+        "CAIRW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "camster-wind-farm": {
+      "id": "camster-wind-farm",
+      "name": "Camster Wind Farm",
+      "fuel": "WIND",
+      "lat": 58.40693,
+      "lon": -3.27013,
+      "capacity_mw": 55.7,
+      "bmus": [
+        "2__PEDGE003",
+        "2__PPGEN003"
+      ],
+      "ngc_bmus": [
+        "CMSTW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "carnegie-road": {
+      "id": "carnegie-road",
+      "name": "Carnegie Road",
+      "fuel": "OTHER",
+      "lat": 53.42005,
+      "lon": -2.92705,
+      "capacity_mw": 20.0,
+      "bmus": [
+        "E_CRSSB-1"
+      ],
+      "ngc_bmus": [
+        "CRSSB-1"
+      ],
+      "dno_region_id": 6
+    },
+    "carraig-gheal-wind-farm": {
+      "id": "carraig-gheal-wind-farm",
+      "name": "Carraig Gheal Wind Farm",
+      "fuel": "WIND",
+      "lat": 56.38958,
+      "lon": -4.79004,
+      "capacity_mw": 46.0,
+      "bmus": [
+        "T_CRGHW-1"
+      ],
+      "ngc_bmus": [
+        "CRGHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "carrington": {
+      "id": "carrington",
+      "name": "Carrington",
+      "fuel": "CCGT",
+      "lat": 53.45535,
+      "lon": -2.50488,
+      "capacity_mw": 940.0,
+      "bmus": [
+        "T_CARR-1",
+        "T_CARR-2"
+      ],
+      "ngc_bmus": [
+        "CARR-1",
+        "CARR-2"
+      ],
+      "dno_region_id": 3
+    },
+    "castleford-ccgt": {
+      "id": "castleford-ccgt",
+      "name": "Castleford CCGT",
+      "fuel": "CCGT",
+      "lat": 53.73191,
+      "lon": -1.34304,
+      "capacity_mw": null,
+      "bmus": [
+        "2__MPGEN002"
+      ],
+      "ngc_bmus": [
+        "YEP-PGU02"
+      ],
+      "dno_region_id": 5
+    },
+    "caythorpe": {
+      "id": "caythorpe",
+      "name": "Caythorpe",
+      "fuel": "OTHER",
+      "lat": 54.08655,
+      "lon": -0.20347,
+      "capacity_mw": null,
+      "bmus": [
+        "E_CAYTG-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 5
+    },
+    "clachan-flats-windfarm": {
+      "id": "clachan-flats-windfarm",
+      "name": "Clachan Flats Windfarm",
+      "fuel": "WIND",
+      "lat": 56.28306,
+      "lon": -4.95786,
+      "capacity_mw": 15.0,
+      "bmus": [
+        "E_CLFLW-1"
+      ],
+      "ngc_bmus": [
+        "CLFLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "clachan-power-station": {
+      "id": "clachan-power-station",
+      "name": "Clachan Power Station",
+      "fuel": "NPSHYD",
+      "lat": 56.27757,
+      "lon": -4.91874,
+      "capacity_mw": 43.4,
+      "bmus": [
+        "E_CLAC-1"
+      ],
+      "ngc_bmus": [
+        "CLAC-1"
+      ],
+      "dno_region_id": 1
+    },
+    "clashindarroch-wind-farm": {
+      "id": "clashindarroch-wind-farm",
+      "name": "Clashindarroch Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.30872,
+      "lon": -2.92236,
+      "capacity_mw": 129.0,
+      "bmus": [
+        "E_CLDRW-1"
+      ],
+      "ngc_bmus": [
+        "CLDRW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "clunie-cascade": {
+      "id": "clunie-cascade",
+      "name": "Clunie Cascade",
+      "fuel": "NPSHYD",
+      "lat": 56.71695,
+      "lon": -3.77835,
+      "capacity_mw": 76.2,
+      "bmus": [
+        "M_CAS-CLU01"
+      ],
+      "ngc_bmus": [
+        "CAS-CLU01"
+      ],
+      "dno_region_id": 1
+    },
+    "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm": {
+      "id": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+      "name": "Clyde Central Windfarm, Clyde North Windfarm, Clyde South Windfarm",
+      "fuel": "WIND",
+      "lat": 55.31039,
+      "lon": -3.35083,
+      "capacity_mw": 550.0,
+      "bmus": [
+        "T_CLDCW-1",
+        "T_CLDNW-1",
+        "T_CLDSW-1"
+      ],
+      "ngc_bmus": [
+        "CLDCW-1",
+        "CLDNW-1",
+        "CLDSW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "coalburn-bess": {
+      "id": "coalburn-bess",
+      "name": "Coalburn BESS",
+      "fuel": "BESS",
+      "lat": 55.605,
+      "lon": -3.868,
+      "capacity_mw": 500.0,
+      "bmus": [
+        "T_COALB-1",
+        "T_COALB-2",
+        "T_COALB-3",
+        "T_COALB-4",
+        "T_COALB-5"
+      ],
+      "ngc_bmus": [
+        "COALB-1",
+        "COALB-2",
+        "COALB-3",
+        "COALB-4",
+        "COALB-5"
+      ],
+      "dno_region_id": 2
+    },
+    "cockenzie": {
+      "id": "cockenzie",
+      "name": "Cockenzie",
+      "fuel": "COAL",
+      "lat": 55.9685,
+      "lon": -2.9684,
+      "capacity_mw": null,
+      "bmus": [
+        "T_COCK-1",
+        "T_COCK-2",
+        "T_COCK-3",
+        "T_COCK-4"
+      ],
+      "ngc_bmus": [
+        "COCK-1",
+        "COCK-2",
+        "COCK-3",
+        "COCK-4"
+      ],
+      "dno_region_id": 2
+    },
+    "coire-na-cloiche": {
+      "id": "coire-na-cloiche",
+      "name": "Coire Na Cloiche",
+      "fuel": "WIND",
+      "lat": 57.7903,
+      "lon": -4.3801,
+      "capacity_mw": 30.5,
+      "bmus": [
+        "E_CNCLW-1"
+      ],
+      "ngc_bmus": [
+        "CNCLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "connahs-quay": {
+      "id": "connahs-quay",
+      "name": "Connahs Quay",
+      "fuel": "CCGT",
+      "lat": 53.23187,
+      "lon": -3.08065,
+      "capacity_mw": 1412.2,
+      "bmus": [
+        "T_CNQPS-1",
+        "T_CNQPS-2",
+        "T_CNQPS-3",
+        "T_CNQPS-4"
+      ],
+      "ngc_bmus": [
+        "CNQPS-1",
+        "CNQPS-2",
+        "CNQPS-3",
+        "CNQPS-4"
+      ],
+      "dno_region_id": 6
+    },
+    "conon-cascade": {
+      "id": "conon-cascade",
+      "name": "Conon Cascade",
+      "fuel": "NPSHYD",
+      "lat": 57.6192,
+      "lon": -4.83007,
+      "capacity_mw": 95.2,
+      "bmus": [
+        "M_CAS-CON01"
+      ],
+      "ngc_bmus": [
+        "CAS-CON01"
+      ],
+      "dno_region_id": 1
+    },
+    "corby": {
+      "id": "corby",
+      "name": "Corby",
+      "fuel": "CCGT",
+      "lat": 52.24798,
+      "lon": -0.86792,
+      "capacity_mw": 240.0,
+      "bmus": [
+        "E_CORB-1"
+      ],
+      "ngc_bmus": [
+        "CORB-1"
+      ],
+      "dno_region_id": 9
+    },
+    "corriegarth-wind-farm": {
+      "id": "corriegarth-wind-farm",
+      "name": "Corriegarth Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.19009,
+      "lon": -4.35964,
+      "capacity_mw": 69.0,
+      "bmus": [
+        "T_CGTHW-1"
+      ],
+      "ngc_bmus": [
+        "CGTHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "corriemoillie-wind-farm": {
+      "id": "corriemoillie-wind-farm",
+      "name": "Corriemoillie Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.69425,
+      "lon": -4.83853,
+      "capacity_mw": 54.4,
+      "bmus": [
+        "T_CRMLW-1"
+      ],
+      "ngc_bmus": [
+        "CRMLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "coryton": {
+      "id": "coryton",
+      "name": "Coryton",
+      "fuel": "CCGT",
+      "lat": 51.54292,
+      "lon": 0.83496,
+      "capacity_mw": 856.2,
+      "bmus": [
+        "T_COSO-1"
+      ],
+      "ngc_bmus": [
+        "COSO-1"
+      ],
+      "dno_region_id": 10
+    },
+    "cottam": {
+      "id": "cottam",
+      "name": "Cottam",
+      "fuel": "COAL",
+      "lat": 53.24549,
+      "lon": -0.64819,
+      "capacity_mw": null,
+      "bmus": [
+        "T_COTPS-1",
+        "T_COTPS-2",
+        "T_COTPS-3",
+        "T_COTPS-4"
+      ],
+      "ngc_bmus": [
+        "COTPS-1",
+        "COTPS-2",
+        "COTPS-3",
+        "COTPS-4"
+      ],
+      "dno_region_id": 9
+    },
+    "cottam-development-centre-limited": {
+      "id": "cottam-development-centre-limited",
+      "name": "Cottam Development Centre Limited",
+      "fuel": "CCGT",
+      "lat": 53.21919,
+      "lon": -0.86792,
+      "capacity_mw": 445.0,
+      "bmus": [
+        "T_CDCL-1"
+      ],
+      "ngc_bmus": [
+        "CDCL-1"
+      ],
+      "dno_region_id": 9
+    },
+    "cour-wind-farm": {
+      "id": "cour-wind-farm",
+      "name": "Cour Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.68068,
+      "lon": -5.48493,
+      "capacity_mw": 20.5,
+      "bmus": [
+        "T_COUWW-1"
+      ],
+      "ngc_bmus": [
+        "COUWW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "cowes": {
+      "id": "cowes",
+      "name": "Cowes",
+      "fuel": "OCGT",
+      "lat": 50.7459,
+      "lon": -1.2864,
+      "capacity_mw": 140.0,
+      "bmus": [
+        "E_COWE1",
+        "E_COWE2"
+      ],
+      "ngc_bmus": [
+        "COWE1",
+        "COWE2"
+      ],
+      "dno_region_id": 12
+    },
+    "craig-2": {
+      "id": "craig-2",
+      "name": "Craig 2",
+      "fuel": "WIND",
+      "lat": 55.1641,
+      "lon": -3.0676,
+      "capacity_mw": 4.7,
+      "bmus": [
+        "E_CRGTW-1"
+      ],
+      "ngc_bmus": [
+        "CRGTW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "crauchan": {
+      "id": "crauchan",
+      "name": "Crauchan",
+      "fuel": "PS",
+      "lat": 56.36525,
+      "lon": -5.21851,
+      "capacity_mw": 453.2,
+      "bmus": [
+        "T_CRUA-1",
+        "T_CRUA-2",
+        "T_CRUA-3",
+        "T_CRUA-4"
+      ],
+      "ngc_bmus": [
+        "CRUA-1",
+        "CRUA-2",
+        "CRUA-3",
+        "CRUA-4"
+      ],
+      "dno_region_id": 1
+    },
+    "creag-riabhach-wind-farm": {
+      "id": "creag-riabhach-wind-farm",
+      "name": "Creag Riabhach Wind Farm",
+      "fuel": "WIND",
+      "lat": 58.213,
+      "lon": -4.502,
+      "capacity_mw": 93.0,
+      "bmus": [
+        "T_CREAW-1"
+      ],
+      "ngc_bmus": [
+        "CREAW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "crossdykes": {
+      "id": "crossdykes",
+      "name": "Crossdykes",
+      "fuel": "WIND",
+      "lat": 55.1763,
+      "lon": -3.1698,
+      "capacity_mw": 48.0,
+      "bmus": [
+        "T_CRDEW-1",
+        "T_CRDEW-2"
+      ],
+      "ngc_bmus": [
+        "CRDEW-1",
+        "CRDEW-2"
+      ],
+      "dno_region_id": 2
+    },
+    "crystal-rig-wind-farm": {
+      "id": "crystal-rig-wind-farm",
+      "name": "Crystal Rig Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.8938,
+      "lon": -2.39502,
+      "capacity_mw": 164.4,
+      "bmus": [
+        "T_CRYRW-2",
+        "T_CRYRW-3"
+      ],
+      "ngc_bmus": [
+        "CRYRW-2",
+        "CRYRW-3"
+      ],
+      "dno_region_id": 2
+    },
+    "cwm-dyli": {
+      "id": "cwm-dyli",
+      "name": "Cwm Dyli",
+      "fuel": "OTHER",
+      "lat": 53.0659,
+      "lon": -4.01147,
+      "capacity_mw": 9.9,
+      "bmus": [
+        "E_CWMD-1"
+      ],
+      "ngc_bmus": [
+        "CWMD-1"
+      ],
+      "dno_region_id": 6
+    },
+    "dalquhandy-wind-farm": {
+      "id": "dalquhandy-wind-farm",
+      "name": "Dalquhandy Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.5845,
+      "lon": -3.8885,
+      "capacity_mw": 42.8,
+      "bmus": [
+        "T_DALQW-1"
+      ],
+      "ngc_bmus": [
+        "DALQW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "dalswinton-wind-farm": {
+      "id": "dalswinton-wind-farm",
+      "name": "Dalswinton Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.18366,
+      "lon": -3.66282,
+      "capacity_mw": 30.0,
+      "bmus": [
+        "E_DALSW-1"
+      ],
+      "ngc_bmus": [
+        "DALSW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "damhead-creek": {
+      "id": "damhead-creek",
+      "name": "Damhead Creek",
+      "fuel": "CCGT",
+      "lat": 51.46085,
+      "lon": 0.54932,
+      "capacity_mw": 820.0,
+      "bmus": [
+        "T_DAMC-1"
+      ],
+      "ngc_bmus": [
+        "DAMC-1"
+      ],
+      "dno_region_id": 14
+    },
+    "deeside": {
+      "id": "deeside",
+      "name": "Deeside",
+      "fuel": "CCGT",
+      "lat": 53.14018,
+      "lon": -3.20801,
+      "capacity_mw": null,
+      "bmus": [
+        "T_DEEP-1"
+      ],
+      "ngc_bmus": [
+        "DEEP-1"
+      ],
+      "dno_region_id": 6
+    },
+    "dersalloch-windfarm": {
+      "id": "dersalloch-windfarm",
+      "name": "Dersalloch Windfarm",
+      "fuel": "WIND",
+      "lat": 55.31129,
+      "lon": -4.48417,
+      "capacity_mw": 70.9,
+      "bmus": [
+        "T_DRSLW-1"
+      ],
+      "ngc_bmus": [
+        "DRSLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "derwent": {
+      "id": "derwent",
+      "name": "Derwent",
+      "fuel": "CCGT",
+      "lat": 52.90581,
+      "lon": -1.39944,
+      "capacity_mw": 218.0,
+      "bmus": [
+        "E_DERW-1"
+      ],
+      "ngc_bmus": [
+        "DERW-1"
+      ],
+      "dno_region_id": 9
+    },
+    "didcot": {
+      "id": "didcot",
+      "name": "Didcot",
+      "fuel": "CCGT",
+      "lat": 51.62363,
+      "lon": -1.26757,
+      "capacity_mw": 1590.0,
+      "bmus": [
+        "E_DIDC1G",
+        "E_DIDC2G",
+        "E_DIDC3G",
+        "E_DIDC4G",
+        "T_DIDC1",
+        "T_DIDC1G",
+        "T_DIDC2",
+        "T_DIDC2G",
+        "T_DIDC3",
+        "T_DIDC3G",
+        "T_DIDC4",
+        "T_DIDC4G",
+        "T_DIDCB5",
+        "T_DIDCB6"
+      ],
+      "ngc_bmus": [
+        "DIDC01G",
+        "DIDC02G",
+        "DIDC03G",
+        "DIDC04G",
+        "DIDC1",
+        "DIDC1G",
+        "DIDC2",
+        "DIDC2G",
+        "DIDC3",
+        "DIDC3G",
+        "DIDC4",
+        "DIDC4G",
+        "DIDCB5",
+        "DIDCB6"
+      ],
+      "dno_region_id": 12
+    },
+    "dinorwig": {
+      "id": "dinorwig",
+      "name": "Dinorwig",
+      "fuel": "PS",
+      "lat": 53.08083,
+      "lon": -3.96606,
+      "capacity_mw": 1920.0,
+      "bmus": [
+        "T_DINO-1",
+        "T_DINO-2",
+        "T_DINO-3",
+        "T_DINO-4",
+        "T_DINO-5",
+        "T_DINO-6"
+      ],
+      "ngc_bmus": [
+        "DINO-1",
+        "DINO-2",
+        "DINO-3",
+        "DINO-4",
+        "DINO-5",
+        "DINO-6"
+      ],
+      "dno_region_id": 6
+    },
+    "dogger-bank-a": {
+      "id": "dogger-bank-a",
+      "name": "Dogger Bank A",
+      "fuel": "WIND",
+      "lat": 54.76,
+      "lon": 1.91,
+      "capacity_mw": 1200.0,
+      "bmus": [
+        "T_DBAWO-1",
+        "T_DBAWO-2",
+        "T_DBAWO-3",
+        "T_DBAWO-4"
+      ],
+      "ngc_bmus": [
+        "DBAWO-1",
+        "DBAWO-2",
+        "DBAWO-3",
+        "DBAWO-4"
+      ],
+      "dno_region_id": 10
+    },
+    "dogger-bank-b": {
+      "id": "dogger-bank-b",
+      "name": "Dogger Bank B",
+      "fuel": "WIND",
+      "lat": 54.99,
+      "lon": 1.67,
+      "capacity_mw": 1200.0,
+      "bmus": [
+        "T_DBBWO-1",
+        "T_DBBWO-2",
+        "T_DBBWO-3",
+        "T_DBBWO-4"
+      ],
+      "ngc_bmus": [
+        "DBBWO-1",
+        "DBBWO-2",
+        "DBBWO-3",
+        "DBBWO-4"
+      ],
+      "dno_region_id": 5
+    },
+    "dolgarrog": {
+      "id": "dolgarrog",
+      "name": "Dolgarrog",
+      "fuel": "NPSHYD",
+      "lat": 53.19154,
+      "lon": -3.84267,
+      "capacity_mw": 32.0,
+      "bmus": [
+        "E_DOLG-1",
+        "E_DOLG_H",
+        "E_DOLG_L"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 6
+    },
+    "dorenell": {
+      "id": "dorenell",
+      "name": "Dorenell",
+      "fuel": "WIND",
+      "lat": 57.3479,
+      "lon": -3.1238,
+      "capacity_mw": 228.0,
+      "bmus": [
+        "T_DOREW-1",
+        "T_DOREW-2"
+      ],
+      "ngc_bmus": [
+        "DOREW-1",
+        "DOREW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "douglas-west-wind-farm": {
+      "id": "douglas-west-wind-farm",
+      "name": "Douglas West Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.5749,
+      "lon": -3.8558,
+      "capacity_mw": 78.0,
+      "bmus": [
+        "T_DOUGW-1"
+      ],
+      "ngc_bmus": [
+        "DOUGW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "drakelow": {
+      "id": "drakelow",
+      "name": "Drakelow",
+      "fuel": "OTHER",
+      "lat": 52.77361,
+      "lon": -1.65681,
+      "capacity_mw": null,
+      "bmus": [
+        "T_DRKPS-10",
+        "T_DRKPS-12",
+        "T_DRKPS-9"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 9
+    },
+    "drax": {
+      "id": "drax",
+      "name": "Drax",
+      "fuel": "BIOMASS",
+      "lat": 53.73663,
+      "lon": -0.99663,
+      "capacity_mw": 4028.7,
+      "bmus": [
+        "T_DRAXX-1",
+        "T_DRAXX-10G",
+        "T_DRAXX-12G",
+        "T_DRAXX-2",
+        "T_DRAXX-3",
+        "T_DRAXX-4",
+        "T_DRAXX-5",
+        "T_DRAXX-6",
+        "T_DRAXX-9G"
+      ],
+      "ngc_bmus": [
+        "DRAXX-1",
+        "DRAXX-10G",
+        "DRAXX-12G",
+        "DRAXX-2",
+        "DRAXX-3",
+        "DRAXX-4",
+        "DRAXX-5",
+        "DRAXX-6",
+        "DRAXX-9G"
+      ],
+      "dno_region_id": 5
+    },
+    "dudgeon-offshore-wind-farm-generator": {
+      "id": "dudgeon-offshore-wind-farm-generator",
+      "name": "Dudgeon Offshore Wind Farm Generator",
+      "fuel": "WIND",
+      "lat": 53.249,
+      "lon": 1.39,
+      "capacity_mw": 402.0,
+      "bmus": [
+        "T_DDGNO-1",
+        "T_DDGNO-2",
+        "T_DDGNO-3",
+        "T_DDGNO-4"
+      ],
+      "ngc_bmus": [
+        "DDGNO-1",
+        "DDGNO-2",
+        "DDGNO-3",
+        "DDGNO-4"
+      ],
+      "dno_region_id": 10
+    },
+    "dun-law-extension-windfarm": {
+      "id": "dun-law-extension-windfarm",
+      "name": "Dun Law Extension Windfarm",
+      "fuel": "WIND",
+      "lat": 55.77657,
+      "lon": -2.29614,
+      "capacity_mw": 29.8,
+      "bmus": [
+        "T_DNLWW-1"
+      ],
+      "ngc_bmus": [
+        "DNLWW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "dungeness-b": {
+      "id": "dungeness-b",
+      "name": "Dungeness B",
+      "fuel": "NUCLEAR",
+      "lat": 50.91389,
+      "lon": 0.96389,
+      "capacity_mw": null,
+      "bmus": [
+        "T_DNGB21",
+        "T_DNGB22",
+        "T_DUNG-1",
+        "T_DUNG-2",
+        "T_DUNG-3",
+        "T_DUNG-4"
+      ],
+      "ngc_bmus": [
+        "DNGB21",
+        "DNGB22"
+      ],
+      "dno_region_id": 14
+    },
+    "dunmglass-wind-farm": {
+      "id": "dunmglass-wind-farm",
+      "name": "Dunmglass Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.25148,
+      "lon": -4.2558,
+      "capacity_mw": 100.0,
+      "bmus": [
+        "T_DUNGW-1"
+      ],
+      "ngc_bmus": [
+        "DUNGW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "east-anglia": {
+      "id": "east-anglia",
+      "name": "East Anglia",
+      "fuel": "WIND",
+      "lat": 52.233,
+      "lon": 2.499,
+      "capacity_mw": 1380.0,
+      "bmus": [
+        "T_EAAO-1",
+        "T_EAAO-2"
+      ],
+      "ngc_bmus": [
+        "EAAO-1",
+        "EAAO-2"
+      ],
+      "dno_region_id": 10
+    },
+    "edinbane-windfarm": {
+      "id": "edinbane-windfarm",
+      "name": "Edinbane Windfarm",
+      "fuel": "WIND",
+      "lat": 57.27904,
+      "lon": -6.22925,
+      "capacity_mw": 41.4,
+      "bmus": [
+        "T_EDINW-1"
+      ],
+      "ngc_bmus": [
+        "EDINW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "eggborough": {
+      "id": "eggborough",
+      "name": "Eggborough",
+      "fuel": "COAL",
+      "lat": 53.70971,
+      "lon": -0.83496,
+      "capacity_mw": null,
+      "bmus": [
+        "T_EGGPS-1",
+        "T_EGGPS-2",
+        "T_EGGPS-3",
+        "T_EGGPS-4"
+      ],
+      "ngc_bmus": [
+        "EGGPS-1",
+        "EGGPS-2",
+        "EGGPS-3",
+        "EGGPS-4"
+      ],
+      "dno_region_id": 5
+    },
+    "enfield-energy": {
+      "id": "enfield-energy",
+      "name": "Enfield Energy",
+      "fuel": "CCGT",
+      "lat": 51.66234,
+      "lon": -0.02276,
+      "capacity_mw": 444.0,
+      "bmus": [
+        "T_EECL-1"
+      ],
+      "ngc_bmus": [
+        "EECL-1"
+      ],
+      "dno_region_id": 10
+    },
+    "errochty-g": {
+      "id": "errochty-g",
+      "name": "Errochty G",
+      "fuel": "NPSHYD",
+      "lat": 56.73465,
+      "lon": -3.79028,
+      "capacity_mw": 76.2,
+      "bmus": [
+        "T_ERRO-1",
+        "T_ERRO-2",
+        "T_ERRO-3"
+      ],
+      "ngc_bmus": [
+        "ERRO-1",
+        "ERRO-2",
+        "ERRO-3"
+      ],
+      "dno_region_id": 1
+    },
+    "ewe-hill-ii-wind-farm": {
+      "id": "ewe-hill-ii-wind-farm",
+      "name": "Ewe Hill II Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.22866,
+      "lon": -3.20511,
+      "capacity_mw": 38.0,
+      "bmus": [
+        "T_EWHLW-1"
+      ],
+      "ngc_bmus": [
+        "EWHLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "fallago-rig-wind-farm": {
+      "id": "fallago-rig-wind-farm",
+      "name": "Fallago Rig Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.93689,
+      "lon": -2.76856,
+      "capacity_mw": 144.0,
+      "bmus": [
+        "T_FALGW-1"
+      ],
+      "ngc_bmus": [
+        "FALGW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "farr-wind-farm": {
+      "id": "farr-wind-farm",
+      "name": "Farr Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.325,
+      "lon": -4.09417,
+      "capacity_mw": 184.0,
+      "bmus": [
+        "T_FARR-1",
+        "T_FARR-2"
+      ],
+      "ngc_bmus": [
+        "FAARW-1",
+        "FAARW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "fasnakyle-g": {
+      "id": "fasnakyle-g",
+      "name": "Fasnakyle G",
+      "fuel": "NPSHYD",
+      "lat": 57.32589,
+      "lon": -4.7937,
+      "capacity_mw": 78.8,
+      "bmus": [
+        "E_FASN-2",
+        "E_FASN-3",
+        "E_FASN-4",
+        "T_FASN-1",
+        "T_FASN-2",
+        "T_FASN-3"
+      ],
+      "ngc_bmus": [
+        "FASN-1",
+        "FASN-4",
+        "FASN2",
+        "FASN3"
+      ],
+      "dno_region_id": 1
+    },
+    "fawley": {
+      "id": "fawley",
+      "name": "Fawley",
+      "fuel": "OCGT",
+      "lat": 50.8167,
+      "lon": -1.32888,
+      "capacity_mw": null,
+      "bmus": [
+        "T_FAWL1",
+        "T_FAWL1G",
+        "T_FAWL2G",
+        "T_FAWL3",
+        "T_FAWL3G",
+        "T_FAWL4",
+        "T_FAWL4G"
+      ],
+      "ngc_bmus": [
+        "FAWL1",
+        "FAWL1G",
+        "FAWL2G",
+        "FAWL3",
+        "FAWL3G",
+        "FAWL4G"
+      ],
+      "dno_region_id": 12
+    },
+    "fawley-cogen": {
+      "id": "fawley-cogen",
+      "name": "Fawley Cogen",
+      "fuel": "CCGT",
+      "lat": 50.83037,
+      "lon": -1.35143,
+      "capacity_mw": 155.0,
+      "bmus": [
+        "E_FAWN-1"
+      ],
+      "ngc_bmus": [
+        "FAWN-1"
+      ],
+      "dno_region_id": 12
+    },
+    "fellside": {
+      "id": "fellside",
+      "name": "Fellside",
+      "fuel": "CCGT",
+      "lat": 50.83037,
+      "lon": -1.35143,
+      "capacity_mw": 140.0,
+      "bmus": [
+        "E_FELL-1"
+      ],
+      "ngc_bmus": [
+        "FELL-1"
+      ],
+      "dno_region_id": 12
+    },
+    "ferrybridge-c": {
+      "id": "ferrybridge-c",
+      "name": "Ferrybridge C",
+      "fuel": "COAL",
+      "lat": 53.73572,
+      "lon": -1.03272,
+      "capacity_mw": null,
+      "bmus": [
+        "T_FERR-1",
+        "T_FERR-2",
+        "T_FERR-3",
+        "T_FERR-4",
+        "T_FERR-5G",
+        "T_FERR-8G"
+      ],
+      "ngc_bmus": [
+        "FERR-1",
+        "FERR-2",
+        "FERR-3",
+        "FERR-4",
+        "FERR-5G",
+        "FERR-8G"
+      ],
+      "dno_region_id": 5
+    },
+    "ffestiniog": {
+      "id": "ffestiniog",
+      "name": "Ffestiniog",
+      "fuel": "PS",
+      "lat": 53.00817,
+      "lon": -3.97705,
+      "capacity_mw": 364.8,
+      "bmus": [
+        "T_FFES-1",
+        "T_FFES-2",
+        "T_FFES-3",
+        "T_FFES-4"
+      ],
+      "ngc_bmus": [
+        "FFES-1",
+        "FFES-2",
+        "FFES-3",
+        "FFES-4"
+      ],
+      "dno_region_id": 6
+    },
+    "fibropower": {
+      "id": "fibropower",
+      "name": "Fibropower",
+      "fuel": "OTHER",
+      "lat": 51.52395,
+      "lon": -0.62627,
+      "capacity_mw": null,
+      "bmus": [
+        "E_FIBRE"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 12
+    },
+    "fiddlers-ferry": {
+      "id": "fiddlers-ferry",
+      "name": "Fiddlers Ferry",
+      "fuel": "COAL",
+      "lat": 53.35055,
+      "lon": -2.82349,
+      "capacity_mw": 111.0,
+      "bmus": [
+        "T_FIDL-1",
+        "T_FIDL-2",
+        "T_FIDL-2G",
+        "T_FIDL-3",
+        "T_FIDL-3G",
+        "T_FIDL-4"
+      ],
+      "ngc_bmus": [
+        "FIDL-1",
+        "FIDL-2",
+        "FIDL-2G",
+        "FIDL-3",
+        "FIDL-3G",
+        "FIDL-4"
+      ],
+      "dno_region_id": 6
+    },
+    "fife-ccgt": {
+      "id": "fife-ccgt",
+      "name": "Fife CCGT",
+      "fuel": "CCGT",
+      "lat": 56.1689,
+      "lon": -3.3061,
+      "capacity_mw": null,
+      "bmus": [
+        "T_FIFE-1"
+      ],
+      "ngc_bmus": [
+        "FIFE-1"
+      ],
+      "dno_region_id": 1
+    },
+    "fifoots": {
+      "id": "fifoots",
+      "name": "Fifoots",
+      "fuel": "OTHER",
+      "lat": 51.54907,
+      "lon": -2.97054,
+      "capacity_mw": null,
+      "bmus": [
+        "T_FIFO-13",
+        "T_FIFO-14",
+        "T_FIFO-15"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 7
+    },
+    "finlarig": {
+      "id": "finlarig",
+      "name": "Finlarig",
+      "fuel": "NPSHYD",
+      "lat": 56.27996,
+      "lon": -3.6145,
+      "capacity_mw": 85.8,
+      "bmus": [
+        "T_FINL-1"
+      ],
+      "ngc_bmus": [
+        "FINL-1"
+      ],
+      "dno_region_id": 1
+    },
+    "fort-dunlop": {
+      "id": "fort-dunlop",
+      "name": "Fort Dunlop",
+      "fuel": "OCGT",
+      "lat": 50.83037,
+      "lon": -1.35143,
+      "capacity_mw": 99.0,
+      "bmus": [
+        "E_FDUN-1"
+      ],
+      "ngc_bmus": [
+        "FDUNT-1"
+      ],
+      "dno_region_id": 12
+    },
+    "foyers-g": {
+      "id": "foyers-g",
+      "name": "Foyers G",
+      "fuel": "PS",
+      "lat": 57.23745,
+      "lon": -4.36157,
+      "capacity_mw": 320.0,
+      "bmus": [
+        "T_FOYE-1",
+        "T_FOYE-2"
+      ],
+      "ngc_bmus": [
+        "FOYE-1",
+        "FOYE-2"
+      ],
+      "dno_region_id": 1
+    },
+    "freasdail-wind-farm": {
+      "id": "freasdail-wind-farm",
+      "name": "Freasdail Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.7808,
+      "lon": -5.47986,
+      "capacity_mw": 22.2,
+      "bmus": [
+        "T_FSDLW-1"
+      ],
+      "ngc_bmus": [
+        "FSDLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "galawhistle-wind-farm": {
+      "id": "galawhistle-wind-farm",
+      "name": "Galawhistle Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.53427,
+      "lon": -3.92193,
+      "capacity_mw": 66.0,
+      "bmus": [
+        "T_GLWSW-1"
+      ],
+      "ngc_bmus": [
+        "GLWSW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "galloper-offshore-windfarm-1": {
+      "id": "galloper-offshore-windfarm-1",
+      "name": "Galloper Offshore Windfarm 1",
+      "fuel": "WIND",
+      "lat": 51.893,
+      "lon": 2.035,
+      "capacity_mw": 649.8,
+      "bmus": [
+        "T_GANW-11",
+        "T_GANW-13",
+        "T_GANW-22",
+        "T_GANW-24"
+      ],
+      "ngc_bmus": [
+        "GAOFO-1",
+        "GAOFO-2",
+        "GAOFO-3",
+        "GAOFO-4"
+      ],
+      "dno_region_id": 10
+    },
+    "garry-cascade": {
+      "id": "garry-cascade",
+      "name": "Garry Cascade",
+      "fuel": "NPSHYD",
+      "lat": 57.06614,
+      "lon": -5.28919,
+      "capacity_mw": 40.0,
+      "bmus": [
+        "M_CAS-GAR01"
+      ],
+      "ngc_bmus": [
+        "CAS-GAR01"
+      ],
+      "dno_region_id": 1
+    },
+    "glen-app-wind-farm": {
+      "id": "glen-app-wind-farm",
+      "name": "Glen App Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.02138,
+      "lon": -5.02686,
+      "capacity_mw": 22.0,
+      "bmus": [
+        "T_GNAPW-1"
+      ],
+      "ngc_bmus": [
+        "GNAPW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "glenchamber-wind-farm": {
+      "id": "glenchamber-wind-farm",
+      "name": "Glenchamber Wind Farm",
+      "fuel": "WIND",
+      "lat": 54.96342,
+      "lon": -4.75433,
+      "capacity_mw": 27.4,
+      "bmus": [
+        "E_GLCHW-1"
+      ],
+      "ngc_bmus": [
+        "GLCHW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "glendoe": {
+      "id": "glendoe",
+      "name": "Glendoe",
+      "fuel": "NPSHYD",
+      "lat": 57.15412,
+      "lon": -5.17456,
+      "capacity_mw": 100.0,
+      "bmus": [
+        "T_GLNDO-1"
+      ],
+      "ngc_bmus": [
+        "GLNDO-1"
+      ],
+      "dno_region_id": 1
+    },
+    "glens-of-foudland": {
+      "id": "glens-of-foudland",
+      "name": "Glens of Foudland",
+      "fuel": "WIND",
+      "lat": 57.21961,
+      "lon": -2.87842,
+      "capacity_mw": 26.7,
+      "bmus": [
+        "E_GLOFW-1"
+      ],
+      "ngc_bmus": [
+        "GLOFW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "goole-fields-1-windfarm": {
+      "id": "goole-fields-1-windfarm",
+      "name": "Goole Fields 1 Windfarm",
+      "fuel": "WIND",
+      "lat": 53.66836,
+      "lon": -0.87242,
+      "capacity_mw": 32.8,
+      "bmus": [
+        "E_GFLDW-1"
+      ],
+      "ngc_bmus": [
+        "GFLDW-1"
+      ],
+      "dno_region_id": 5
+    },
+    "gordonbush-wind-farm": {
+      "id": "gordonbush-wind-farm",
+      "name": "Gordonbush Wind Farm",
+      "fuel": "WIND",
+      "lat": 58.06626,
+      "lon": -3.83423,
+      "capacity_mw": 145.5,
+      "bmus": [
+        "T_GORDW-1",
+        "T_GORDW-2"
+      ],
+      "ngc_bmus": [
+        "GORDW-1",
+        "GORDW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "gordonstown-windfarm": {
+      "id": "gordonstown-windfarm",
+      "name": "Gordonstown Windfarm",
+      "fuel": "WIND",
+      "lat": 57.46094,
+      "lon": -2.48414,
+      "capacity_mw": 13.3,
+      "bmus": [
+        "E_GDSTW-1"
+      ],
+      "ngc_bmus": [
+        "GDSTW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "grain": {
+      "id": "grain",
+      "name": "Grain",
+      "fuel": "CCGT",
+      "lat": 51.47454,
+      "lon": 0.70312,
+      "capacity_mw": 1404.0,
+      "bmus": [
+        "T_GRAI-1",
+        "T_GRAI-2",
+        "T_GRAI-3",
+        "T_GRAI-4",
+        "T_GRAI-6",
+        "T_GRAI-7",
+        "T_GRAI-8"
+      ],
+      "ngc_bmus": [
+        "GRAI-1",
+        "GRAI-2",
+        "GRAI-3",
+        "GRAI-4",
+        "GRAI-6",
+        "GRAI-7",
+        "GRAI-8"
+      ],
+      "dno_region_id": 14
+    },
+    "grangemouth-chp-ltd": {
+      "id": "grangemouth-chp-ltd",
+      "name": "Grangemouth CHP Ltd",
+      "fuel": "CCGT",
+      "lat": 55.93074,
+      "lon": -3.03223,
+      "capacity_mw": null,
+      "bmus": [
+        "T_GRMO-1"
+      ],
+      "ngc_bmus": [
+        "GRMO-1"
+      ],
+      "dno_region_id": 2
+    },
+    "great-yarmouth": {
+      "id": "great-yarmouth",
+      "name": "Great Yarmouth",
+      "fuel": "CCGT",
+      "lat": 52.59638,
+      "lon": 1.62598,
+      "capacity_mw": 420.0,
+      "bmus": [
+        "E_GYAR-1"
+      ],
+      "ngc_bmus": [
+        "GYAR-1"
+      ],
+      "dno_region_id": 10
+    },
+    "greater-gabbard-offshore-windfarm": {
+      "id": "greater-gabbard-offshore-windfarm",
+      "name": "Greater Gabbard Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 52.066,
+      "lon": 1.71387,
+      "capacity_mw": 539.0,
+      "bmus": [
+        "T_GRGBW-1",
+        "T_GRGBW-2",
+        "T_GRGBW-3"
+      ],
+      "ngc_bmus": [
+        "GRGBW-1",
+        "GRGBW-2",
+        "GRGBW-3"
+      ],
+      "dno_region_id": 10
+    },
+    "griffin-wind-farm": {
+      "id": "griffin-wind-farm",
+      "name": "Griffin Wind Farm",
+      "fuel": "WIND",
+      "lat": 56.5292,
+      "lon": -3.39478,
+      "capacity_mw": 206.0,
+      "bmus": [
+        "T_GRIFW-1",
+        "T_GRIFW-2"
+      ],
+      "ngc_bmus": [
+        "GRIFW-1",
+        "GRIFW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "gunfleet-sands-windfarm": {
+      "id": "gunfleet-sands-windfarm",
+      "name": "Gunfleet Sands Windfarm",
+      "fuel": "WIND",
+      "lat": 51.73944,
+      "lon": 1.17444,
+      "capacity_mw": 172.5,
+      "bmus": [
+        "E_GNFSW-1",
+        "E_GNFSW-2",
+        "E_GNFSW-3",
+        "T_GNFSW-1",
+        "T_GNFSW-2"
+      ],
+      "ngc_bmus": [
+        "GNFSW-1",
+        "GNFSW-2"
+      ],
+      "dno_region_id": 10
+    },
+    "gwynt-y-mor-offshore-wind-farm": {
+      "id": "gwynt-y-mor-offshore-wind-farm",
+      "name": "Gwynt y Mor Offshore Wind Farm",
+      "fuel": "WIND",
+      "lat": 53.459,
+      "lon": -3.584,
+      "capacity_mw": 592.0,
+      "bmus": [
+        "T_GYMR-15",
+        "T_GYMR-17",
+        "T_GYMR-26",
+        "T_GYMR-28",
+        "T_GYMRW-1",
+        "T_GYMRW-2"
+      ],
+      "ngc_bmus": [
+        "GYMRO-15",
+        "GYMRO-17",
+        "GYMRO-26",
+        "GYMRO-28",
+        "GYMRW-1",
+        "GYMRW-2"
+      ],
+      "dno_region_id": 6
+    },
+    "hadyard-hill-wind-farm": {
+      "id": "hadyard-hill-wind-farm",
+      "name": "Hadyard Hill Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.24782,
+      "lon": -4.70215,
+      "capacity_mw": 130.0,
+      "bmus": [
+        "T_HADHW-1"
+      ],
+      "ngc_bmus": [
+        "HADHW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "halsary": {
+      "id": "halsary",
+      "name": "Halsary",
+      "fuel": "WIND",
+      "lat": 58.4332,
+      "lon": -3.4095,
+      "capacity_mw": 34.0,
+      "bmus": [
+        "T_HALSW-1"
+      ],
+      "ngc_bmus": [
+        "HALSW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "hams-hall-bess": {
+      "id": "hams-hall-bess",
+      "name": "Hams Hall BESS",
+      "fuel": "BESS",
+      "lat": 52.528,
+      "lon": -1.707,
+      "capacity_mw": 350.0,
+      "bmus": [
+        "T_HAMHB-1",
+        "T_HAMHB-2",
+        "T_HAMHB-3",
+        "T_HAMHB-4"
+      ],
+      "ngc_bmus": [
+        "HAMHB-1",
+        "HAMHB-2",
+        "HAMHB-3",
+        "HAMHB-4"
+      ],
+      "dno_region_id": 8
+    },
+    "harburnhead-wind-farm": {
+      "id": "harburnhead-wind-farm",
+      "name": "Harburnhead Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.81526,
+      "lon": -3.54746,
+      "capacity_mw": 51.7,
+      "bmus": [
+        "E_HBHDW-1"
+      ],
+      "ngc_bmus": [
+        "HBHDW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "hare-hill-extension-wind-farm": {
+      "id": "hare-hill-extension-wind-farm",
+      "name": "Hare Hill Extension Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.40569,
+      "lon": -4.0541,
+      "capacity_mw": 30.0,
+      "bmus": [
+        "E_HRHLW-1"
+      ],
+      "ngc_bmus": [
+        "HRHLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "harestanes-windfarm": {
+      "id": "harestanes-windfarm",
+      "name": "Harestanes Windfarm",
+      "fuel": "WIND",
+      "lat": 55.22902,
+      "lon": -3.63647,
+      "capacity_mw": 142.3,
+      "bmus": [
+        "T_HRSTW-1"
+      ],
+      "ngc_bmus": [
+        "HRSTW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "hartlepool": {
+      "id": "hartlepool",
+      "name": "Hartlepool",
+      "fuel": "NUCLEAR",
+      "lat": 54.68653,
+      "lon": -1.09863,
+      "capacity_mw": 1240.0,
+      "bmus": [
+        "T_HRTL-1",
+        "T_HRTL-2"
+      ],
+      "ngc_bmus": [
+        "HRTL-1",
+        "HRTL-2"
+      ],
+      "dno_region_id": 4
+    },
+    "heysham": {
+      "id": "heysham",
+      "name": "Heysham",
+      "fuel": "NUCLEAR",
+      "lat": 54.02889,
+      "lon": -2.91611,
+      "capacity_mw": 2531.2,
+      "bmus": [
+        "T_HEYM11",
+        "T_HEYM12",
+        "T_HEYM27",
+        "T_HEYM28"
+      ],
+      "ngc_bmus": [
+        "HEYM11",
+        "HEYM12",
+        "HEYM27",
+        "HEYM28"
+      ],
+      "dno_region_id": 3
+    },
+    "high-marnham": {
+      "id": "high-marnham",
+      "name": "High Marnham",
+      "fuel": "OTHER",
+      "lat": 53.22902,
+      "lon": -0.79256,
+      "capacity_mw": null,
+      "bmus": [
+        "T_HMRPS-1",
+        "T_HMRPS-2",
+        "T_HMRPS-3",
+        "T_HMRPS-4",
+        "T_HMRPS-5"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 9
+    },
+    "hill-of-glaschyle-windfarm": {
+      "id": "hill-of-glaschyle-windfarm",
+      "name": "Hill of Glaschyle Windfarm",
+      "fuel": "WIND",
+      "lat": 57.51052,
+      "lon": -3.61559,
+      "capacity_mw": 28.0,
+      "bmus": [
+        "E_HLGLW-1"
+      ],
+      "ngc_bmus": [
+        "HLGLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "hill-of-towie-windfarm": {
+      "id": "hill-of-towie-windfarm",
+      "name": "Hill of Towie Windfarm",
+      "fuel": "WIND",
+      "lat": 57.48631,
+      "lon": -2.40601,
+      "capacity_mw": 48.0,
+      "bmus": [
+        "E_HLTWW-1"
+      ],
+      "ngc_bmus": [
+        "HLTWW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "hinkley-point-b": {
+      "id": "hinkley-point-b",
+      "name": "Hinkley Point B",
+      "fuel": "NUCLEAR",
+      "lat": 51.138,
+      "lon": -3.31787,
+      "capacity_mw": null,
+      "bmus": [
+        "T_HINB-7",
+        "T_HINB-8"
+      ],
+      "ngc_bmus": [
+        "HINB-7",
+        "HINB-8"
+      ],
+      "dno_region_id": 11
+    },
+    "hornsea": {
+      "id": "hornsea",
+      "name": "Hornsea",
+      "fuel": "WIND",
+      "lat": 53.8849,
+      "lon": 1.791,
+      "capacity_mw": 1320.0,
+      "bmus": [
+        "T_HOWAO-1",
+        "T_HOWAO-2",
+        "T_HOWAO-3"
+      ],
+      "ngc_bmus": [
+        "HOWAO-1",
+        "HOWAO-2",
+        "HOWAO-3"
+      ],
+      "dno_region_id": 10
+    },
+    "hornsea-two": {
+      "id": "hornsea-two",
+      "name": "Hornsea Two",
+      "fuel": "WIND",
+      "lat": 53.91,
+      "lon": 1.55,
+      "capacity_mw": 1386.0,
+      "bmus": [
+        "T_HOWBO-1",
+        "T_HOWBO-2",
+        "T_HOWBO-3"
+      ],
+      "ngc_bmus": [
+        "HOWBO-1",
+        "HOWBO-2",
+        "HOWBO-3"
+      ],
+      "dno_region_id": 10
+    },
+    "humber-offshore-wind-farm": {
+      "id": "humber-offshore-wind-farm",
+      "name": "Humber Offshore Wind Farm",
+      "fuel": "WIND",
+      "lat": 53.644,
+      "lon": 0.293,
+      "capacity_mw": 219.0,
+      "bmus": [
+        "T_HMGTO-1",
+        "T_HMGTO-2"
+      ],
+      "ngc_bmus": [
+        "HMGTO-1",
+        "HMGTO-2"
+      ],
+      "dno_region_id": 5
+    },
+    "hunterston-generator": {
+      "id": "hunterston-generator",
+      "name": "Hunterston Generator",
+      "fuel": "NUCLEAR",
+      "lat": 55.6466,
+      "lon": -4.823,
+      "capacity_mw": 1020.0,
+      "bmus": [
+        "T_HUNB-7",
+        "T_HUNB-8"
+      ],
+      "ngc_bmus": [
+        "HUNB-7",
+        "HUNB-8"
+      ],
+      "dno_region_id": 2
+    },
+    "hywind-generator-1": {
+      "id": "hywind-generator-1",
+      "name": "Hywind Generator 1",
+      "fuel": "WIND",
+      "lat": 57.483,
+      "lon": -1.35,
+      "capacity_mw": 30.0,
+      "bmus": [
+        "E_HYWDW-1"
+      ],
+      "ngc_bmus": [
+        "HYWDW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "immingham-chp": {
+      "id": "immingham-chp",
+      "name": "Immingham CHP",
+      "fuel": "CCGT",
+      "lat": 53.6902,
+      "lon": 0.0,
+      "capacity_mw": 1283.0,
+      "bmus": [
+        "T_HUMR-1"
+      ],
+      "ngc_bmus": [
+        "HUMR-1"
+      ],
+      "dno_region_id": 5
+    },
+    "indian-queens": {
+      "id": "indian-queens",
+      "name": "Indian Queens",
+      "fuel": "OCGT",
+      "lat": 50.3735,
+      "lon": -5.0647,
+      "capacity_mw": 140.1,
+      "bmus": [
+        "T_INDQ-1"
+      ],
+      "ngc_bmus": [
+        "INDQ-1"
+      ],
+      "dno_region_id": 11
+    },
+    "ironbridge-b": {
+      "id": "ironbridge-b",
+      "name": "Ironbridge B",
+      "fuel": "COAL",
+      "lat": 52.60305,
+      "lon": -2.50488,
+      "capacity_mw": null,
+      "bmus": [
+        "T_IRNPS-1",
+        "T_IRNPS-2"
+      ],
+      "ngc_bmus": [
+        "IRNPS-1",
+        "IRNPS-2"
+      ],
+      "dno_region_id": 8
+    },
+    "keadby": {
+      "id": "keadby",
+      "name": "Keadby",
+      "fuel": "CCGT",
+      "lat": 53.58598,
+      "lon": -0.49439,
+      "capacity_mw": 794.0,
+      "bmus": [
+        "T_KEAD-1",
+        "T_KEADGT-3"
+      ],
+      "ngc_bmus": [
+        "KEAD-1",
+        "KEADGT-3"
+      ],
+      "dno_region_id": 5
+    },
+    "keadby-2": {
+      "id": "keadby-2",
+      "name": "Keadby 2",
+      "fuel": "CCGT",
+      "lat": 53.595,
+      "lon": -0.751,
+      "capacity_mw": 893.0,
+      "bmus": [
+        "T_KEAD-2"
+      ],
+      "ngc_bmus": [
+        "KEAD-2"
+      ],
+      "dno_region_id": 5
+    },
+    "keith-hill-windfarm": {
+      "id": "keith-hill-windfarm",
+      "name": "Keith Hill Windfarm",
+      "fuel": "WIND",
+      "lat": 55.81727,
+      "lon": -2.82546,
+      "capacity_mw": 4.5,
+      "bmus": [
+        "T_KTHLW-1"
+      ],
+      "ngc_bmus": [
+        "KTHLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "kennoxhead-wind-farm": {
+      "id": "kennoxhead-wind-farm",
+      "name": "Kennoxhead Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.5212,
+      "lon": -3.9239,
+      "capacity_mw": 60.0,
+      "bmus": [
+        "T_KENNW-1"
+      ],
+      "ngc_bmus": [
+        "KENNW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "kilbraur-windfarm": {
+      "id": "kilbraur-windfarm",
+      "name": "Kilbraur Windfarm",
+      "fuel": "WIND",
+      "lat": 58.0395,
+      "lon": -4.0564,
+      "capacity_mw": 68.5,
+      "bmus": [
+        "T_KILBW-1"
+      ],
+      "ngc_bmus": [
+        "KILBW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "kilgallioch-wind-farm": {
+      "id": "kilgallioch-wind-farm",
+      "name": "Kilgallioch Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.05,
+      "lon": -4.76528,
+      "capacity_mw": 228.0,
+      "bmus": [
+        "T_KLGLW-1"
+      ],
+      "ngc_bmus": [
+        "KLGLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "killin-cascade": {
+      "id": "killin-cascade",
+      "name": "Killin Cascade",
+      "fuel": "NPSHYD",
+      "lat": 56.47068,
+      "lon": -4.30775,
+      "capacity_mw": 70.0,
+      "bmus": [
+        "M_CAS-KIL01"
+      ],
+      "ngc_bmus": [
+        "CAS-KIL01"
+      ],
+      "dno_region_id": 1
+    },
+    "killingholme": {
+      "id": "killingholme",
+      "name": "Killingholme",
+      "fuel": "CCGT",
+      "lat": 53.65952,
+      "lon": -0.25511,
+      "capacity_mw": 627.0,
+      "bmus": [
+        "T_KILLPG-1",
+        "T_KILLPG-2",
+        "T_KILNS-1"
+      ],
+      "ngc_bmus": [
+        "KILLPG-1",
+        "KILLPG-2",
+        "KILNS",
+        "KILNS-1"
+      ],
+      "dno_region_id": 5
+    },
+    "kincardine": {
+      "id": "kincardine",
+      "name": "Kincardine",
+      "fuel": "WIND",
+      "lat": 56.9835,
+      "lon": -1.8774,
+      "capacity_mw": 49.6,
+      "bmus": [
+        "E_KINCW-1"
+      ],
+      "ngc_bmus": [
+        "KINCW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "kings-lynn": {
+      "id": "kings-lynn",
+      "name": "Kings Lynn",
+      "fuel": "CCGT",
+      "lat": 52.72726,
+      "lon": 0.38012,
+      "capacity_mw": 392.0,
+      "bmus": [
+        "E_KLYN-A-1"
+      ],
+      "ngc_bmus": [
+        "KLYN-A-1"
+      ],
+      "dno_region_id": 10
+    },
+    "kingsnorth": {
+      "id": "kingsnorth",
+      "name": "Kingsnorth",
+      "fuel": "COAL",
+      "lat": 51.41895,
+      "lon": 0.6027,
+      "capacity_mw": null,
+      "bmus": [
+        "T_KINO-1",
+        "T_KINO-2",
+        "T_KINO-3",
+        "T_KINO-4",
+        "T_KINO1G",
+        "T_KINO4G"
+      ],
+      "ngc_bmus": [
+        "KINO-1",
+        "KINO-2",
+        "KINO-3",
+        "KINO-4",
+        "KINO1G",
+        "KINO4G"
+      ],
+      "dno_region_id": 14
+    },
+    "kinlochleven-hydro": {
+      "id": "kinlochleven-hydro",
+      "name": "Kinlochleven Hydro",
+      "fuel": "NPSHYD",
+      "lat": 56.7023,
+      "lon": -4.865,
+      "capacity_mw": 19.5,
+      "bmus": [
+        "2__PMARB002"
+      ],
+      "ngc_bmus": [
+        "KNLCV-1"
+      ],
+      "dno_region_id": 1
+    },
+    "kype-muir": {
+      "id": "kype-muir",
+      "name": "Kype Muir",
+      "fuel": "WIND",
+      "lat": 55.6073,
+      "lon": -4.1062,
+      "capacity_mw": 89.0,
+      "bmus": [
+        "T_KPMRW-1"
+      ],
+      "ngc_bmus": [
+        "KPMRW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "langage": {
+      "id": "langage",
+      "name": "Langage",
+      "fuel": "CCGT",
+      "lat": 50.49246,
+      "lon": -3.96606,
+      "capacity_mw": 905.0,
+      "bmus": [
+        "T_LAGA-1"
+      ],
+      "ngc_bmus": [
+        "LAGA-1"
+      ],
+      "dno_region_id": 11
+    },
+    "letchworth": {
+      "id": "letchworth",
+      "name": "Letchworth",
+      "fuel": "BESS",
+      "lat": 51.98221,
+      "lon": -0.20117,
+      "capacity_mw": 15.0,
+      "bmus": [
+        "E_LCHWT-1"
+      ],
+      "ngc_bmus": [
+        "LCHWT-1"
+      ],
+      "dno_region_id": 10
+    },
+    "lincs-offshore-wind-farm": {
+      "id": "lincs-offshore-wind-farm",
+      "name": "Lincs Offshore Wind Farm",
+      "fuel": "WIND",
+      "lat": 53.26521,
+      "lon": 0.52734,
+      "capacity_mw": 300.0,
+      "bmus": [
+        "T_LNCSW-1",
+        "T_LNCSW-2",
+        "T_LNCSW-3"
+      ],
+      "ngc_bmus": [
+        "LNCSO-1",
+        "LNCSO-2",
+        "LNCSW-3"
+      ],
+      "dno_region_id": 9
+    },
+    "little-barford": {
+      "id": "little-barford",
+      "name": "Little Barford",
+      "fuel": "CCGT",
+      "lat": 52.22107,
+      "lon": -0.23071,
+      "capacity_mw": 775.0,
+      "bmus": [
+        "T_LBAR-1",
+        "T_LBAR-1G"
+      ],
+      "ngc_bmus": [
+        "LBAR-1",
+        "LBAR-1G"
+      ],
+      "dno_region_id": 10
+    },
+    "littlebrook-d": {
+      "id": "littlebrook-d",
+      "name": "Littlebrook D",
+      "fuel": "COAL",
+      "lat": 51.46528,
+      "lon": 0.24167,
+      "capacity_mw": null,
+      "bmus": [
+        "T_LITTD1",
+        "T_LITTD1G",
+        "T_LITTD2",
+        "T_LITTD2G",
+        "T_LITTD3",
+        "T_LITTD3G"
+      ],
+      "ngc_bmus": [
+        "LITT1G",
+        "LITT2G",
+        "LITT3G",
+        "LITTD1",
+        "LITTD2",
+        "LITTD3"
+      ],
+      "dno_region_id": 13
+    },
+    "lochaber-hydro": {
+      "id": "lochaber-hydro",
+      "name": "Lochaber Hydro",
+      "fuel": "NPSHYD",
+      "lat": 56.829,
+      "lon": -5.073,
+      "capacity_mw": 80.0,
+      "bmus": [
+        "2__PMARB001"
+      ],
+      "ngc_bmus": [
+        "LCSMH-1"
+      ],
+      "dno_region_id": 1
+    },
+    "lochluichart-windfarm": {
+      "id": "lochluichart-windfarm",
+      "name": "Lochluichart Windfarm",
+      "fuel": "WIND",
+      "lat": 57.73935,
+      "lon": -4.55933,
+      "capacity_mw": 69.0,
+      "bmus": [
+        "T_LCLTW-1"
+      ],
+      "ngc_bmus": [
+        "LCLTW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "london-array-windfarm": {
+      "id": "london-array-windfarm",
+      "name": "London Array Windfarm",
+      "fuel": "WIND",
+      "lat": 51.64529,
+      "lon": 1.36231,
+      "capacity_mw": 704.1,
+      "bmus": [
+        "T_LARYW-1",
+        "T_LARYW-2",
+        "T_LARYW-3",
+        "T_LARYW-4"
+      ],
+      "ngc_bmus": [
+        "LARYO-1",
+        "LARYO-2",
+        "LARYO-3",
+        "LARYO-4"
+      ],
+      "dno_region_id": 10
+    },
+    "longannet": {
+      "id": "longannet",
+      "name": "Longannet",
+      "fuel": "COAL",
+      "lat": 56.0475,
+      "lon": -3.43872,
+      "capacity_mw": null,
+      "bmus": [
+        "T_LOAN-1",
+        "T_LOAN-2",
+        "T_LOAN-3",
+        "T_LOAN-4"
+      ],
+      "ngc_bmus": [
+        "LOAN-1",
+        "LOAN-2",
+        "LOAN-3",
+        "LOAN-4"
+      ],
+      "dno_region_id": 2
+    },
+    "lynemouth-generator": {
+      "id": "lynemouth-generator",
+      "name": "Lynemouth Generator",
+      "fuel": "BIOMASS",
+      "lat": 55.20417,
+      "lon": -1.52083,
+      "capacity_mw": 420.0,
+      "bmus": [
+        "E_LYNE1",
+        "E_LYNE2",
+        "E_LYNE3"
+      ],
+      "ngc_bmus": [
+        "LNMTH-1",
+        "LNMTH-2",
+        "LNMTH-3"
+      ],
+      "dno_region_id": 4
+    },
+    "maentwrog": {
+      "id": "maentwrog",
+      "name": "Maentwrog",
+      "fuel": "OTHER",
+      "lat": 52.92071,
+      "lon": -3.97303,
+      "capacity_mw": null,
+      "bmus": [
+        "E_MAEN-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 6
+    },
+    "marchwood": {
+      "id": "marchwood",
+      "name": "Marchwood",
+      "fuel": "CCGT",
+      "lat": 50.89876,
+      "lon": -1.4372,
+      "capacity_mw": 920.0,
+      "bmus": [
+        "T_MRWD-1"
+      ],
+      "ngc_bmus": [
+        "MRWD-1"
+      ],
+      "dno_region_id": 12
+    },
+    "mark-hill-windfarm": {
+      "id": "mark-hill-windfarm",
+      "name": "Mark Hill Windfarm",
+      "fuel": "WIND",
+      "lat": 55.16004,
+      "lon": -4.823,
+      "capacity_mw": 56.0,
+      "bmus": [
+        "T_MKHLW-1"
+      ],
+      "ngc_bmus": [
+        "MKHLW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "medway": {
+      "id": "medway",
+      "name": "Medway",
+      "fuel": "CCGT",
+      "lat": 51.37864,
+      "lon": 0.88989,
+      "capacity_mw": 750.0,
+      "bmus": [
+        "T_MEDP-1"
+      ],
+      "ngc_bmus": [
+        "MEDP-1"
+      ],
+      "dno_region_id": 14
+    },
+    "mid-hill-windfarm": {
+      "id": "mid-hill-windfarm",
+      "name": "Mid Hill Windfarm",
+      "fuel": "WIND",
+      "lat": 56.96469,
+      "lon": -2.48203,
+      "capacity_mw": 76.0,
+      "bmus": [
+        "2__PSTAT002"
+      ],
+      "ngc_bmus": [
+        "MDHLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "middle-muir": {
+      "id": "middle-muir",
+      "name": "Middle Muir",
+      "fuel": "WIND",
+      "lat": 55.51,
+      "lon": -3.8093,
+      "capacity_mw": 51.0,
+      "bmus": [
+        "T_MIDMW-1"
+      ],
+      "ngc_bmus": [
+        "MIDMW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "millennium-wind-farm": {
+      "id": "millennium-wind-farm",
+      "name": "Millennium Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.21961,
+      "lon": -4.86694,
+      "capacity_mw": 65.0,
+      "bmus": [
+        "T_MILWW-1"
+      ],
+      "ngc_bmus": [
+        "MILWW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "minnygap-wind-farm": {
+      "id": "minnygap-wind-farm",
+      "name": "Minnygap Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.24877,
+      "lon": -3.5148,
+      "capacity_mw": 25.0,
+      "bmus": [
+        "T_MYGPW-1"
+      ],
+      "ngc_bmus": [
+        "MYGPW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "minsca-wind-farm": {
+      "id": "minsca-wind-farm",
+      "name": "Minsca Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.04061,
+      "lon": -3.47168,
+      "capacity_mw": 38.1,
+      "bmus": [
+        "E_MINSW-1"
+      ],
+      "ngc_bmus": [
+        "MINSW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "moray-east": {
+      "id": "moray-east",
+      "name": "Moray East",
+      "fuel": "WIND",
+      "lat": 58.188,
+      "lon": -2.72,
+      "capacity_mw": 950.0,
+      "bmus": [
+        "T_MOWEO-1",
+        "T_MOWEO-2",
+        "T_MOWEO-3"
+      ],
+      "ngc_bmus": [
+        "MOWEO-1",
+        "MOWEO-2",
+        "MOWEO-3"
+      ],
+      "dno_region_id": 1
+    },
+    "moray-west": {
+      "id": "moray-west",
+      "name": "Moray West",
+      "fuel": "WIND",
+      "lat": 58.03,
+      "lon": -3.11,
+      "capacity_mw": 882.0,
+      "bmus": [
+        "T_MOWWO-1",
+        "T_MOWWO-2",
+        "T_MOWWO-3",
+        "T_MOWWO-4"
+      ],
+      "ngc_bmus": [
+        "MOWWO-1",
+        "MOWWO-2",
+        "MOWWO-3",
+        "MOWWO-4"
+      ],
+      "dno_region_id": 1
+    },
+    "moriston-cascade": {
+      "id": "moriston-cascade",
+      "name": "Moriston Cascade",
+      "fuel": "NPSHYD",
+      "lat": 57.14494,
+      "lon": -4.96246,
+      "capacity_mw": 74.0,
+      "bmus": [
+        "M_CAS-MOR01"
+      ],
+      "ngc_bmus": [
+        "CAS-MOR01"
+      ],
+      "dno_region_id": 1
+    },
+    "moy-windfarm": {
+      "id": "moy-windfarm",
+      "name": "Moy Windfarm",
+      "fuel": "WIND",
+      "lat": 57.3903,
+      "lon": -4.06487,
+      "capacity_mw": 66.0,
+      "bmus": [
+        "E_MOYE-1",
+        "E_MOYEW-1"
+      ],
+      "ngc_bmus": [
+        "MOYEW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "nant": {
+      "id": "nant",
+      "name": "Nant",
+      "fuel": "NPSHYD",
+      "lat": 56.16391,
+      "lon": -5.25146,
+      "capacity_mw": 20.0,
+      "bmus": [
+        "T_NANT-1"
+      ],
+      "ngc_bmus": [
+        "NANT-1"
+      ],
+      "dno_region_id": 1
+    },
+    "neart-na-gaoithe": {
+      "id": "neart-na-gaoithe",
+      "name": "Neart na Gaoithe",
+      "fuel": "WIND",
+      "lat": 56.27,
+      "lon": -2.25,
+      "capacity_mw": 450.0,
+      "bmus": [
+        "T_NNGAO-1",
+        "T_NNGAO-2"
+      ],
+      "ngc_bmus": [
+        "NNGAO-1",
+        "NNGAO-2"
+      ],
+      "dno_region_id": 2
+    },
+    "oldbury": {
+      "id": "oldbury",
+      "name": "Oldbury",
+      "fuel": "OTHER",
+      "lat": 51.64889,
+      "lon": -2.57083,
+      "capacity_mw": 40.0,
+      "bmus": [
+        "T_OLDS1",
+        "T_OLDS2"
+      ],
+      "ngc_bmus": [
+        "OLDS1",
+        "OLDS2"
+      ],
+      "dno_region_id": 8
+    },
+    "ormonde-windfarm": {
+      "id": "ormonde-windfarm",
+      "name": "Ormonde Windfarm",
+      "fuel": "WIND",
+      "lat": 54.1,
+      "lon": -3.4,
+      "capacity_mw": 150.8,
+      "bmus": [
+        "E_OMNDD-1",
+        "E_OMNDW-1",
+        "T_OMNDW-1"
+      ],
+      "ngc_bmus": [
+        "OMNDD-1",
+        "OMNDO-1",
+        "OMNDW-1"
+      ],
+      "dno_region_id": 3
+    },
+    "pauls-hill-windfarm": {
+      "id": "pauls-hill-windfarm",
+      "name": "Pauls Hill Windfarm",
+      "fuel": "WIND",
+      "lat": 57.45193,
+      "lon": -3.4582,
+      "capacity_mw": 70.2,
+      "bmus": [
+        "2__PENEC002",
+        "2__PPGEN002"
+      ],
+      "ngc_bmus": [
+        "PAUHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "pembroke-power-station": {
+      "id": "pembroke-power-station",
+      "name": "Pembroke Power Station",
+      "fuel": "CCGT",
+      "lat": 51.68437,
+      "lon": -4.99638,
+      "capacity_mw": 2375.0,
+      "bmus": [
+        "T_PEMB-11",
+        "T_PEMB-21",
+        "T_PEMB-31",
+        "T_PEMB-41",
+        "T_PEMB-51"
+      ],
+      "ngc_bmus": [
+        "PEMB-11",
+        "PEMB-21",
+        "PEMB-31",
+        "PEMB-41",
+        "PEMB-51"
+      ],
+      "dno_region_id": 7
+    },
+    "pen-y-cymoedd-wind-farm": {
+      "id": "pen-y-cymoedd-wind-farm",
+      "name": "Pen y Cymoedd Wind Farm",
+      "fuel": "WIND",
+      "lat": 51.71066,
+      "lon": -3.56136,
+      "capacity_mw": 228.0,
+      "bmus": [
+        "T_PNYCW-1"
+      ],
+      "ngc_bmus": [
+        "PNYCW-1"
+      ],
+      "dno_region_id": 7
+    },
+    "peterborough": {
+      "id": "peterborough",
+      "name": "Peterborough",
+      "fuel": "CCGT",
+      "lat": 52.57694,
+      "lon": -0.2047,
+      "capacity_mw": 245.0,
+      "bmus": [
+        "E_PETEM1"
+      ],
+      "ngc_bmus": [
+        "PETEM1"
+      ],
+      "dno_region_id": 10
+    },
+    "peterhead": {
+      "id": "peterhead",
+      "name": "Peterhead",
+      "fuel": "CCGT",
+      "lat": 57.52762,
+      "lon": -1.86768,
+      "capacity_mw": 1200.0,
+      "bmus": [
+        "T_PEHE-1",
+        "T_PEHE-2",
+        "T_PEHE-3G",
+        "T_PEHE-4G"
+      ],
+      "ngc_bmus": [
+        "PEHE-1",
+        "PEHE-2",
+        "PEHE-3",
+        "PEHE-4"
+      ],
+      "dno_region_id": 1
+    },
+    "pillswood-bess": {
+      "id": "pillswood-bess",
+      "name": "Pillswood BESS",
+      "fuel": "BESS",
+      "lat": 53.781,
+      "lon": -0.452,
+      "capacity_mw": 98.0,
+      "bmus": [
+        "E_PILLB-1",
+        "E_PILLB-2",
+        "T_PILLB-1",
+        "T_PILLB-2"
+      ],
+      "ngc_bmus": [
+        "PILLB-1",
+        "PILLB-2"
+      ],
+      "dno_region_id": 5
+    },
+    "pogbie": {
+      "id": "pogbie",
+      "name": "Pogbie",
+      "fuel": "WIND",
+      "lat": 55.8344,
+      "lon": -2.8533,
+      "capacity_mw": 16.0,
+      "bmus": [
+        "T_PGBIW-1"
+      ],
+      "ngc_bmus": [
+        "PGBIW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "pye-bridge": {
+      "id": "pye-bridge",
+      "name": "Pye Bridge",
+      "fuel": "OTHER",
+      "lat": 53.07139,
+      "lon": -1.34903,
+      "capacity_mw": null,
+      "bmus": [
+        "E_PYEBG-1"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 9
+    },
+    "race-bank-offshore-wind-farm": {
+      "id": "race-bank-offshore-wind-farm",
+      "name": "Race Bank Offshore Wind Farm",
+      "fuel": "WIND",
+      "lat": 53.276,
+      "lon": 0.841,
+      "capacity_mw": 574.0,
+      "bmus": [
+        "T_RCBKO-1",
+        "T_RCBKO-2"
+      ],
+      "ngc_bmus": [
+        "RCBKO-1",
+        "RCBKO-2"
+      ],
+      "dno_region_id": 10
+    },
+    "rampion-offshore-windfarm": {
+      "id": "rampion-offshore-windfarm",
+      "name": "Rampion Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 50.67,
+      "lon": -0.27,
+      "capacity_mw": 400.2,
+      "bmus": [
+        "T_RMPNO-1",
+        "T_RMPNO-2"
+      ],
+      "ngc_bmus": [
+        "RMPNO-1",
+        "RMPNO-2"
+      ],
+      "dno_region_id": 14
+    },
+    "ratcliffe-on-soar": {
+      "id": "ratcliffe-on-soar",
+      "name": "Ratcliffe on Soar",
+      "fuel": "COAL",
+      "lat": 52.85586,
+      "lon": -1.21948,
+      "capacity_mw": null,
+      "bmus": [
+        "T_RATS-1",
+        "T_RATS-2",
+        "T_RATS-3",
+        "T_RATS-4",
+        "T_RATSGT-2",
+        "T_RATSGT-4"
+      ],
+      "ngc_bmus": [
+        "RATS-1",
+        "RATS-2",
+        "RATS-3",
+        "RATS-4",
+        "RATSGT-2",
+        "RATSGT-4"
+      ],
+      "dno_region_id": 9
+    },
+    "redditch": {
+      "id": "redditch",
+      "name": "Redditch",
+      "fuel": "OCGT",
+      "lat": 52.30018,
+      "lon": -1.93282,
+      "capacity_mw": null,
+      "bmus": [
+        "E_REDGT-1"
+      ],
+      "ngc_bmus": [
+        "REDGT-1"
+      ],
+      "dno_region_id": 8
+    },
+    "rheidol": {
+      "id": "rheidol",
+      "name": "Rheidol",
+      "fuel": "OTHER",
+      "lat": 52.39621,
+      "lon": -3.8993,
+      "capacity_mw": 50.0,
+      "bmus": [
+        "E_RHEI-1",
+        "E_RHEI-2",
+        "E_RHEI-3"
+      ],
+      "ngc_bmus": [
+        "RHEI-1",
+        "RHEI-4"
+      ],
+      "dno_region_id": 6
+    },
+    "robin-rigg": {
+      "id": "robin-rigg",
+      "name": "Robin Rigg",
+      "fuel": "WIND",
+      "lat": 54.75,
+      "lon": -3.71667,
+      "capacity_mw": 205.1,
+      "bmus": [
+        "T_RREW-1",
+        "T_RRWW-1"
+      ],
+      "ngc_bmus": [
+        "RREW-1",
+        "RRWW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "rocksavage": {
+      "id": "rocksavage",
+      "name": "Rocksavage",
+      "fuel": "CCGT",
+      "lat": 53.33087,
+      "lon": -2.59277,
+      "capacity_mw": 810.0,
+      "bmus": [
+        "T_ROCK-1"
+      ],
+      "ngc_bmus": [
+        "ROCK-1"
+      ],
+      "dno_region_id": 6
+    },
+    "roosecote": {
+      "id": "roosecote",
+      "name": "Roosecote",
+      "fuel": "COAL",
+      "lat": 54.156,
+      "lon": -3.15308,
+      "capacity_mw": 49.0,
+      "bmus": [
+        "E_ROOS-1"
+      ],
+      "ngc_bmus": [
+        "ROOS-1"
+      ],
+      "dno_region_id": 3
+    },
+    "rosehall": {
+      "id": "rosehall",
+      "name": "Rosehall",
+      "fuel": "WIND",
+      "lat": 58.0033,
+      "lon": -4.5508,
+      "capacity_mw": 27.4,
+      "bmus": [
+        "2__PEDGE004",
+        "E_RSHLW-1"
+      ],
+      "ngc_bmus": [
+        "RSHLW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "rothes-bio-plant-chp": {
+      "id": "rothes-bio-plant-chp",
+      "name": "Rothes Bio-Plant CHP",
+      "fuel": "BIOMASS",
+      "lat": 57.4804,
+      "lon": -3.60352,
+      "capacity_mw": 86.1,
+      "bmus": [
+        "E_MARK-1",
+        "E_MARK-2"
+      ],
+      "ngc_bmus": [
+        "MARK-1",
+        "MARK-2"
+      ],
+      "dno_region_id": 1
+    },
+    "rothes-cairn-uish-wind-farm": {
+      "id": "rothes-cairn-uish-wind-farm",
+      "name": "Rothes (Cairn Uish) Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.50497,
+      "lon": -3.0639,
+      "capacity_mw": 54.5,
+      "bmus": [
+        "2__PENEC001",
+        "2__PPGEN001"
+      ],
+      "ngc_bmus": [
+        "CAIRW-1",
+        "ROTH-1",
+        "ROTHW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "rugeley-b": {
+      "id": "rugeley-b",
+      "name": "Rugeley B",
+      "fuel": "COAL",
+      "lat": 52.72964,
+      "lon": -1.94458,
+      "capacity_mw": null,
+      "bmus": [
+        "T_RUGGT-6",
+        "T_RUGGT-7",
+        "T_RUGPS-6",
+        "T_RUGPS-7"
+      ],
+      "ngc_bmus": [
+        "RUGGT-6",
+        "RUGGT-7",
+        "RUGPS-6",
+        "RUGPS-7"
+      ],
+      "dno_region_id": 8
+    },
+    "rye-house": {
+      "id": "rye-house",
+      "name": "Rye House",
+      "fuel": "CCGT",
+      "lat": 51.81541,
+      "lon": -0.28564,
+      "capacity_mw": 721.0,
+      "bmus": [
+        "T_RYHPS-1"
+      ],
+      "ngc_bmus": [
+        "RYHPS-1"
+      ],
+      "dno_region_id": 10
+    },
+    "saltend-south": {
+      "id": "saltend-south",
+      "name": "Saltend South",
+      "fuel": "CCGT",
+      "lat": 53.83308,
+      "lon": -0.13184,
+      "capacity_mw": 1226.6,
+      "bmus": [
+        "T_SCCL-1",
+        "T_SCCL-2",
+        "T_SCCL-3"
+      ],
+      "ngc_bmus": [
+        "SCCL-1",
+        "SCCL-2",
+        "SCCL-3"
+      ],
+      "dno_region_id": 5
+    },
+    "sandbach-chp": {
+      "id": "sandbach-chp",
+      "name": "Sandbach CHP",
+      "fuel": "CCGT",
+      "lat": 53.16543,
+      "lon": -2.40582,
+      "capacity_mw": null,
+      "bmus": [
+        "2__DPGEN001"
+      ],
+      "ngc_bmus": [
+        "MNW-PGU02"
+      ],
+      "dno_region_id": 6
+    },
+    "sandy-knowe-wind-farm": {
+      "id": "sandy-knowe-wind-farm",
+      "name": "Sandy Knowe Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.378,
+      "lon": -4.0259,
+      "capacity_mw": 87.0,
+      "bmus": [
+        "T_SAKNW-1"
+      ],
+      "ngc_bmus": [
+        "SAKNW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "sanquhar-community-wind-farm-generation": {
+      "id": "sanquhar-community-wind-farm-generation",
+      "name": "Sanquhar Community Wind Farm Generation",
+      "fuel": "WIND",
+      "lat": 55.32267,
+      "lon": -4.02336,
+      "capacity_mw": 308.0,
+      "bmus": [
+        "T_SANQW-1"
+      ],
+      "ngc_bmus": [
+        "SANQW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "seabank": {
+      "id": "seabank",
+      "name": "Seabank",
+      "fuel": "CCGT",
+      "lat": 51.48138,
+      "lon": -2.61475,
+      "capacity_mw": 1236.0,
+      "bmus": [
+        "T_SEAB-1",
+        "T_SEAB-2"
+      ],
+      "ngc_bmus": [
+        "SEAB-1",
+        "SEAB-2"
+      ],
+      "dno_region_id": 11
+    },
+    "seagreen": {
+      "id": "seagreen",
+      "name": "Seagreen",
+      "fuel": "WIND",
+      "lat": 56.59,
+      "lon": -1.75,
+      "capacity_mw": 1075.0,
+      "bmus": [
+        "T_SGRWO-1",
+        "T_SGRWO-2",
+        "T_SGRWO-3",
+        "T_SGRWO-4",
+        "T_SGRWO-5",
+        "T_SGRWO-6"
+      ],
+      "ngc_bmus": [
+        "SGRWO-1",
+        "SGRWO-2",
+        "SGRWO-3",
+        "SGRWO-4",
+        "SGRWO-5",
+        "SGRWO-6"
+      ],
+      "dno_region_id": 1
+    },
+    "severn-power": {
+      "id": "severn-power",
+      "name": "Severn Power",
+      "fuel": "CCGT",
+      "lat": 51.54923,
+      "lon": -2.97338,
+      "capacity_mw": 850.0,
+      "bmus": [
+        "T_SVRP-10",
+        "T_SVRP-20"
+      ],
+      "ngc_bmus": [
+        "SVRP-10",
+        "SVRP-20"
+      ],
+      "dno_region_id": 7
+    },
+    "sevington-district-energy": {
+      "id": "sevington-district-energy",
+      "name": "Sevington District Energy",
+      "fuel": "OTHER",
+      "lat": 51.12801,
+      "lon": 0.90748,
+      "capacity_mw": 10.3,
+      "bmus": [
+        "E_SEVINGTN"
+      ],
+      "ngc_bmus": [
+        "SEVIU-1"
+      ],
+      "dno_region_id": 14
+    },
+    "sheringham-shoals-windfarm": {
+      "id": "sheringham-shoals-windfarm",
+      "name": "Sheringham Shoals Windfarm",
+      "fuel": "WIND",
+      "lat": 53.135,
+      "lon": 1.147,
+      "capacity_mw": 316.8,
+      "bmus": [
+        "E_SHRSW-1",
+        "E_SHRSW-2",
+        "T_SHRSW-1",
+        "T_SHRSW-2"
+      ],
+      "ngc_bmus": [
+        "SHRSO-1",
+        "SHRSO-2",
+        "SHRSW-1",
+        "SHRSW-2"
+      ],
+      "dno_region_id": 10
+    },
+    "shoreham": {
+      "id": "shoreham",
+      "name": "Shoreham",
+      "fuel": "CCGT",
+      "lat": 50.88224,
+      "lon": -0.25269,
+      "capacity_mw": 460.0,
+      "bmus": [
+        "E_SHOS-1"
+      ],
+      "ngc_bmus": [
+        "SHOS-1"
+      ],
+      "dno_region_id": 14
+    },
+    "shotton-chp": {
+      "id": "shotton-chp",
+      "name": "Shotton CHP",
+      "fuel": "OTHER",
+      "lat": 53.23375,
+      "lon": -3.03265,
+      "capacity_mw": null,
+      "bmus": [
+        "E_SHOT-1"
+      ],
+      "ngc_bmus": [
+        "SHOT-1"
+      ],
+      "dno_region_id": 6
+    },
+    "sizewell": {
+      "id": "sizewell",
+      "name": "Sizewell",
+      "fuel": "NUCLEAR",
+      "lat": 52.215,
+      "lon": 1.61972,
+      "capacity_mw": 1286.9,
+      "bmus": [
+        "T_SIZB-1",
+        "T_SIZB-2",
+        "T_SIZEA1",
+        "T_SIZEA2"
+      ],
+      "ngc_bmus": [
+        "SIZB-1",
+        "SIZB-2"
+      ],
+      "dno_region_id": 10
+    },
+    "slough": {
+      "id": "slough",
+      "name": "Slough",
+      "fuel": "OTHER",
+      "lat": 51.52395,
+      "lon": -0.62627,
+      "capacity_mw": null,
+      "bmus": [
+        "E_SLOUG"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 12
+    },
+    "sloy-g": {
+      "id": "sloy-g",
+      "name": "Sloy G",
+      "fuel": "NPSHYD",
+      "lat": 56.20059,
+      "lon": -4.73511,
+      "capacity_mw": 172.5,
+      "bmus": [
+        "M_SLOY-1",
+        "M_SLOY-4",
+        "T_SLOY-2",
+        "T_SLOY-3"
+      ],
+      "ngc_bmus": [
+        "SLOY-1",
+        "SLOY-2",
+        "SLOY-3",
+        "SLOY-4"
+      ],
+      "dno_region_id": 1
+    },
+    "solutia-district-energy": {
+      "id": "solutia-district-energy",
+      "name": "Solutia District Energy",
+      "fuel": "OTHER",
+      "lat": 51.58774,
+      "lon": -2.99832,
+      "capacity_mw": 15.8,
+      "bmus": [
+        "E_SOLUTIA"
+      ],
+      "ngc_bmus": [
+        "SOLUU-1"
+      ],
+      "dno_region_id": 7
+    },
+    "south-humber-bank": {
+      "id": "south-humber-bank",
+      "name": "South Humber Bank",
+      "fuel": "CCGT",
+      "lat": 53.61858,
+      "lon": -0.13184,
+      "capacity_mw": 1401.4,
+      "bmus": [
+        "T_SHBA-1",
+        "T_SHBA-2"
+      ],
+      "ngc_bmus": [
+        "SHBA-1",
+        "SHBA-2"
+      ],
+      "dno_region_id": 5
+    },
+    "south-kyle-wind-farm": {
+      "id": "south-kyle-wind-farm",
+      "name": "South Kyle Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.3247,
+      "lon": -4.3245,
+      "capacity_mw": 426.9,
+      "bmus": [
+        "T_SOKYW-1"
+      ],
+      "ngc_bmus": [
+        "SOKYW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "spalding": {
+      "id": "spalding",
+      "name": "Spalding",
+      "fuel": "CCGT",
+      "lat": 52.81604,
+      "lon": -0.25269,
+      "capacity_mw": 950.0,
+      "bmus": [
+        "T_SPLN-1"
+      ],
+      "ngc_bmus": [
+        "SPLN-1"
+      ],
+      "dno_region_id": 9
+    },
+    "staythorpe": {
+      "id": "staythorpe",
+      "name": "Staythorpe",
+      "fuel": "CCGT",
+      "lat": 53.04121,
+      "lon": -0.98877,
+      "capacity_mw": 1856.0,
+      "bmus": [
+        "T_STAY-1",
+        "T_STAY-2",
+        "T_STAY-3",
+        "T_STAY-4"
+      ],
+      "ngc_bmus": [
+        "STAY-1",
+        "STAY-2",
+        "STAY-3",
+        "STAY-4"
+      ],
+      "dno_region_id": 9
+    },
+    "stoke-chp": {
+      "id": "stoke-chp",
+      "name": "Stoke CHP",
+      "fuel": "OTHER",
+      "lat": 52.99036,
+      "lon": -2.19033,
+      "capacity_mw": null,
+      "bmus": [
+        "2__DPGEN002"
+      ],
+      "ngc_bmus": [
+        "MNW-PGU03"
+      ],
+      "dno_region_id": 8
+    },
+    "strathy-north-wind-farm-1": {
+      "id": "strathy-north-wind-farm-1",
+      "name": "Strathy North Wind Farm 1",
+      "fuel": "WIND",
+      "lat": 58.38527,
+      "lon": -3.89086,
+      "capacity_mw": 70.0,
+      "bmus": [
+        "T_STRNW-1"
+      ],
+      "ngc_bmus": [
+        "STRNW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "stronelairg-windfarm": {
+      "id": "stronelairg-windfarm",
+      "name": "Stronelairg Windfarm",
+      "fuel": "WIND",
+      "lat": 57.09987,
+      "lon": -4.46135,
+      "capacity_mw": 324.0,
+      "bmus": [
+        "T_STLGW-1",
+        "T_STLGW-2",
+        "T_STLGW-3"
+      ],
+      "ngc_bmus": [
+        "STLGW-1",
+        "STLGW-2",
+        "STLGW-3"
+      ],
+      "dno_region_id": 1
+    },
+    "sundon-bess": {
+      "id": "sundon-bess",
+      "name": "Sundon BESS",
+      "fuel": "BESS",
+      "lat": 51.933,
+      "lon": -0.453,
+      "capacity_mw": 50.0,
+      "bmus": [
+        "T_SUNDB-1"
+      ],
+      "ngc_bmus": [
+        "SUNDB-1"
+      ],
+      "dno_region_id": 10
+    },
+    "sutton-bridge": {
+      "id": "sutton-bridge",
+      "name": "Sutton Bridge",
+      "fuel": "CCGT",
+      "lat": 52.62306,
+      "lon": 0.09888,
+      "capacity_mw": 850.0,
+      "bmus": [
+        "T_SUTB-1"
+      ],
+      "ngc_bmus": [
+        "SUTB-1"
+      ],
+      "dno_region_id": 10
+    },
+    "taylors-lane": {
+      "id": "taylors-lane",
+      "name": "Taylors Lane",
+      "fuel": "OCGT",
+      "lat": 51.546,
+      "lon": -0.2575,
+      "capacity_mw": 144.0,
+      "bmus": [
+        "E_TAYL2G",
+        "E_TAYL3G"
+      ],
+      "ngc_bmus": [
+        "TAYL2G",
+        "TAYL3G"
+      ],
+      "dno_region_id": 13
+    },
+    "teesside": {
+      "id": "teesside",
+      "name": "Teesside",
+      "fuel": "OCGT",
+      "lat": 54.57348,
+      "lon": -1.13022,
+      "capacity_mw": null,
+      "bmus": [
+        "T_TESI-1",
+        "T_TESI-2"
+      ],
+      "ngc_bmus": [
+        "TESI-1",
+        "TESI-2"
+      ],
+      "dno_region_id": 4
+    },
+    "thanet-offshore-windfarm": {
+      "id": "thanet-offshore-windfarm",
+      "name": "Thanet Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 51.38549,
+      "lon": 1.46118,
+      "capacity_mw": 517.9,
+      "bmus": [
+        "E_THNTW-1",
+        "E_THNTW-2",
+        "T_THNTO-1",
+        "T_THNTO-2"
+      ],
+      "ngc_bmus": [
+        "THNTO-1",
+        "THNTO-2",
+        "THNTW-1",
+        "THNTW-2"
+      ],
+      "dno_region_id": 14
+    },
+    "thornhill-ccgt": {
+      "id": "thornhill-ccgt",
+      "name": "Thornhill CCGT",
+      "fuel": "CCGT",
+      "lat": 53.67709,
+      "lon": -1.65524,
+      "capacity_mw": null,
+      "bmus": [
+        "2__MPGEN001"
+      ],
+      "ngc_bmus": [
+        "YEP-PGU03"
+      ],
+      "dno_region_id": 5
+    },
+    "thurrock-bess": {
+      "id": "thurrock-bess",
+      "name": "Thurrock Storage BESS",
+      "fuel": "BESS",
+      "lat": 51.495,
+      "lon": 0.365,
+      "capacity_mw": 300.0,
+      "bmus": [
+        "T_THURB-1",
+        "T_THURB-2",
+        "T_THURB-3"
+      ],
+      "ngc_bmus": [
+        "THURB-1",
+        "THURB-2",
+        "THURB-3"
+      ],
+      "dno_region_id": 10
+    },
+    "tilbury-b": {
+      "id": "tilbury-b",
+      "name": "Tilbury B",
+      "fuel": "OCGT",
+      "lat": 51.45493,
+      "lon": 0.39168,
+      "capacity_mw": null,
+      "bmus": [
+        "T_TILB-7",
+        "T_TILB-8",
+        "T_TILB-9",
+        "T_TILB0G",
+        "T_TILB10",
+        "T_TILB7G",
+        "T_TILB8G",
+        "T_TILB9G"
+      ],
+      "ngc_bmus": [
+        "TILB-7",
+        "TILB-8",
+        "TILB-9",
+        "TILB0G",
+        "TILB10",
+        "TILB7G",
+        "TILB8G",
+        "TILB9G"
+      ],
+      "dno_region_id": 10
+    },
+    "tilbury-green-power-one": {
+      "id": "tilbury-green-power-one",
+      "name": "Tilbury Green Power One",
+      "fuel": "BIOMASS",
+      "lat": 51.47,
+      "lon": 0.3326,
+      "capacity_mw": 43.0,
+      "bmus": [
+        "E_TGP1"
+      ],
+      "ngc_bmus": [
+        "TGP1",
+        "TIBG-1"
+      ],
+      "dno_region_id": 10
+    },
+    "toddleburn-wind-farm": {
+      "id": "toddleburn-wind-farm",
+      "name": "Toddleburn Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.77,
+      "lon": -2.81,
+      "capacity_mw": 31.6,
+      "bmus": [
+        "T_TDBNW-1"
+      ],
+      "ngc_bmus": [
+        "TDBNW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "tom-nan-clach-wind-farm": {
+      "id": "tom-nan-clach-wind-farm",
+      "name": "Tom Nan Clach Wind Farm",
+      "fuel": "WIND",
+      "lat": 57.392,
+      "lon": -3.8963,
+      "capacity_mw": 40.0,
+      "bmus": [
+        "C__PSTAT011"
+      ],
+      "ngc_bmus": [
+        "TMNCW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "torness-generator": {
+      "id": "torness-generator",
+      "name": "Torness Generator",
+      "fuel": "NUCLEAR",
+      "lat": 55.81363,
+      "lon": -2.05444,
+      "capacity_mw": 1352.0,
+      "bmus": [
+        "T_TORN-1",
+        "T_TORN-2"
+      ],
+      "ngc_bmus": [
+        "TORN-1",
+        "TORN-2"
+      ],
+      "dno_region_id": 2
+    },
+    "tralorg": {
+      "id": "tralorg",
+      "name": "Tralorg",
+      "fuel": "WIND",
+      "lat": 55.2337,
+      "lon": -4.8074,
+      "capacity_mw": 20.0,
+      "bmus": [
+        "T_TRLGW-1"
+      ],
+      "ngc_bmus": [
+        "TRLGW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "triton-knoll": {
+      "id": "triton-knoll",
+      "name": "Triton Knoll",
+      "fuel": "WIND",
+      "lat": 53.48,
+      "lon": 0.84,
+      "capacity_mw": 857.0,
+      "bmus": [
+        "T_TKNEW-1",
+        "T_TKNWW-1"
+      ],
+      "ngc_bmus": [
+        "TKNEW-1",
+        "TKNWW-1"
+      ],
+      "dno_region_id": 10
+    },
+    "tullo": {
+      "id": "tullo",
+      "name": "Tullo",
+      "fuel": "WIND",
+      "lat": 56.66226,
+      "lon": -2.58179,
+      "capacity_mw": 42.0,
+      "bmus": [
+        "E_TULWW-1",
+        "E_TULWW-2"
+      ],
+      "ngc_bmus": [
+        "TULWW-1",
+        "TULWW-2"
+      ],
+      "dno_region_id": 1
+    },
+    "tullymurdoch": {
+      "id": "tullymurdoch",
+      "name": "Tullymurdoch",
+      "fuel": "WIND",
+      "lat": 56.6717,
+      "lon": -3.2944,
+      "capacity_mw": 20.0,
+      "bmus": [
+        "E_TLYMW-1"
+      ],
+      "ngc_bmus": [
+        "TLYMW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "twenty-shillings": {
+      "id": "twenty-shillings",
+      "name": "Twenty Shillings",
+      "fuel": "WIND",
+      "lat": 55.3154,
+      "lon": -3.9156,
+      "capacity_mw": 37.8,
+      "bmus": [
+        "T_TWSHW-1"
+      ],
+      "ngc_bmus": [
+        "TWSHW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "uskmouth": {
+      "id": "uskmouth",
+      "name": "Uskmouth",
+      "fuel": "BIOMASS",
+      "lat": 51.6112,
+      "lon": -3.04321,
+      "capacity_mw": 14.0,
+      "bmus": [
+        "T_USKM-13",
+        "T_USKM-14",
+        "T_USKM-15"
+      ],
+      "ngc_bmus": [
+        "USKM-13",
+        "USKM-14",
+        "USKM-15"
+      ],
+      "dno_region_id": 7
+    },
+    "viking-wind-farm": {
+      "id": "viking-wind-farm",
+      "name": "Viking Wind Farm (Shetland)",
+      "fuel": "WIND",
+      "lat": 60.29,
+      "lon": -1.27,
+      "capacity_mw": 443.0,
+      "bmus": [
+        "T_VKNGW-1",
+        "T_VKNGW-2",
+        "T_VKNGW-3",
+        "T_VKNGW-4"
+      ],
+      "ngc_bmus": [
+        "VKNGW-1",
+        "VKNGW-2",
+        "VKNGW-3",
+        "VKNGW-4"
+      ],
+      "dno_region_id": 1
+    },
+    "walney-offshore-windfarm": {
+      "id": "walney-offshore-windfarm",
+      "name": "Walney Offshore Windfarm",
+      "fuel": "WIND",
+      "lat": 54.044,
+      "lon": -3.522,
+      "capacity_mw": 1040.8,
+      "bmus": [
+        "E_WLNYW-2",
+        "T_WLNYO-2",
+        "T_WLNYO-3",
+        "T_WLNYO-4",
+        "T_WLNYW-1"
+      ],
+      "ngc_bmus": [
+        "WLNYO-2",
+        "WLNYO-3",
+        "WLNYO-4",
+        "WLNYW-1",
+        "WLNYW-2"
+      ],
+      "dno_region_id": 3
+    },
+    "wathegar": {
+      "id": "wathegar",
+      "name": "Wathegar",
+      "fuel": "WIND",
+      "lat": 58.4395,
+      "lon": -3.2296,
+      "capacity_mw": 10.0,
+      "bmus": [
+        "T_WTGRW-1"
+      ],
+      "ngc_bmus": [
+        "WTGRW-1"
+      ],
+      "dno_region_id": 1
+    },
+    "weaver-power-station": {
+      "id": "weaver-power-station",
+      "name": "Weaver Power Station",
+      "fuel": "OTHER",
+      "lat": 53.31544,
+      "lon": -2.72541,
+      "capacity_mw": null,
+      "bmus": [
+        "T__DICI002"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 6
+    },
+    "west-burton": {
+      "id": "west-burton",
+      "name": "West Burton",
+      "fuel": "COAL",
+      "lat": 53.36366,
+      "lon": -0.53833,
+      "capacity_mw": 3432.6,
+      "bmus": [
+        "T_WBUGT-1",
+        "T_WBUGT-4",
+        "T_WBUPS-1",
+        "T_WBUPS-2",
+        "T_WBUPS-3",
+        "T_WBUPS-4"
+      ],
+      "ngc_bmus": [
+        "WBUGT-1",
+        "WBUGT-4",
+        "WBUPS-1",
+        "WBUPS-2",
+        "WBUPS-3",
+        "WBUPS-4"
+      ],
+      "dno_region_id": 5
+    },
+    "west-burton-b": {
+      "id": "west-burton-b",
+      "name": "West Burton B",
+      "fuel": "CCGT",
+      "lat": 53.362,
+      "lon": -0.808,
+      "capacity_mw": 1332.0,
+      "bmus": [
+        "T_WBURB-1",
+        "T_WBURB-2",
+        "T_WBURB-3"
+      ],
+      "ngc_bmus": [
+        "WBURB-1",
+        "WBURB-2",
+        "WBURB-3"
+      ],
+      "dno_region_id": 9
+    },
+    "west-of-duddon-sands": {
+      "id": "west-of-duddon-sands",
+      "name": "West of Duddon Sands",
+      "fuel": "WIND",
+      "lat": 53.92375,
+      "lon": -3.76831,
+      "capacity_mw": 398.0,
+      "bmus": [
+        "T_WDNSO-1",
+        "T_WDNSO-2",
+        "T_WDNSW-1",
+        "T_WDNSW-2"
+      ],
+      "ngc_bmus": [
+        "WDNSO-1",
+        "WDNSO-2",
+        "WDNSW-1",
+        "WDNSW-2"
+      ],
+      "dno_region_id": 3
+    },
+    "westermost-rough-windfarm": {
+      "id": "westermost-rough-windfarm",
+      "name": "Westermost Rough Windfarm",
+      "fuel": "WIND",
+      "lat": 53.94315,
+      "lon": 0.68115,
+      "capacity_mw": 205.0,
+      "bmus": [
+        "T_WTMSD-1",
+        "T_WTMSO-1"
+      ],
+      "ngc_bmus": [
+        "WTMSD-1",
+        "WTMSO-1"
+      ],
+      "dno_region_id": 5
+    },
+    "weston-point-power-station": {
+      "id": "weston-point-power-station",
+      "name": "Weston Point Power Station",
+      "fuel": "OTHER",
+      "lat": 53.31544,
+      "lon": -2.72541,
+      "capacity_mw": null,
+      "bmus": [
+        "T__DICI001"
+      ],
+      "ngc_bmus": [],
+      "dno_region_id": 6
+    },
+    "whitelee-wind-farm": {
+      "id": "whitelee-wind-farm",
+      "name": "Whitelee Wind Farm",
+      "fuel": "WIND",
+      "lat": 55.70235,
+      "lon": -4.04297,
+      "capacity_mw": 515.0,
+      "bmus": [
+        "T_WHILW-1",
+        "T_WHILW-2"
+      ],
+      "ngc_bmus": [
+        "WHILW-1",
+        "WHILW-2"
+      ],
+      "dno_region_id": 2
+    },
+    "whiteside-hill": {
+      "id": "whiteside-hill",
+      "name": "Whiteside Hill",
+      "fuel": "WIND",
+      "lat": 55.3239,
+      "lon": -4.0178,
+      "capacity_mw": 27.5,
+      "bmus": [
+        "T_WHIHW-1"
+      ],
+      "ngc_bmus": [
+        "WHIHW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "windy-rig": {
+      "id": "windy-rig",
+      "name": "Windy Rig",
+      "fuel": "WIND",
+      "lat": 55.2718,
+      "lon": -4.1761,
+      "capacity_mw": 42.8,
+      "bmus": [
+        "T_WDRGW-1"
+      ],
+      "ngc_bmus": [
+        "WDRGW-1"
+      ],
+      "dno_region_id": 2
+    },
+    "wylfa": {
+      "id": "wylfa",
+      "name": "Wylfa",
+      "fuel": "NUCLEAR",
+      "lat": 53.37022,
+      "lon": -4.40552,
+      "capacity_mw": null,
+      "bmus": [
+        "T_WYLF-1",
+        "T_WYLF-2",
+        "T_WYLF-3",
+        "T_WYLF-4"
+      ],
+      "ngc_bmus": [
+        "WYLF-1",
+        "WYLF-2",
+        "WYLF-3",
+        "WYLF-4"
+      ],
+      "dno_region_id": 6
+    }
+  },
+  "bmu_to_station": {
+    "2__DPGEN001": "sandbach-chp",
+    "2__DPGEN002": "stoke-chp",
+    "2__MPGEN001": "thornhill-ccgt",
+    "2__MPGEN002": "castleford-ccgt",
+    "2__PEDGE003": "camster-wind-farm",
+    "2__PEDGE004": "rosehall",
+    "2__PENEC001": "rothes-cairn-uish-wind-farm",
+    "2__PENEC002": "pauls-hill-windfarm",
+    "2__PMARB001": "lochaber-hydro",
+    "2__PMARB002": "kinlochleven-hydro",
+    "2__PPGEN001": "rothes-cairn-uish-wind-farm",
+    "2__PPGEN002": "pauls-hill-windfarm",
+    "2__PPGEN003": "camster-wind-farm",
+    "2__PSTAT001": "cairn-uish-rothes-windfarm-extension",
+    "2__PSTAT002": "mid-hill-windfarm",
+    "ABERU-1": "aberdare-district-energy",
+    "ABRBO-1": "aberdeen-bay",
+    "ABRTW-1": "auchrobert-wind-farm",
+    "ABTH7": "aberthaw-b",
+    "ABTH7G": "aberthaw-b",
+    "ABTH8": "aberthaw-b",
+    "ABTH8G": "aberthaw-b",
+    "ABTH9": "aberthaw-b",
+    "ABTH9G": "aberthaw-b",
+    "ACHLW-1": "achlachan",
+    "ACHRW-1": "achruach-wind-farm",
+    "AFTOW-1": "afton",
+    "AIRSW-1": "airies-windfarm",
+    "AKGLW-2": "aikengall-2-wind-farm-generation",
+    "AKGLW-3": "aikengall-2-wind-farm-generation",
+    "ANSUW-1": "an-suidhe-windfarm",
+    "ARCHW-1": "arecleoch-windfarm",
+    "ARNKB-1": "bloxwich",
+    "ASHWW-1": "andershaw-wind-farm",
+    "ASLVW-1": "assel-valley-wind-farm",
+    "BABAW-1": "baillie-wind-farm",
+    "BAGE-1": "baglan-bay",
+    "BAGE-2": "baglan-bay",
+    "BARK-1": "barking-2-mgt",
+    "BARKB2": "barking-2-mgt",
+    "BDCHW-1": "bad-a-cheo",
+    "BEATO-1": "beatrice",
+    "BEATO-2": "beatrice",
+    "BEATO-3": "beatrice",
+    "BEATO-4": "beatrice",
+    "BEINW-1": "beinneun-wind-farm",
+    "BETHW-1": "beinn-tharsuinn",
+    "BHLAW-1": "bhlaraidh-windfarm-1",
+    "BLKWW-1": "blackcraig-windfarm",
+    "BLLA-1": "black-law-wind-farm",
+    "BLLA-2": "black-law-wind-farm",
+    "BLWNB-1": "blackhillock-bess",
+    "BLWNB-2": "blackhillock-bess",
+    "BNWKW-1": "burn-of-whilk-windfarm",
+    "BOWLW-1": "barrow-offshore-windfarm",
+    "BRBEO-1": "burbo-bank-offshore-windfarm",
+    "BRDUW-1": "braes-of-doune",
+    "BRGG-1": "brigg",
+    "BRIDU-1": "bridgewater-district-energy",
+    "BRNLW-1": "brownieleys-windfarm",
+    "BRYBW-1": "berry-burn-windfarm",
+    "BRYP-1": "barry",
+    "BTUIW-2": "beinn-an-tuirc-2-windfarm",
+    "BTUIW-3": "beinn-an-tuirc-2-windfarm",
+    "BURBW-1": "burbo-bank-offshore-windfarm",
+    "CAIRW-1": "rothes-cairn-uish-wind-farm",
+    "CAIRW-2": "cairn-uish-rothes-windfarm-extension",
+    "CARR-1": "carrington",
+    "CARR-2": "carrington",
+    "CAS-BEU01": "beauly-cascade",
+    "CAS-CLU01": "clunie-cascade",
+    "CAS-CON01": "conon-cascade",
+    "CAS-GAR01": "garry-cascade",
+    "CAS-KIL01": "killin-cascade",
+    "CAS-MOR01": "moriston-cascade",
+    "CDCL-1": "cottam-development-centre-limited",
+    "CGTHW-1": "corriegarth-wind-farm",
+    "CLAC-1": "clachan-power-station",
+    "CLDCW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "CLDNW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "CLDRW-1": "clashindarroch-wind-farm",
+    "CLDSW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "CLFLW-1": "clachan-flats-windfarm",
+    "CMSTW-1": "camster-wind-farm",
+    "CNCLW-1": "coire-na-cloiche",
+    "CNQPS-1": "connahs-quay",
+    "CNQPS-2": "connahs-quay",
+    "CNQPS-3": "connahs-quay",
+    "CNQPS-4": "connahs-quay",
+    "COALB-1": "coalburn-bess",
+    "COALB-2": "coalburn-bess",
+    "COALB-3": "coalburn-bess",
+    "COALB-4": "coalburn-bess",
+    "COALB-5": "coalburn-bess",
+    "COCK-1": "cockenzie",
+    "COCK-2": "cockenzie",
+    "COCK-3": "cockenzie",
+    "COCK-4": "cockenzie",
+    "CORB-1": "corby",
+    "COSO-1": "coryton",
+    "COTPS-1": "cottam",
+    "COTPS-2": "cottam",
+    "COTPS-3": "cottam",
+    "COTPS-4": "cottam",
+    "COUWW-1": "cour-wind-farm",
+    "COWE1": "cowes",
+    "COWE2": "cowes",
+    "CRDEW-1": "crossdykes",
+    "CRDEW-2": "crossdykes",
+    "CREAW-1": "creag-riabhach-wind-farm",
+    "CRGHW-1": "carraig-gheal-wind-farm",
+    "CRGTW-1": "craig-2",
+    "CRMLW-1": "corriemoillie-wind-farm",
+    "CRSSB-1": "carnegie-road",
+    "CRUA-1": "crauchan",
+    "CRUA-2": "crauchan",
+    "CRUA-3": "crauchan",
+    "CRUA-4": "crauchan",
+    "CRYRW-2": "crystal-rig-wind-farm",
+    "CRYRW-3": "crystal-rig-wind-farm",
+    "CWMD-1": "cwm-dyli",
+    "C__PSMAR001": "achlachan",
+    "C__PSTAT011": "tom-nan-clach-wind-farm",
+    "DALQW-1": "dalquhandy-wind-farm",
+    "DALSW-1": "dalswinton-wind-farm",
+    "DAMC-1": "damhead-creek",
+    "DBAWO-1": "dogger-bank-a",
+    "DBAWO-2": "dogger-bank-a",
+    "DBAWO-3": "dogger-bank-a",
+    "DBAWO-4": "dogger-bank-a",
+    "DBBWO-1": "dogger-bank-b",
+    "DBBWO-2": "dogger-bank-b",
+    "DBBWO-3": "dogger-bank-b",
+    "DBBWO-4": "dogger-bank-b",
+    "DDGNO-1": "dudgeon-offshore-wind-farm-generator",
+    "DDGNO-2": "dudgeon-offshore-wind-farm-generator",
+    "DDGNO-3": "dudgeon-offshore-wind-farm-generator",
+    "DDGNO-4": "dudgeon-offshore-wind-farm-generator",
+    "DEEP-1": "deeside",
+    "DERW-1": "derwent",
+    "DIDC01G": "didcot",
+    "DIDC02G": "didcot",
+    "DIDC03G": "didcot",
+    "DIDC04G": "didcot",
+    "DIDC1": "didcot",
+    "DIDC1G": "didcot",
+    "DIDC2": "didcot",
+    "DIDC2G": "didcot",
+    "DIDC3": "didcot",
+    "DIDC3G": "didcot",
+    "DIDC4": "didcot",
+    "DIDC4G": "didcot",
+    "DIDCB5": "didcot",
+    "DIDCB6": "didcot",
+    "DINO-1": "dinorwig",
+    "DINO-2": "dinorwig",
+    "DINO-3": "dinorwig",
+    "DINO-4": "dinorwig",
+    "DINO-5": "dinorwig",
+    "DINO-6": "dinorwig",
+    "DNGB21": "dungeness-b",
+    "DNGB22": "dungeness-b",
+    "DNLWW-1": "dun-law-extension-windfarm",
+    "DOREW-1": "dorenell",
+    "DOREW-2": "dorenell",
+    "DOUGW-1": "douglas-west-wind-farm",
+    "DRAXX-1": "drax",
+    "DRAXX-10G": "drax",
+    "DRAXX-12G": "drax",
+    "DRAXX-2": "drax",
+    "DRAXX-3": "drax",
+    "DRAXX-4": "drax",
+    "DRAXX-5": "drax",
+    "DRAXX-6": "drax",
+    "DRAXX-9G": "drax",
+    "DRSLW-1": "dersalloch-windfarm",
+    "DUNGW-1": "dunmglass-wind-farm",
+    "EAAO-1": "east-anglia",
+    "EAAO-2": "east-anglia",
+    "EDINW-1": "edinbane-windfarm",
+    "EECL-1": "enfield-energy",
+    "EGGPS-1": "eggborough",
+    "EGGPS-2": "eggborough",
+    "EGGPS-3": "eggborough",
+    "EGGPS-4": "eggborough",
+    "ERRO-1": "errochty-g",
+    "ERRO-2": "errochty-g",
+    "ERRO-3": "errochty-g",
+    "EWHLW-1": "ewe-hill-ii-wind-farm",
+    "E_ABERDARE": "aberdare-district-energy",
+    "E_ABRTW-1": "auchrobert-wind-farm",
+    "E_AESB-1": "barry",
+    "E_AIRSW-1": "airies-windfarm",
+    "E_ALDMG-1": "aldershot-military-generator",
+    "E_ARNKB-1": "bloxwich",
+    "E_ASHWW-1": "andershaw-wind-farm",
+    "E_ASLVW-1": "assel-valley-wind-farm",
+    "E_BABAW-1": "baillie-wind-farm",
+    "E_BENIG-1": "bentinck",
+    "E_BETHW-1": "beinn-tharsuinn",
+    "E_BNWKW-1": "burn-of-whilk-windfarm",
+    "E_BODW-1": "blyth-offshore-demonstrator-windfarm-generation",
+    "E_BRDUW-1": "braes-of-doune",
+    "E_BRGG-1": "brigg",
+    "E_BRIDGWTR": "bridgewater-district-energy",
+    "E_BRNLW-1": "brownieleys-windfarm",
+    "E_BRYBW-1": "berry-burn-windfarm",
+    "E_BRYP-1": "barry",
+    "E_BTUIW-2": "beinn-an-tuirc-2-windfarm",
+    "E_BTUIW-3": "beinn-an-tuirc-2-windfarm",
+    "E_BURBO": "burbo-bank-offshore-windfarm",
+    "E_CAYTG-1": "caythorpe",
+    "E_CLAC-1": "clachan-power-station",
+    "E_CLDRW-1": "clashindarroch-wind-farm",
+    "E_CLFLW-1": "clachan-flats-windfarm",
+    "E_CNCLW-1": "coire-na-cloiche",
+    "E_CORB-1": "corby",
+    "E_COWE1": "cowes",
+    "E_COWE2": "cowes",
+    "E_CRGTW-1": "craig-2",
+    "E_CRSSB-1": "carnegie-road",
+    "E_CWMD-1": "cwm-dyli",
+    "E_DALSW-1": "dalswinton-wind-farm",
+    "E_DERW-1": "derwent",
+    "E_DIDC1G": "didcot",
+    "E_DIDC2G": "didcot",
+    "E_DIDC3G": "didcot",
+    "E_DIDC4G": "didcot",
+    "E_DOLG-1": "dolgarrog",
+    "E_DOLG_H": "dolgarrog",
+    "E_DOLG_L": "dolgarrog",
+    "E_FASN-2": "fasnakyle-g",
+    "E_FASN-3": "fasnakyle-g",
+    "E_FASN-4": "fasnakyle-g",
+    "E_FAWN-1": "fawley-cogen",
+    "E_FDUN-1": "fort-dunlop",
+    "E_FELL-1": "fellside",
+    "E_FIBRE": "fibropower",
+    "E_GDSTW-1": "gordonstown-windfarm",
+    "E_GFLDW-1": "goole-fields-1-windfarm",
+    "E_GLCHW-1": "glenchamber-wind-farm",
+    "E_GLOFW-1": "glens-of-foudland",
+    "E_GNFSW-1": "gunfleet-sands-windfarm",
+    "E_GNFSW-2": "gunfleet-sands-windfarm",
+    "E_GNFSW-3": "gunfleet-sands-windfarm",
+    "E_GYAR-1": "great-yarmouth",
+    "E_HBHDW-1": "harburnhead-wind-farm",
+    "E_HLGLW-1": "hill-of-glaschyle-windfarm",
+    "E_HLTWW-1": "hill-of-towie-windfarm",
+    "E_HRHLW-1": "hare-hill-extension-wind-farm",
+    "E_HYWDW-1": "hywind-generator-1",
+    "E_KINCW-1": "kincardine",
+    "E_KLYN-A-1": "kings-lynn",
+    "E_LCHWT-1": "letchworth",
+    "E_LYNE1": "lynemouth-generator",
+    "E_LYNE2": "lynemouth-generator",
+    "E_LYNE3": "lynemouth-generator",
+    "E_MAEN-1": "maentwrog",
+    "E_MARK-1": "rothes-bio-plant-chp",
+    "E_MARK-2": "rothes-bio-plant-chp",
+    "E_MINSW-1": "minsca-wind-farm",
+    "E_MOYE-1": "moy-windfarm",
+    "E_MOYEW-1": "moy-windfarm",
+    "E_OMNDD-1": "ormonde-windfarm",
+    "E_OMNDW-1": "ormonde-windfarm",
+    "E_PETEM1": "peterborough",
+    "E_PILLB-1": "pillswood-bess",
+    "E_PILLB-2": "pillswood-bess",
+    "E_PYEBG-1": "pye-bridge",
+    "E_REDGT-1": "redditch",
+    "E_RHEI-1": "rheidol",
+    "E_RHEI-2": "rheidol",
+    "E_RHEI-3": "rheidol",
+    "E_ROOS-1": "roosecote",
+    "E_RSHLW-1": "rosehall",
+    "E_SEVINGTN": "sevington-district-energy",
+    "E_SHOS-1": "shoreham",
+    "E_SHOT-1": "shotton-chp",
+    "E_SHRSW-1": "sheringham-shoals-windfarm",
+    "E_SHRSW-2": "sheringham-shoals-windfarm",
+    "E_SLOUG": "slough",
+    "E_SOLUTIA": "solutia-district-energy",
+    "E_TAYL2G": "taylors-lane",
+    "E_TAYL3G": "taylors-lane",
+    "E_TGP1": "tilbury-green-power-one",
+    "E_THNTW-1": "thanet-offshore-windfarm",
+    "E_THNTW-2": "thanet-offshore-windfarm",
+    "E_TLYMW-1": "tullymurdoch",
+    "E_TULWW-1": "tullo",
+    "E_TULWW-2": "tullo",
+    "E_WLNYW-2": "walney-offshore-windfarm",
+    "FAARW-1": "farr-wind-farm",
+    "FAARW-2": "farr-wind-farm",
+    "FALGW-1": "fallago-rig-wind-farm",
+    "FASN-1": "fasnakyle-g",
+    "FASN-4": "fasnakyle-g",
+    "FASN2": "fasnakyle-g",
+    "FASN3": "fasnakyle-g",
+    "FAWL1": "fawley",
+    "FAWL1G": "fawley",
+    "FAWL2G": "fawley",
+    "FAWL3": "fawley",
+    "FAWL3G": "fawley",
+    "FAWL4G": "fawley",
+    "FAWN-1": "fawley-cogen",
+    "FDUNT-1": "fort-dunlop",
+    "FELL-1": "fellside",
+    "FERR-1": "ferrybridge-c",
+    "FERR-2": "ferrybridge-c",
+    "FERR-3": "ferrybridge-c",
+    "FERR-4": "ferrybridge-c",
+    "FERR-5G": "ferrybridge-c",
+    "FERR-8G": "ferrybridge-c",
+    "FFES-1": "ffestiniog",
+    "FFES-2": "ffestiniog",
+    "FFES-3": "ffestiniog",
+    "FFES-4": "ffestiniog",
+    "FIDL-1": "fiddlers-ferry",
+    "FIDL-2": "fiddlers-ferry",
+    "FIDL-2G": "fiddlers-ferry",
+    "FIDL-3": "fiddlers-ferry",
+    "FIDL-3G": "fiddlers-ferry",
+    "FIDL-4": "fiddlers-ferry",
+    "FIFE-1": "fife-ccgt",
+    "FINL-1": "finlarig",
+    "FOYE-1": "foyers-g",
+    "FOYE-2": "foyers-g",
+    "FSDLW-1": "freasdail-wind-farm",
+    "GAOFO-1": "galloper-offshore-windfarm-1",
+    "GAOFO-2": "galloper-offshore-windfarm-1",
+    "GAOFO-3": "galloper-offshore-windfarm-1",
+    "GAOFO-4": "galloper-offshore-windfarm-1",
+    "GDSTW-1": "gordonstown-windfarm",
+    "GFLDW-1": "goole-fields-1-windfarm",
+    "GLCHW-1": "glenchamber-wind-farm",
+    "GLNDO-1": "glendoe",
+    "GLOFW-1": "glens-of-foudland",
+    "GLWSW-1": "galawhistle-wind-farm",
+    "GNAPW-1": "glen-app-wind-farm",
+    "GNFSW-1": "gunfleet-sands-windfarm",
+    "GNFSW-2": "gunfleet-sands-windfarm",
+    "GORDW-1": "gordonbush-wind-farm",
+    "GORDW-2": "gordonbush-wind-farm",
+    "GRAI-1": "grain",
+    "GRAI-2": "grain",
+    "GRAI-3": "grain",
+    "GRAI-4": "grain",
+    "GRAI-6": "grain",
+    "GRAI-7": "grain",
+    "GRAI-8": "grain",
+    "GRGBW-1": "greater-gabbard-offshore-windfarm",
+    "GRGBW-2": "greater-gabbard-offshore-windfarm",
+    "GRGBW-3": "greater-gabbard-offshore-windfarm",
+    "GRIFW-1": "griffin-wind-farm",
+    "GRIFW-2": "griffin-wind-farm",
+    "GRMO-1": "grangemouth-chp-ltd",
+    "GYAR-1": "great-yarmouth",
+    "GYMRO-15": "gwynt-y-mor-offshore-wind-farm",
+    "GYMRO-17": "gwynt-y-mor-offshore-wind-farm",
+    "GYMRO-26": "gwynt-y-mor-offshore-wind-farm",
+    "GYMRO-28": "gwynt-y-mor-offshore-wind-farm",
+    "GYMRW-1": "gwynt-y-mor-offshore-wind-farm",
+    "GYMRW-2": "gwynt-y-mor-offshore-wind-farm",
+    "HADHW-1": "hadyard-hill-wind-farm",
+    "HALSW-1": "halsary",
+    "HAMHB-1": "hams-hall-bess",
+    "HAMHB-2": "hams-hall-bess",
+    "HAMHB-3": "hams-hall-bess",
+    "HAMHB-4": "hams-hall-bess",
+    "HBHDW-1": "harburnhead-wind-farm",
+    "HEYM11": "heysham",
+    "HEYM12": "heysham",
+    "HEYM27": "heysham",
+    "HEYM28": "heysham",
+    "HINB-7": "hinkley-point-b",
+    "HINB-8": "hinkley-point-b",
+    "HLGLW-1": "hill-of-glaschyle-windfarm",
+    "HLTWW-1": "hill-of-towie-windfarm",
+    "HMGTO-1": "humber-offshore-wind-farm",
+    "HMGTO-2": "humber-offshore-wind-farm",
+    "HOWAO-1": "hornsea",
+    "HOWAO-2": "hornsea",
+    "HOWAO-3": "hornsea",
+    "HOWBO-1": "hornsea-two",
+    "HOWBO-2": "hornsea-two",
+    "HOWBO-3": "hornsea-two",
+    "HRHLW-1": "hare-hill-extension-wind-farm",
+    "HRSTW-1": "harestanes-windfarm",
+    "HRTL-1": "hartlepool",
+    "HRTL-2": "hartlepool",
+    "HUMR-1": "immingham-chp",
+    "HUNB-7": "hunterston-generator",
+    "HUNB-8": "hunterston-generator",
+    "HYWDW-1": "hywind-generator-1",
+    "INDQ-1": "indian-queens",
+    "IRNPS-1": "ironbridge-b",
+    "IRNPS-2": "ironbridge-b",
+    "KEAD-1": "keadby",
+    "KEAD-2": "keadby-2",
+    "KEADGT-3": "keadby",
+    "KENNW-1": "kennoxhead-wind-farm",
+    "KILBW-1": "kilbraur-windfarm",
+    "KILLPG-1": "killingholme",
+    "KILLPG-2": "killingholme",
+    "KILNS": "killingholme",
+    "KILNS-1": "killingholme",
+    "KINCW-1": "kincardine",
+    "KINO-1": "kingsnorth",
+    "KINO-2": "kingsnorth",
+    "KINO-3": "kingsnorth",
+    "KINO-4": "kingsnorth",
+    "KINO1G": "kingsnorth",
+    "KINO4G": "kingsnorth",
+    "KLGLW-1": "kilgallioch-wind-farm",
+    "KLYN-A-1": "kings-lynn",
+    "KNLCV-1": "kinlochleven-hydro",
+    "KPMRW-1": "kype-muir",
+    "KTHLW-1": "keith-hill-windfarm",
+    "LAGA-1": "langage",
+    "LARYO-1": "london-array-windfarm",
+    "LARYO-2": "london-array-windfarm",
+    "LARYO-3": "london-array-windfarm",
+    "LARYO-4": "london-array-windfarm",
+    "LBAR-1": "little-barford",
+    "LBAR-1G": "little-barford",
+    "LCHWT-1": "letchworth",
+    "LCLTW-1": "lochluichart-windfarm",
+    "LCSMH-1": "lochaber-hydro",
+    "LITT1G": "littlebrook-d",
+    "LITT2G": "littlebrook-d",
+    "LITT3G": "littlebrook-d",
+    "LITTD1": "littlebrook-d",
+    "LITTD2": "littlebrook-d",
+    "LITTD3": "littlebrook-d",
+    "LNCSO-1": "lincs-offshore-wind-farm",
+    "LNCSO-2": "lincs-offshore-wind-farm",
+    "LNCSW-3": "lincs-offshore-wind-farm",
+    "LNMTH-1": "lynemouth-generator",
+    "LNMTH-2": "lynemouth-generator",
+    "LNMTH-3": "lynemouth-generator",
+    "LOAN-1": "longannet",
+    "LOAN-2": "longannet",
+    "LOAN-3": "longannet",
+    "LOAN-4": "longannet",
+    "MARK-1": "rothes-bio-plant-chp",
+    "MARK-2": "rothes-bio-plant-chp",
+    "MDHLW-1": "mid-hill-windfarm",
+    "MEDP-1": "medway",
+    "MIDMW-1": "middle-muir",
+    "MILWW-1": "millennium-wind-farm",
+    "MINSW-1": "minsca-wind-farm",
+    "MKHLW-1": "mark-hill-windfarm",
+    "MNW-PGU02": "sandbach-chp",
+    "MNW-PGU03": "stoke-chp",
+    "MOWEO-1": "moray-east",
+    "MOWEO-2": "moray-east",
+    "MOWEO-3": "moray-east",
+    "MOWWO-1": "moray-west",
+    "MOWWO-2": "moray-west",
+    "MOWWO-3": "moray-west",
+    "MOWWO-4": "moray-west",
+    "MOYEW-1": "moy-windfarm",
+    "MRWD-1": "marchwood",
+    "MYGPW-1": "minnygap-wind-farm",
+    "M_CAS-BEU01": "beauly-cascade",
+    "M_CAS-CLU01": "clunie-cascade",
+    "M_CAS-CON01": "conon-cascade",
+    "M_CAS-GAR01": "garry-cascade",
+    "M_CAS-KIL01": "killin-cascade",
+    "M_CAS-MOR01": "moriston-cascade",
+    "M_SLOY-1": "sloy-g",
+    "M_SLOY-4": "sloy-g",
+    "NANT-1": "nant",
+    "NNGAO-1": "neart-na-gaoithe",
+    "NNGAO-2": "neart-na-gaoithe",
+    "OLDS1": "oldbury",
+    "OLDS2": "oldbury",
+    "OMNDD-1": "ormonde-windfarm",
+    "OMNDO-1": "ormonde-windfarm",
+    "OMNDW-1": "ormonde-windfarm",
+    "PAUHW-1": "pauls-hill-windfarm",
+    "PEHE-1": "peterhead",
+    "PEHE-2": "peterhead",
+    "PEHE-3": "peterhead",
+    "PEHE-4": "peterhead",
+    "PEMB-11": "pembroke-power-station",
+    "PEMB-21": "pembroke-power-station",
+    "PEMB-31": "pembroke-power-station",
+    "PEMB-41": "pembroke-power-station",
+    "PEMB-51": "pembroke-power-station",
+    "PETEM1": "peterborough",
+    "PGBIW-1": "pogbie",
+    "PILLB-1": "pillswood-bess",
+    "PILLB-2": "pillswood-bess",
+    "PNYCW-1": "pen-y-cymoedd-wind-farm",
+    "RATS-1": "ratcliffe-on-soar",
+    "RATS-2": "ratcliffe-on-soar",
+    "RATS-3": "ratcliffe-on-soar",
+    "RATS-4": "ratcliffe-on-soar",
+    "RATSGT-2": "ratcliffe-on-soar",
+    "RATSGT-4": "ratcliffe-on-soar",
+    "RCBKO-1": "race-bank-offshore-wind-farm",
+    "RCBKO-2": "race-bank-offshore-wind-farm",
+    "REDGT-1": "redditch",
+    "RHEI-1": "rheidol",
+    "RHEI-4": "rheidol",
+    "RMPNO-1": "rampion-offshore-windfarm",
+    "RMPNO-2": "rampion-offshore-windfarm",
+    "ROCK-1": "rocksavage",
+    "ROOS-1": "roosecote",
+    "ROTH-1": "rothes-cairn-uish-wind-farm",
+    "ROTHW-1": "rothes-cairn-uish-wind-farm",
+    "RREW-1": "robin-rigg",
+    "RRWW-1": "robin-rigg",
+    "RSHLW-1": "rosehall",
+    "RUGGT-6": "rugeley-b",
+    "RUGGT-7": "rugeley-b",
+    "RUGPS-6": "rugeley-b",
+    "RUGPS-7": "rugeley-b",
+    "RYHPS-1": "rye-house",
+    "SAKNW-1": "sandy-knowe-wind-farm",
+    "SANQW-1": "sanquhar-community-wind-farm-generation",
+    "SCCL-1": "saltend-south",
+    "SCCL-2": "saltend-south",
+    "SCCL-3": "saltend-south",
+    "SEAB-1": "seabank",
+    "SEAB-2": "seabank",
+    "SEVIU-1": "sevington-district-energy",
+    "SGRWO-1": "seagreen",
+    "SGRWO-2": "seagreen",
+    "SGRWO-3": "seagreen",
+    "SGRWO-4": "seagreen",
+    "SGRWO-5": "seagreen",
+    "SGRWO-6": "seagreen",
+    "SHBA-1": "south-humber-bank",
+    "SHBA-2": "south-humber-bank",
+    "SHOS-1": "shoreham",
+    "SHOT-1": "shotton-chp",
+    "SHRSO-1": "sheringham-shoals-windfarm",
+    "SHRSO-2": "sheringham-shoals-windfarm",
+    "SHRSW-1": "sheringham-shoals-windfarm",
+    "SHRSW-2": "sheringham-shoals-windfarm",
+    "SIZB-1": "sizewell",
+    "SIZB-2": "sizewell",
+    "SLOY-1": "sloy-g",
+    "SLOY-2": "sloy-g",
+    "SLOY-3": "sloy-g",
+    "SLOY-4": "sloy-g",
+    "SOKYW-1": "south-kyle-wind-farm",
+    "SOLUU-1": "solutia-district-energy",
+    "SPLN-1": "spalding",
+    "STAY-1": "staythorpe",
+    "STAY-2": "staythorpe",
+    "STAY-3": "staythorpe",
+    "STAY-4": "staythorpe",
+    "STLGW-1": "stronelairg-windfarm",
+    "STLGW-2": "stronelairg-windfarm",
+    "STLGW-3": "stronelairg-windfarm",
+    "STRNW-1": "strathy-north-wind-farm-1",
+    "SUNDB-1": "sundon-bess",
+    "SUTB-1": "sutton-bridge",
+    "SVRP-10": "severn-power",
+    "SVRP-20": "severn-power",
+    "TAYL2G": "taylors-lane",
+    "TAYL3G": "taylors-lane",
+    "TDBNW-1": "toddleburn-wind-farm",
+    "TESI-1": "teesside",
+    "TESI-2": "teesside",
+    "TGP1": "tilbury-green-power-one",
+    "THNTO-1": "thanet-offshore-windfarm",
+    "THNTO-2": "thanet-offshore-windfarm",
+    "THNTW-1": "thanet-offshore-windfarm",
+    "THNTW-2": "thanet-offshore-windfarm",
+    "THURB-1": "thurrock-bess",
+    "THURB-2": "thurrock-bess",
+    "THURB-3": "thurrock-bess",
+    "TIBG-1": "tilbury-green-power-one",
+    "TILB-7": "tilbury-b",
+    "TILB-8": "tilbury-b",
+    "TILB-9": "tilbury-b",
+    "TILB0G": "tilbury-b",
+    "TILB10": "tilbury-b",
+    "TILB7G": "tilbury-b",
+    "TILB8G": "tilbury-b",
+    "TILB9G": "tilbury-b",
+    "TKNEW-1": "triton-knoll",
+    "TKNWW-1": "triton-knoll",
+    "TLYMW-1": "tullymurdoch",
+    "TMNCW-1": "tom-nan-clach-wind-farm",
+    "TORN-1": "torness-generator",
+    "TORN-2": "torness-generator",
+    "TRLGW-1": "tralorg",
+    "TULWW-1": "tullo",
+    "TULWW-2": "tullo",
+    "TWSHW-1": "twenty-shillings",
+    "T_ABRBO-1": "aberdeen-bay",
+    "T_ABTH7": "aberthaw-b",
+    "T_ABTH7G": "aberthaw-b",
+    "T_ABTH8": "aberthaw-b",
+    "T_ABTH8G": "aberthaw-b",
+    "T_ABTH9": "aberthaw-b",
+    "T_ABTH9G": "aberthaw-b",
+    "T_ACHRW-1": "achruach-wind-farm",
+    "T_AFTOW-1": "afton",
+    "T_AKGLW-2": "aikengall-2-wind-farm-generation",
+    "T_AKGLW-3": "aikengall-2-wind-farm-generation",
+    "T_ANSUW-1": "an-suidhe-windfarm",
+    "T_ARCHW-1": "arecleoch-windfarm",
+    "T_BAGE-1": "baglan-bay",
+    "T_BAGE-2": "baglan-bay",
+    "T_BARK-1": "barking-2-mgt",
+    "T_BARKB2": "barking-2-mgt",
+    "T_BDCHW-1": "bad-a-cheo",
+    "T_BEATO-1": "beatrice",
+    "T_BEATO-2": "beatrice",
+    "T_BEATO-3": "beatrice",
+    "T_BEATO-4": "beatrice",
+    "T_BEINW-1": "beinneun-wind-farm",
+    "T_BHLAW-1": "bhlaraidh-windfarm-1",
+    "T_BLKWW-1": "blackcraig-windfarm",
+    "T_BLLA-1": "black-law-wind-farm",
+    "T_BLLA-2": "black-law-wind-farm",
+    "T_BLWNB-1": "blackhillock-bess",
+    "T_BLWNB-2": "blackhillock-bess",
+    "T_BOWLW-1": "barrow-offshore-windfarm",
+    "T_BRBEO-1": "burbo-bank-offshore-windfarm",
+    "T_BRWE-1": "bradwell",
+    "T_BRWE-2": "bradwell",
+    "T_BRWE-3": "bradwell",
+    "T_BRWE-4": "bradwell",
+    "T_BRWE-5": "bradwell",
+    "T_BRWE-6": "bradwell",
+    "T_CARR-1": "carrington",
+    "T_CARR-2": "carrington",
+    "T_CDCL-1": "cottam-development-centre-limited",
+    "T_CGTHW-1": "corriegarth-wind-farm",
+    "T_CLDCW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "T_CLDNW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "T_CLDSW-1": "clyde-central-windfarm-clyde-north-windfarm-clyde-south-windfarm",
+    "T_CNQPS-1": "connahs-quay",
+    "T_CNQPS-2": "connahs-quay",
+    "T_CNQPS-3": "connahs-quay",
+    "T_CNQPS-4": "connahs-quay",
+    "T_COALB-1": "coalburn-bess",
+    "T_COALB-2": "coalburn-bess",
+    "T_COALB-3": "coalburn-bess",
+    "T_COALB-4": "coalburn-bess",
+    "T_COALB-5": "coalburn-bess",
+    "T_COCK-1": "cockenzie",
+    "T_COCK-2": "cockenzie",
+    "T_COCK-3": "cockenzie",
+    "T_COCK-4": "cockenzie",
+    "T_COSO-1": "coryton",
+    "T_COTPS-1": "cottam",
+    "T_COTPS-2": "cottam",
+    "T_COTPS-3": "cottam",
+    "T_COTPS-4": "cottam",
+    "T_COUWW-1": "cour-wind-farm",
+    "T_CRDEW-1": "crossdykes",
+    "T_CRDEW-2": "crossdykes",
+    "T_CREAW-1": "creag-riabhach-wind-farm",
+    "T_CRGHW-1": "carraig-gheal-wind-farm",
+    "T_CRMLW-1": "corriemoillie-wind-farm",
+    "T_CRUA-1": "crauchan",
+    "T_CRUA-2": "crauchan",
+    "T_CRUA-3": "crauchan",
+    "T_CRUA-4": "crauchan",
+    "T_CRYRW-2": "crystal-rig-wind-farm",
+    "T_CRYRW-3": "crystal-rig-wind-farm",
+    "T_DALQW-1": "dalquhandy-wind-farm",
+    "T_DAMC-1": "damhead-creek",
+    "T_DBAWO-1": "dogger-bank-a",
+    "T_DBAWO-2": "dogger-bank-a",
+    "T_DBAWO-3": "dogger-bank-a",
+    "T_DBAWO-4": "dogger-bank-a",
+    "T_DBBWO-1": "dogger-bank-b",
+    "T_DBBWO-2": "dogger-bank-b",
+    "T_DBBWO-3": "dogger-bank-b",
+    "T_DBBWO-4": "dogger-bank-b",
+    "T_DDGNO-1": "dudgeon-offshore-wind-farm-generator",
+    "T_DDGNO-2": "dudgeon-offshore-wind-farm-generator",
+    "T_DDGNO-3": "dudgeon-offshore-wind-farm-generator",
+    "T_DDGNO-4": "dudgeon-offshore-wind-farm-generator",
+    "T_DEEP-1": "deeside",
+    "T_DIDC1": "didcot",
+    "T_DIDC1G": "didcot",
+    "T_DIDC2": "didcot",
+    "T_DIDC2G": "didcot",
+    "T_DIDC3": "didcot",
+    "T_DIDC3G": "didcot",
+    "T_DIDC4": "didcot",
+    "T_DIDC4G": "didcot",
+    "T_DIDCB5": "didcot",
+    "T_DIDCB6": "didcot",
+    "T_DINO-1": "dinorwig",
+    "T_DINO-2": "dinorwig",
+    "T_DINO-3": "dinorwig",
+    "T_DINO-4": "dinorwig",
+    "T_DINO-5": "dinorwig",
+    "T_DINO-6": "dinorwig",
+    "T_DNGB21": "dungeness-b",
+    "T_DNGB22": "dungeness-b",
+    "T_DNLWW-1": "dun-law-extension-windfarm",
+    "T_DOREW-1": "dorenell",
+    "T_DOREW-2": "dorenell",
+    "T_DOUGW-1": "douglas-west-wind-farm",
+    "T_DRAXX-1": "drax",
+    "T_DRAXX-10G": "drax",
+    "T_DRAXX-12G": "drax",
+    "T_DRAXX-2": "drax",
+    "T_DRAXX-3": "drax",
+    "T_DRAXX-4": "drax",
+    "T_DRAXX-5": "drax",
+    "T_DRAXX-6": "drax",
+    "T_DRAXX-9G": "drax",
+    "T_DRKPS-10": "drakelow",
+    "T_DRKPS-12": "drakelow",
+    "T_DRKPS-9": "drakelow",
+    "T_DRSLW-1": "dersalloch-windfarm",
+    "T_DUNG-1": "dungeness-b",
+    "T_DUNG-2": "dungeness-b",
+    "T_DUNG-3": "dungeness-b",
+    "T_DUNG-4": "dungeness-b",
+    "T_DUNGW-1": "dunmglass-wind-farm",
+    "T_EAAO-1": "east-anglia",
+    "T_EAAO-2": "east-anglia",
+    "T_EDINW-1": "edinbane-windfarm",
+    "T_EECL-1": "enfield-energy",
+    "T_EGGPS-1": "eggborough",
+    "T_EGGPS-2": "eggborough",
+    "T_EGGPS-3": "eggborough",
+    "T_EGGPS-4": "eggborough",
+    "T_ERRO-1": "errochty-g",
+    "T_ERRO-2": "errochty-g",
+    "T_ERRO-3": "errochty-g",
+    "T_EWHLW-1": "ewe-hill-ii-wind-farm",
+    "T_FALGW-1": "fallago-rig-wind-farm",
+    "T_FARR-1": "farr-wind-farm",
+    "T_FARR-2": "farr-wind-farm",
+    "T_FASN-1": "fasnakyle-g",
+    "T_FASN-2": "fasnakyle-g",
+    "T_FASN-3": "fasnakyle-g",
+    "T_FAWL1": "fawley",
+    "T_FAWL1G": "fawley",
+    "T_FAWL2G": "fawley",
+    "T_FAWL3": "fawley",
+    "T_FAWL3G": "fawley",
+    "T_FAWL4": "fawley",
+    "T_FAWL4G": "fawley",
+    "T_FERR-1": "ferrybridge-c",
+    "T_FERR-2": "ferrybridge-c",
+    "T_FERR-3": "ferrybridge-c",
+    "T_FERR-4": "ferrybridge-c",
+    "T_FERR-5G": "ferrybridge-c",
+    "T_FERR-8G": "ferrybridge-c",
+    "T_FFES-1": "ffestiniog",
+    "T_FFES-2": "ffestiniog",
+    "T_FFES-3": "ffestiniog",
+    "T_FFES-4": "ffestiniog",
+    "T_FIDL-1": "fiddlers-ferry",
+    "T_FIDL-2": "fiddlers-ferry",
+    "T_FIDL-2G": "fiddlers-ferry",
+    "T_FIDL-3": "fiddlers-ferry",
+    "T_FIDL-3G": "fiddlers-ferry",
+    "T_FIDL-4": "fiddlers-ferry",
+    "T_FIFE-1": "fife-ccgt",
+    "T_FIFO-13": "fifoots",
+    "T_FIFO-14": "fifoots",
+    "T_FIFO-15": "fifoots",
+    "T_FINL-1": "finlarig",
+    "T_FOYE-1": "foyers-g",
+    "T_FOYE-2": "foyers-g",
+    "T_FSDLW-1": "freasdail-wind-farm",
+    "T_GANW-11": "galloper-offshore-windfarm-1",
+    "T_GANW-13": "galloper-offshore-windfarm-1",
+    "T_GANW-22": "galloper-offshore-windfarm-1",
+    "T_GANW-24": "galloper-offshore-windfarm-1",
+    "T_GLNDO-1": "glendoe",
+    "T_GLWSW-1": "galawhistle-wind-farm",
+    "T_GNAPW-1": "glen-app-wind-farm",
+    "T_GNFSW-1": "gunfleet-sands-windfarm",
+    "T_GNFSW-2": "gunfleet-sands-windfarm",
+    "T_GORDW-1": "gordonbush-wind-farm",
+    "T_GORDW-2": "gordonbush-wind-farm",
+    "T_GRAI-1": "grain",
+    "T_GRAI-2": "grain",
+    "T_GRAI-3": "grain",
+    "T_GRAI-4": "grain",
+    "T_GRAI-6": "grain",
+    "T_GRAI-7": "grain",
+    "T_GRAI-8": "grain",
+    "T_GRGBW-1": "greater-gabbard-offshore-windfarm",
+    "T_GRGBW-2": "greater-gabbard-offshore-windfarm",
+    "T_GRGBW-3": "greater-gabbard-offshore-windfarm",
+    "T_GRIFW-1": "griffin-wind-farm",
+    "T_GRIFW-2": "griffin-wind-farm",
+    "T_GRMO-1": "grangemouth-chp-ltd",
+    "T_GYMR-15": "gwynt-y-mor-offshore-wind-farm",
+    "T_GYMR-17": "gwynt-y-mor-offshore-wind-farm",
+    "T_GYMR-26": "gwynt-y-mor-offshore-wind-farm",
+    "T_GYMR-28": "gwynt-y-mor-offshore-wind-farm",
+    "T_GYMRW-1": "gwynt-y-mor-offshore-wind-farm",
+    "T_GYMRW-2": "gwynt-y-mor-offshore-wind-farm",
+    "T_HADHW-1": "hadyard-hill-wind-farm",
+    "T_HALSW-1": "halsary",
+    "T_HAMHB-1": "hams-hall-bess",
+    "T_HAMHB-2": "hams-hall-bess",
+    "T_HAMHB-3": "hams-hall-bess",
+    "T_HAMHB-4": "hams-hall-bess",
+    "T_HEYM11": "heysham",
+    "T_HEYM12": "heysham",
+    "T_HEYM27": "heysham",
+    "T_HEYM28": "heysham",
+    "T_HINB-7": "hinkley-point-b",
+    "T_HINB-8": "hinkley-point-b",
+    "T_HMGTO-1": "humber-offshore-wind-farm",
+    "T_HMGTO-2": "humber-offshore-wind-farm",
+    "T_HMRPS-1": "high-marnham",
+    "T_HMRPS-2": "high-marnham",
+    "T_HMRPS-3": "high-marnham",
+    "T_HMRPS-4": "high-marnham",
+    "T_HMRPS-5": "high-marnham",
+    "T_HOWAO-1": "hornsea",
+    "T_HOWAO-2": "hornsea",
+    "T_HOWAO-3": "hornsea",
+    "T_HOWBO-1": "hornsea-two",
+    "T_HOWBO-2": "hornsea-two",
+    "T_HOWBO-3": "hornsea-two",
+    "T_HRSTW-1": "harestanes-windfarm",
+    "T_HRTL-1": "hartlepool",
+    "T_HRTL-2": "hartlepool",
+    "T_HUMR-1": "immingham-chp",
+    "T_HUNB-7": "hunterston-generator",
+    "T_HUNB-8": "hunterston-generator",
+    "T_INDQ-1": "indian-queens",
+    "T_IRNPS-1": "ironbridge-b",
+    "T_IRNPS-2": "ironbridge-b",
+    "T_KEAD-1": "keadby",
+    "T_KEAD-2": "keadby-2",
+    "T_KEADGT-3": "keadby",
+    "T_KENNW-1": "kennoxhead-wind-farm",
+    "T_KILBW-1": "kilbraur-windfarm",
+    "T_KILLPG-1": "killingholme",
+    "T_KILLPG-2": "killingholme",
+    "T_KILNS-1": "killingholme",
+    "T_KINO-1": "kingsnorth",
+    "T_KINO-2": "kingsnorth",
+    "T_KINO-3": "kingsnorth",
+    "T_KINO-4": "kingsnorth",
+    "T_KINO1G": "kingsnorth",
+    "T_KINO4G": "kingsnorth",
+    "T_KLGLW-1": "kilgallioch-wind-farm",
+    "T_KPMRW-1": "kype-muir",
+    "T_KTHLW-1": "keith-hill-windfarm",
+    "T_LAGA-1": "langage",
+    "T_LARYW-1": "london-array-windfarm",
+    "T_LARYW-2": "london-array-windfarm",
+    "T_LARYW-3": "london-array-windfarm",
+    "T_LARYW-4": "london-array-windfarm",
+    "T_LBAR-1": "little-barford",
+    "T_LBAR-1G": "little-barford",
+    "T_LCLTW-1": "lochluichart-windfarm",
+    "T_LITTD1": "littlebrook-d",
+    "T_LITTD1G": "littlebrook-d",
+    "T_LITTD2": "littlebrook-d",
+    "T_LITTD2G": "littlebrook-d",
+    "T_LITTD3": "littlebrook-d",
+    "T_LITTD3G": "littlebrook-d",
+    "T_LNCSW-1": "lincs-offshore-wind-farm",
+    "T_LNCSW-2": "lincs-offshore-wind-farm",
+    "T_LNCSW-3": "lincs-offshore-wind-farm",
+    "T_LOAN-1": "longannet",
+    "T_LOAN-2": "longannet",
+    "T_LOAN-3": "longannet",
+    "T_LOAN-4": "longannet",
+    "T_MEDP-1": "medway",
+    "T_MIDMW-1": "middle-muir",
+    "T_MILWW-1": "millennium-wind-farm",
+    "T_MKHLW-1": "mark-hill-windfarm",
+    "T_MOWEO-1": "moray-east",
+    "T_MOWEO-2": "moray-east",
+    "T_MOWEO-3": "moray-east",
+    "T_MOWWO-1": "moray-west",
+    "T_MOWWO-2": "moray-west",
+    "T_MOWWO-3": "moray-west",
+    "T_MOWWO-4": "moray-west",
+    "T_MRWD-1": "marchwood",
+    "T_MYGPW-1": "minnygap-wind-farm",
+    "T_NANT-1": "nant",
+    "T_NNGAO-1": "neart-na-gaoithe",
+    "T_NNGAO-2": "neart-na-gaoithe",
+    "T_OLDS1": "oldbury",
+    "T_OLDS2": "oldbury",
+    "T_OMNDW-1": "ormonde-windfarm",
+    "T_PEHE-1": "peterhead",
+    "T_PEHE-2": "peterhead",
+    "T_PEHE-3G": "peterhead",
+    "T_PEHE-4G": "peterhead",
+    "T_PEMB-11": "pembroke-power-station",
+    "T_PEMB-21": "pembroke-power-station",
+    "T_PEMB-31": "pembroke-power-station",
+    "T_PEMB-41": "pembroke-power-station",
+    "T_PEMB-51": "pembroke-power-station",
+    "T_PGBIW-1": "pogbie",
+    "T_PILLB-1": "pillswood-bess",
+    "T_PILLB-2": "pillswood-bess",
+    "T_PNYCW-1": "pen-y-cymoedd-wind-farm",
+    "T_RATS-1": "ratcliffe-on-soar",
+    "T_RATS-2": "ratcliffe-on-soar",
+    "T_RATS-3": "ratcliffe-on-soar",
+    "T_RATS-4": "ratcliffe-on-soar",
+    "T_RATSGT-2": "ratcliffe-on-soar",
+    "T_RATSGT-4": "ratcliffe-on-soar",
+    "T_RCBKO-1": "race-bank-offshore-wind-farm",
+    "T_RCBKO-2": "race-bank-offshore-wind-farm",
+    "T_RMPNO-1": "rampion-offshore-windfarm",
+    "T_RMPNO-2": "rampion-offshore-windfarm",
+    "T_ROCK-1": "rocksavage",
+    "T_RREW-1": "robin-rigg",
+    "T_RRWW-1": "robin-rigg",
+    "T_RUGGT-6": "rugeley-b",
+    "T_RUGGT-7": "rugeley-b",
+    "T_RUGPS-6": "rugeley-b",
+    "T_RUGPS-7": "rugeley-b",
+    "T_RYHPS-1": "rye-house",
+    "T_SAKNW-1": "sandy-knowe-wind-farm",
+    "T_SANQW-1": "sanquhar-community-wind-farm-generation",
+    "T_SCCL-1": "saltend-south",
+    "T_SCCL-2": "saltend-south",
+    "T_SCCL-3": "saltend-south",
+    "T_SEAB-1": "seabank",
+    "T_SEAB-2": "seabank",
+    "T_SGRWO-1": "seagreen",
+    "T_SGRWO-2": "seagreen",
+    "T_SGRWO-3": "seagreen",
+    "T_SGRWO-4": "seagreen",
+    "T_SGRWO-5": "seagreen",
+    "T_SGRWO-6": "seagreen",
+    "T_SHBA-1": "south-humber-bank",
+    "T_SHBA-2": "south-humber-bank",
+    "T_SHRSW-1": "sheringham-shoals-windfarm",
+    "T_SHRSW-2": "sheringham-shoals-windfarm",
+    "T_SIZB-1": "sizewell",
+    "T_SIZB-2": "sizewell",
+    "T_SIZEA1": "sizewell",
+    "T_SIZEA2": "sizewell",
+    "T_SLOY-2": "sloy-g",
+    "T_SLOY-3": "sloy-g",
+    "T_SOKYW-1": "south-kyle-wind-farm",
+    "T_SPLN-1": "spalding",
+    "T_STAY-1": "staythorpe",
+    "T_STAY-2": "staythorpe",
+    "T_STAY-3": "staythorpe",
+    "T_STAY-4": "staythorpe",
+    "T_STLGW-1": "stronelairg-windfarm",
+    "T_STLGW-2": "stronelairg-windfarm",
+    "T_STLGW-3": "stronelairg-windfarm",
+    "T_STRNW-1": "strathy-north-wind-farm-1",
+    "T_SUNDB-1": "sundon-bess",
+    "T_SUTB-1": "sutton-bridge",
+    "T_SVRP-10": "severn-power",
+    "T_SVRP-20": "severn-power",
+    "T_TDBNW-1": "toddleburn-wind-farm",
+    "T_TESI-1": "teesside",
+    "T_TESI-2": "teesside",
+    "T_THNTO-1": "thanet-offshore-windfarm",
+    "T_THNTO-2": "thanet-offshore-windfarm",
+    "T_THURB-1": "thurrock-bess",
+    "T_THURB-2": "thurrock-bess",
+    "T_THURB-3": "thurrock-bess",
+    "T_TILB-7": "tilbury-b",
+    "T_TILB-8": "tilbury-b",
+    "T_TILB-9": "tilbury-b",
+    "T_TILB0G": "tilbury-b",
+    "T_TILB10": "tilbury-b",
+    "T_TILB7G": "tilbury-b",
+    "T_TILB8G": "tilbury-b",
+    "T_TILB9G": "tilbury-b",
+    "T_TKNEW-1": "triton-knoll",
+    "T_TKNWW-1": "triton-knoll",
+    "T_TORN-1": "torness-generator",
+    "T_TORN-2": "torness-generator",
+    "T_TRLGW-1": "tralorg",
+    "T_TWSHW-1": "twenty-shillings",
+    "T_USKM-13": "uskmouth",
+    "T_USKM-14": "uskmouth",
+    "T_USKM-15": "uskmouth",
+    "T_VKNGW-1": "viking-wind-farm",
+    "T_VKNGW-2": "viking-wind-farm",
+    "T_VKNGW-3": "viking-wind-farm",
+    "T_VKNGW-4": "viking-wind-farm",
+    "T_WBUGT-1": "west-burton",
+    "T_WBUGT-4": "west-burton",
+    "T_WBUPS-1": "west-burton",
+    "T_WBUPS-2": "west-burton",
+    "T_WBUPS-3": "west-burton",
+    "T_WBUPS-4": "west-burton",
+    "T_WBURB-1": "west-burton-b",
+    "T_WBURB-2": "west-burton-b",
+    "T_WBURB-3": "west-burton-b",
+    "T_WDNSO-1": "west-of-duddon-sands",
+    "T_WDNSO-2": "west-of-duddon-sands",
+    "T_WDNSW-1": "west-of-duddon-sands",
+    "T_WDNSW-2": "west-of-duddon-sands",
+    "T_WDRGW-1": "windy-rig",
+    "T_WHIHW-1": "whiteside-hill",
+    "T_WHILW-1": "whitelee-wind-farm",
+    "T_WHILW-2": "whitelee-wind-farm",
+    "T_WISTW-2": "brockloch-rig-2-windfarm",
+    "T_WLNYO-2": "walney-offshore-windfarm",
+    "T_WLNYO-3": "walney-offshore-windfarm",
+    "T_WLNYO-4": "walney-offshore-windfarm",
+    "T_WLNYW-1": "walney-offshore-windfarm",
+    "T_WTGRW-1": "wathegar",
+    "T_WTMSD-1": "westermost-rough-windfarm",
+    "T_WTMSO-1": "westermost-rough-windfarm",
+    "T_WYLF-1": "wylfa",
+    "T_WYLF-2": "wylfa",
+    "T_WYLF-3": "wylfa",
+    "T_WYLF-4": "wylfa",
+    "T__DICI001": "weston-point-power-station",
+    "T__DICI002": "weaver-power-station",
+    "USKM-13": "uskmouth",
+    "USKM-14": "uskmouth",
+    "USKM-15": "uskmouth",
+    "VKNGW-1": "viking-wind-farm",
+    "VKNGW-2": "viking-wind-farm",
+    "VKNGW-3": "viking-wind-farm",
+    "VKNGW-4": "viking-wind-farm",
+    "WBUGT-1": "west-burton",
+    "WBUGT-4": "west-burton",
+    "WBUPS-1": "west-burton",
+    "WBUPS-2": "west-burton",
+    "WBUPS-3": "west-burton",
+    "WBUPS-4": "west-burton",
+    "WBURB-1": "west-burton-b",
+    "WBURB-2": "west-burton-b",
+    "WBURB-3": "west-burton-b",
+    "WDNSO-1": "west-of-duddon-sands",
+    "WDNSO-2": "west-of-duddon-sands",
+    "WDNSW-1": "west-of-duddon-sands",
+    "WDNSW-2": "west-of-duddon-sands",
+    "WDRGW-1": "windy-rig",
+    "WHIHW-1": "whiteside-hill",
+    "WHILW-1": "whitelee-wind-farm",
+    "WHILW-2": "whitelee-wind-farm",
+    "WISTW-2": "brockloch-rig-2-windfarm",
+    "WLNYO-2": "walney-offshore-windfarm",
+    "WLNYO-3": "walney-offshore-windfarm",
+    "WLNYO-4": "walney-offshore-windfarm",
+    "WLNYW-1": "walney-offshore-windfarm",
+    "WLNYW-2": "walney-offshore-windfarm",
+    "WTGRW-1": "wathegar",
+    "WTMSD-1": "westermost-rough-windfarm",
+    "WTMSO-1": "westermost-rough-windfarm",
+    "WYLF-1": "wylfa",
+    "WYLF-2": "wylfa",
+    "WYLF-3": "wylfa",
+    "WYLF-4": "wylfa",
+    "YEP-PGU02": "castleford-ccgt",
+    "YEP-PGU03": "thornhill-ccgt"
+  },
+  "bmu_to_gsp": {
+    "2__AANGE001": "_A",
+    "2__AANGE002": "_A",
+    "2__AANGE003": "_A",
+    "2__AAXPO000": "_A",
+    "2__ABGAS000": "_A",
+    "2__ABIZZ000": "_A",
+    "2__ABULN000": "_A",
+    "2__AECOT003": "_A",
+    "2__AEDFE000": "_A",
+    "2__AEDIR000": "_A",
+    "2__AEELC000": "_A",
+    "2__AEENG000": "_A",
+    "2__AEMEB000": "_A",
+    "2__AENRD000": "_A",
+    "2__AEOND000": "_A",
+    "2__AFLEX001": "_A",
+    "2__AFLEX002": "_A",
+    "2__AFLEX003": "_A",
+    "2__AFLEX004": "_A",
+    "2__AFLEX005": "_A",
+    "2__AHAVE000": "_A",
+    "2__AHPOW000": "_A",
+    "2__AHYDE000": "_A",
+    "2__AIMPO000": "_A",
+    "2__AINDE000": "_A",
+    "2__AJERE000": "_A",
+    "2__ALIME000": "_A",
+    "2__ALOND000": "_A",
+    "2__ALOND001": "_A",
+    "2__ALOND002": "_A",
+    "2__ALOND003": "_A",
+    "2__ALOND004": "_A",
+    "2__AMANW000": "_A",
+    "2__AMIDE000": "_A",
+    "2__AMRCY000": "_A",
+    "2__AMRCY001": "_A",
+    "2__ANATP000": "_A",
+    "2__ANEEB000": "_A",
+    "2__ANORW000": "_A",
+    "2__ANUCE000": "_A",
+    "2__AOGAS000": "_A",
+    "2__AOVOE000": "_A",
+    "2__APGEN000": "_A",
+    "2__APOWQ001": "_A",
+    "2__APOWQ002": "_A",
+    "2__ARENC000": "_A",
+    "2__ARWED000": "_A",
+    "2__ASEEB000": "_A",
+    "2__ASMAR000": "_A",
+    "2__ASOUT000": "_A",
+    "2__ASPOW000": "_A",
+    "2__ASQKY002": "_A",
+    "2__ASTAT001": "_A",
+    "2__ASTAT002": "_A",
+    "2__ASTAT003": "_A",
+    "2__ASTAT004": "_A",
+    "2__ASTAT005": "_A",
+    "2__ASTAT006": "_A",
+    "2__ASTAT007": "_A",
+    "2__ASTAT008": "_A",
+    "2__ASTAT009": "_A",
+    "2__ASTAT099": "_A",
+    "2__ASWAE000": "_A",
+    "2__ASWEB000": "_A",
+    "2__ASYMB000": "_A",
+    "2__ATGPL000": "_A",
+    "2__ATILL000": "_A",
+    "2__AUKPR001": "_A",
+    "2__AUKPR002": "_A",
+    "2__AUKPR003": "_A",
+    "2__AYELG000": "_A",
+    "2__BANGE001": "_B",
+    "2__BANGE002": "_B",
+    "2__BANGE003": "_B",
+    "2__BAXPO000": "_B",
+    "2__BBGAS000": "_B",
+    "2__BBIZZ000": "_B",
+    "2__BBPGM001": "_B",
+    "2__BBULN000": "_B",
+    "2__BCMRO002": "_B",
+    "2__BECOT003": "_B",
+    "2__BEDFE000": "_B",
+    "2__BEDGE001": "_B",
+    "2__BEDIR000": "_B",
+    "2__BEELC000": "_B",
+    "2__BEENG000": "_B",
+    "2__BEMEB000": "_B",
+    "2__BENDC003": "_B",
+    "2__BENDC006": "_B",
+    "2__BENDC007": "_B",
+    "2__BENRD000": "_B",
+    "2__BEOND000": "_B",
+    "2__BFLEX001": "_B",
+    "2__BFLEX002": "_B",
+    "2__BFLEX003": "_B",
+    "2__BFLEX004": "_B",
+    "2__BFSEN005": "_B",
+    "2__BHAVE000": "_B",
+    "2__BHPOW000": "_B",
+    "2__BHYDE000": "_B",
+    "2__BIMPO000": "_B",
+    "2__BINDE000": "_B",
+    "2__BJERE000": "_B",
+    "2__BLIME000": "_B",
+    "2__BLOND000": "_B",
+    "2__BLOND001": "_B",
+    "2__BLOND002": "_B",
+    "2__BLOND003": "_B",
+    "2__BLOND004": "_B",
+    "2__BMANW000": "_B",
+    "2__BMIDE000": "_B",
+    "2__BMRCY000": "_B",
+    "2__BMRCY001": "_B",
+    "2__BNATP000": "_B",
+    "2__BNEEB000": "_B",
+    "2__BNORW000": "_B",
+    "2__BNUCE000": "_B",
+    "2__BOGAS000": "_B",
+    "2__BOVOE000": "_B",
+    "2__BPGEN000": "_B",
+    "2__BPOWQ001": "_B",
+    "2__BRENC000": "_B",
+    "2__BRWED000": "_B",
+    "2__BSEEB000": "_B",
+    "2__BSMAR000": "_B",
+    "2__BSMAR002": "_B",
+    "2__BSMAR003": "_B",
+    "2__BSOUT000": "_B",
+    "2__BSPOW000": "_B",
+    "2__BSTAT001": "_B",
+    "2__BSTAT002": "_B",
+    "2__BSTAT003": "_B",
+    "2__BSTAT004": "_B",
+    "2__BSTAT005": "_B",
+    "2__BSTAT099": "_B",
+    "2__BSWAE000": "_B",
+    "2__BSWEB000": "_B",
+    "2__BSYMB000": "_B",
+    "2__BTGPL000": "_B",
+    "2__BTILL000": "_B",
+    "2__BUKPR001": "_B",
+    "2__BUKPR002": "_B",
+    "2__BUKPR003": "_B",
+    "2__BUKPR004": "_B",
+    "2__BYELG000": "_B",
+    "2__CAXPO000": "_C",
+    "2__CBGAS000": "_C",
+    "2__CBIZZ000": "_C",
+    "2__CEDFE000": "_C",
+    "2__CEDIR000": "_C",
+    "2__CEELC000": "_C",
+    "2__CEENG000": "_C",
+    "2__CEMEB000": "_C",
+    "2__CENRD000": "_C",
+    "2__CEOND000": "_C",
+    "2__CHAVE000": "_C",
+    "2__CHPOW000": "_C",
+    "2__CHYDE000": "_C",
+    "2__CIMPO000": "_C",
+    "2__CINDE000": "_C",
+    "2__CJERE000": "_C",
+    "2__CLOND000": "_C",
+    "2__CMANW000": "_C",
+    "2__CMIDE000": "_C",
+    "2__CMRCY000": "_C",
+    "2__CMRCY001": "_C",
+    "2__CMRCY002": "_C",
+    "2__CNATP000": "_C",
+    "2__CNEEB000": "_C",
+    "2__CNORW000": "_C",
+    "2__CNUCE000": "_C",
+    "2__COGAS000": "_C",
+    "2__COVOE000": "_C",
+    "2__CPADD001": "_C",
+    "2__CPGEN000": "_C",
+    "2__CRENC000": "_C",
+    "2__CRWED000": "_C",
+    "2__CSEEB000": "_C",
+    "2__CSMAR000": "_C",
+    "2__CSOUT000": "_C",
+    "2__CSPOW000": "_C",
+    "2__CSWAE000": "_C",
+    "2__CSWEB000": "_C",
+    "2__CSYMB000": "_C",
+    "2__CTGPL000": "_C",
+    "2__CTILL000": "_C",
+    "2__CYELG000": "_C",
+    "2__DANGE001": "_D",
+    "2__DAXPO000": "_D",
+    "2__DBGAS000": "_D",
+    "2__DBIZZ000": "_D",
+    "2__DEDFE000": "_D",
+    "2__DEDIR000": "_D",
+    "2__DEELC000": "_D",
+    "2__DEENG000": "_D",
+    "2__DEMEB000": "_D",
+    "2__DENRD000": "_D",
+    "2__DEOND000": "_D",
+    "2__DHAVE000": "_D",
+    "2__DHPOW000": "_D",
+    "2__DHYDE000": "_D",
+    "2__DIMPO000": "_D",
+    "2__DINDE000": "_D",
+    "2__DJERE000": "_D",
+    "2__DLOND000": "_D",
+    "2__DLOND001": "_D",
+    "2__DLOND002": "_D",
+    "2__DLOND003": "_D",
+    "2__DMANW000": "_D",
+    "2__DMIDE000": "_D",
+    "2__DMRCY000": "_D",
+    "2__DMRCY001": "_D",
+    "2__DNATP000": "_D",
+    "2__DNEEB000": "_D",
+    "2__DNORW000": "_D",
+    "2__DNUCE000": "_D",
+    "2__DOGAS000": "_D",
+    "2__DOVOE000": "_D",
+    "2__DPGEN000": "_D",
+    "2__DRENC000": "_D",
+    "2__DRWED000": "_D",
+    "2__DSEEB000": "_D",
+    "2__DSMAE001": "_D",
+    "2__DSMAE002": "_D",
+    "2__DSMAR000": "_D",
+    "2__DSOUT000": "_D",
+    "2__DSPOW000": "_D",
+    "2__DSTAT001": "_D",
+    "2__DSTAT002": "_D",
+    "2__DSTAT003": "_D",
+    "2__DSTAT004": "_D",
+    "2__DSTAT005": "_D",
+    "2__DSTAT006": "_D",
+    "2__DSTAT007": "_D",
+    "2__DSTAT008": "_D",
+    "2__DSTAT099": "_D",
+    "2__DSWAE000": "_D",
+    "2__DSWEB000": "_D",
+    "2__DSYMB000": "_D",
+    "2__DTGPL000": "_D",
+    "2__DTILL000": "_D",
+    "2__DUKPR001": "_D",
+    "2__DUKPR002": "_D",
+    "2__DUKPR003": "_D",
+    "2__DUKPR004": "_D",
+    "2__DUKPR006": "_D",
+    "2__DUKPR007": "_D",
+    "2__DUKPR008": "_D",
+    "2__DYELG000": "_D",
+    "2__EANGE001": "_E",
+    "2__EANGE002": "_E",
+    "2__EAXPO000": "_E",
+    "2__EBGAS000": "_E",
+    "2__EBIZZ000": "_E",
+    "2__ECNDL001": "_E",
+    "2__EEDFE000": "_E",
+    "2__EEDIR000": "_E",
+    "2__EEELC000": "_E",
+    "2__EEENG000": "_E",
+    "2__EEMEB000": "_E",
+    "2__EENDC006": "_E",
+    "2__EENRD000": "_E",
+    "2__EEOND000": "_E",
+    "2__EFLEX001": "_E",
+    "2__EFLEX002": "_E",
+    "2__EFLEX003": "_E",
+    "2__EFLEX004": "_E",
+    "2__EHAVE000": "_E",
+    "2__EHPOW000": "_E",
+    "2__EHYDE000": "_E",
+    "2__EIMPO000": "_E",
+    "2__EIMPO002": "_E",
+    "2__EINDE000": "_E",
+    "2__EJERE000": "_E",
+    "2__ELIME000": "_E",
+    "2__ELOND000": "_E",
+    "2__ELOND001": "_E",
+    "2__ELOND002": "_E",
+    "2__EMANW000": "_E",
+    "2__EMIDE000": "_E",
+    "2__EMRCY000": "_E",
+    "2__EMRCY001": "_E",
+    "2__ENATP000": "_E",
+    "2__ENEEB000": "_E",
+    "2__ENORW000": "_E",
+    "2__ENUCE000": "_E",
+    "2__EOGAS000": "_E",
+    "2__EOVOE000": "_E",
+    "2__EPGEN000": "_E",
+    "2__ERENC000": "_E",
+    "2__ERWED000": "_E",
+    "2__ESEEB000": "_E",
+    "2__ESMAR000": "_E",
+    "2__ESMAR001": "_E",
+    "2__ESOUT000": "_E",
+    "2__ESPOW000": "_E",
+    "2__ESTAT001": "_E",
+    "2__ESTAT002": "_E",
+    "2__ESTAT003": "_E",
+    "2__ESTAT004": "_E",
+    "2__ESTAT005": "_E",
+    "2__ESTAT099": "_E",
+    "2__ESWAE000": "_E",
+    "2__ESWEB000": "_E",
+    "2__ESYMB000": "_E",
+    "2__ETGPL000": "_E",
+    "2__ETILL000": "_E",
+    "2__EUKPR001": "_E",
+    "2__EYELG000": "_E",
+    "2__FANGE001": "_F",
+    "2__FANGE002": "_F",
+    "2__FAXPO000": "_F",
+    "2__FBGAS000": "_F",
+    "2__FBIZZ000": "_F",
+    "2__FBPGM001": "_F",
+    "2__FBPGM002": "_F",
+    "2__FCMRO002": "_F",
+    "2__FCMRO003": "_F",
+    "2__FCMRO004": "_F",
+    "2__FEDFE000": "_F",
+    "2__FEDIR000": "_F",
+    "2__FEELC000": "_F",
+    "2__FEENG000": "_F",
+    "2__FEMEB000": "_F",
+    "2__FENRD000": "_F",
+    "2__FEOND000": "_F",
+    "2__FFLEX001": "_F",
+    "2__FHAVE000": "_F",
+    "2__FHPOW000": "_F",
+    "2__FHYDE000": "_F",
+    "2__FIMPO000": "_F",
+    "2__FJERE000": "_F",
+    "2__FLOND000": "_F",
+    "2__FLOND001": "_F",
+    "2__FLOND002": "_F",
+    "2__FMAGN000": "_F",
+    "2__FMANW000": "_F",
+    "2__FMIDE000": "_F",
+    "2__FMRCY000": "_F",
+    "2__FMRCY001": "_F",
+    "2__FNATP000": "_F",
+    "2__FNEEB000": "_F",
+    "2__FNEVA001": "_F",
+    "2__FNORW000": "_F",
+    "2__FNUCE000": "_F",
+    "2__FOGAS000": "_F",
+    "2__FOVOE000": "_F",
+    "2__FPGEN000": "_F",
+    "2__FRENC000": "_F",
+    "2__FRWED000": "_F",
+    "2__FRWED001": "_F",
+    "2__FSEEB000": "_F",
+    "2__FSMAR000": "_F",
+    "2__FSOUT000": "_F",
+    "2__FSPOW000": "_F",
+    "2__FSTAT001": "_F",
+    "2__FSTAT002": "_F",
+    "2__FSTAT003": "_F",
+    "2__FSTAT099": "_F",
+    "2__FSWAE000": "_F",
+    "2__FSWEB000": "_F",
+    "2__FSYMB000": "_F",
+    "2__FTGPL000": "_F",
+    "2__FTILL000": "_F",
+    "2__FYELG000": "_F",
+    "2__GANGE001": "_G",
+    "2__GANGE002": "_G",
+    "2__GANGE003": "_G",
+    "2__GANGE004": "_G",
+    "2__GANGE005": "_G",
+    "2__GANGE006": "_G",
+    "2__GAXPO000": "_G",
+    "2__GBGAS000": "_G",
+    "2__GBIZZ000": "_G",
+    "2__GCMRO001": "_G",
+    "2__GCMRO002": "_G",
+    "2__GCMRO003": "_G",
+    "2__GEDFE000": "_G",
+    "2__GEDIR000": "_G",
+    "2__GEELC000": "_G",
+    "2__GEENG000": "_G",
+    "2__GEMEB000": "_G",
+    "2__GENDC005": "_G",
+    "2__GENDC006": "_G",
+    "2__GENRD000": "_G",
+    "2__GEOND000": "_G",
+    "2__GFLEX001": "_G",
+    "2__GFLEX002": "_G",
+    "2__GFLEX003": "_G",
+    "2__GFLEX004": "_G",
+    "2__GFLEX005": "_G",
+    "2__GFLEX006": "_G",
+    "2__GFLEX007": "_G",
+    "2__GFLEX008": "_G",
+    "2__GFLEX009": "_G",
+    "2__GFSEN005": "_G",
+    "2__GFSEN006": "_G",
+    "2__GHAVE000": "_G",
+    "2__GHPOW000": "_G",
+    "2__GHYDE000": "_G",
+    "2__GIMPO000": "_G",
+    "2__GINDE000": "_G",
+    "2__GJERE000": "_G",
+    "2__GLOND000": "_G",
+    "2__GLOND001": "_G",
+    "2__GLOND002": "_G",
+    "2__GLOND003": "_G",
+    "2__GLOND004": "_G",
+    "2__GLOND005": "_G",
+    "2__GMANW000": "_G",
+    "2__GMIDE000": "_G",
+    "2__GMRCY000": "_G",
+    "2__GMRCY001": "_G",
+    "2__GNATP000": "_G",
+    "2__GNEEB000": "_G",
+    "2__GNEVA001": "_G",
+    "2__GNORW000": "_G",
+    "2__GNUCE000": "_G",
+    "2__GOGAS000": "_G",
+    "2__GOVOE000": "_G",
+    "2__GPGEN000": "_G",
+    "2__GRENC000": "_G",
+    "2__GRWED000": "_G",
+    "2__GSEEB000": "_G",
+    "2__GSMAE001": "_G",
+    "2__GSMAE003": "_G",
+    "2__GSMAR000": "_G",
+    "2__GSMAR002": "_G",
+    "2__GSOUT000": "_G",
+    "2__GSPOW000": "_G",
+    "2__GSTAT001": "_G",
+    "2__GSTAT002": "_G",
+    "2__GSTAT003": "_G",
+    "2__GSTAT004": "_G",
+    "2__GSTAT005": "_G",
+    "2__GSTAT006": "_G",
+    "2__GSTAT007": "_G",
+    "2__GSTAT008": "_G",
+    "2__GSTAT009": "_G",
+    "2__GSTAT010": "_G",
+    "2__GSTAT011": "_G",
+    "2__GSTAT012": "_G",
+    "2__GSTAT013": "_G",
+    "2__GSTAT014": "_G",
+    "2__GSTAT015": "_G",
+    "2__GSTAT016": "_G",
+    "2__GSTAT017": "_G",
+    "2__GSTAT019": "_G",
+    "2__GSTAT020": "_G",
+    "2__GSTAT099": "_G",
+    "2__GSWAE000": "_G",
+    "2__GSWEB000": "_G",
+    "2__GSYMB000": "_G",
+    "2__GTGPL000": "_G",
+    "2__GTILL000": "_G",
+    "2__GUKPR001": "_G",
+    "2__GYELG000": "_G",
+    "2__HANGE001": "_H",
+    "2__HANGE002": "_H",
+    "2__HANGE003": "_H",
+    "2__HANGE004": "_H",
+    "2__HANGE005": "_H",
+    "2__HAXPO000": "_H",
+    "2__HBGAS000": "_H",
+    "2__HBIZZ000": "_H",
+    "2__HCMRO002": "_H",
+    "2__HEDFE000": "_H",
+    "2__HEDIR000": "_H",
+    "2__HEELC000": "_H",
+    "2__HEENG000": "_H",
+    "2__HEMEB000": "_H",
+    "2__HENRD000": "_H",
+    "2__HEOND000": "_H",
+    "2__HFLEX001": "_H",
+    "2__HFLEX002": "_H",
+    "2__HHAVE000": "_H",
+    "2__HHPOW000": "_H",
+    "2__HHYDE000": "_H",
+    "2__HIMPO000": "_H",
+    "2__HIMPO002": "_H",
+    "2__HINDE000": "_H",
+    "2__HJERE000": "_H",
+    "2__HLOND000": "_H",
+    "2__HLOND001": "_H",
+    "2__HLOND002": "_H",
+    "2__HLOND003": "_H",
+    "2__HMANW000": "_H",
+    "2__HMIDE000": "_H",
+    "2__HMRCY000": "_H",
+    "2__HMRCY001": "_H",
+    "2__HNATP000": "_H",
+    "2__HNEEB000": "_H",
+    "2__HNEVA001": "_H",
+    "2__HNEVA002": "_H",
+    "2__HNEVA003": "_H",
+    "2__HNORW000": "_H",
+    "2__HNUCE000": "_H",
+    "2__HOGAS000": "_H",
+    "2__HOVOE000": "_H",
+    "2__HPGEN000": "_H",
+    "2__HRENC000": "_H",
+    "2__HRWED000": "_H",
+    "2__HSEEB000": "_H",
+    "2__HSMAE001": "_H",
+    "2__HSMAR000": "_H",
+    "2__HSOUT000": "_H",
+    "2__HSPOW000": "_H",
+    "2__HSTAT001": "_H",
+    "2__HSTAT002": "_H",
+    "2__HSTAT003": "_H",
+    "2__HSTAT004": "_H",
+    "2__HSTAT005": "_H",
+    "2__HSTAT006": "_H",
+    "2__HSTAT007": "_H",
+    "2__HSTAT008": "_H",
+    "2__HSTAT009": "_H",
+    "2__HSTAT099": "_H",
+    "2__HSWAE000": "_H",
+    "2__HSWEB000": "_H",
+    "2__HSYMB000": "_H",
+    "2__HTGPL000": "_H",
+    "2__HTILL000": "_H",
+    "2__HUKPR001": "_H",
+    "2__HYELG000": "_H",
+    "2__JANGE001": "_J",
+    "2__JAXPO000": "_J",
+    "2__JBGAS000": "_J",
+    "2__JBIZZ000": "_J",
+    "2__JCPPR002": "_J",
+    "2__JEDFE000": "_J",
+    "2__JEDIR000": "_J",
+    "2__JEELC000": "_J",
+    "2__JEENG000": "_J",
+    "2__JEMEB000": "_J",
+    "2__JENRD000": "_J",
+    "2__JEOND000": "_J",
+    "2__JHAVE000": "_J",
+    "2__JHPOW000": "_J",
+    "2__JHYDE000": "_J",
+    "2__JIMPO000": "_J",
+    "2__JINDE000": "_J",
+    "2__JJERE000": "_J",
+    "2__JLOND000": "_J",
+    "2__JLOND001": "_J",
+    "2__JLOND002": "_J",
+    "2__JLOND003": "_J",
+    "2__JLOND004": "_J",
+    "2__JMANW000": "_J",
+    "2__JMIDE000": "_J",
+    "2__JMRCY000": "_J",
+    "2__JMRCY001": "_J",
+    "2__JNATP000": "_J",
+    "2__JNEEB000": "_J",
+    "2__JNEVA001": "_J",
+    "2__JNORW000": "_J",
+    "2__JNUCE000": "_J",
+    "2__JOGAS000": "_J",
+    "2__JOVOE000": "_J",
+    "2__JPGEN000": "_J",
+    "2__JRENC000": "_J",
+    "2__JRWED000": "_J",
+    "2__JSEEB000": "_J",
+    "2__JSMAR000": "_J",
+    "2__JSOUT000": "_J",
+    "2__JSPOW000": "_J",
+    "2__JSTAT001": "_J",
+    "2__JSTAT002": "_J",
+    "2__JSTAT003": "_J",
+    "2__JSTAT004": "_J",
+    "2__JSTAT099": "_J",
+    "2__JSWAE000": "_J",
+    "2__JSWEB000": "_J",
+    "2__JSYMB000": "_J",
+    "2__JTGPL000": "_J",
+    "2__JTILL000": "_J",
+    "2__JUKPR001": "_J",
+    "2__JVETS000": "_J",
+    "2__JYELG000": "_J",
+    "2__KANGE001": "_K",
+    "2__KAXPO000": "_K",
+    "2__KBGAS000": "_K",
+    "2__KBIZZ000": "_K",
+    "2__KCNDL001": "_K",
+    "2__KEDFE000": "_K",
+    "2__KEDIR000": "_K",
+    "2__KEELC000": "_K",
+    "2__KEENG000": "_K",
+    "2__KEMEB000": "_K",
+    "2__KENRD000": "_K",
+    "2__KEOND000": "_K",
+    "2__KFLEX001": "_K",
+    "2__KFLEX002": "_K",
+    "2__KHAVE000": "_K",
+    "2__KHPOW000": "_K",
+    "2__KHYDE000": "_K",
+    "2__KIMPO000": "_K",
+    "2__KINDE000": "_K",
+    "2__KJERE000": "_K",
+    "2__KLOND000": "_K",
+    "2__KMANW000": "_K",
+    "2__KMIDE000": "_K",
+    "2__KMRCY000": "_K",
+    "2__KMRCY001": "_K",
+    "2__KNATP000": "_K",
+    "2__KNEEB000": "_K",
+    "2__KNORW000": "_K",
+    "2__KNUCE000": "_K",
+    "2__KOGAS000": "_K",
+    "2__KOVOE000": "_K",
+    "2__KPGEN000": "_K",
+    "2__KRENC000": "_K",
+    "2__KRWED000": "_K",
+    "2__KSEEB000": "_K",
+    "2__KSMAR000": "_K",
+    "2__KSOUT000": "_K",
+    "2__KSPOW000": "_K",
+    "2__KSTAT001": "_K",
+    "2__KSTAT002": "_K",
+    "2__KSTAT003": "_K",
+    "2__KSTAT004": "_K",
+    "2__KSTAT005": "_K",
+    "2__KSTAT006": "_K",
+    "2__KSTAT007": "_K",
+    "2__KSTAT099": "_K",
+    "2__KSWAE000": "_K",
+    "2__KSWEB000": "_K",
+    "2__KSYMB000": "_K",
+    "2__KTGPL000": "_K",
+    "2__KTILL000": "_K",
+    "2__KUKPR000": "_K",
+    "2__KUKPR001": "_K",
+    "2__KYELG000": "_K",
+    "2__LANGE001": "_L",
+    "2__LANGE002": "_L",
+    "2__LANGE003": "_L",
+    "2__LAXPO000": "_L",
+    "2__LBGAS000": "_L",
+    "2__LBIZZ000": "_L",
+    "2__LECOT003": "_L",
+    "2__LEDFE000": "_L",
+    "2__LEDIR000": "_L",
+    "2__LEELC000": "_L",
+    "2__LEENG000": "_L",
+    "2__LEMEB000": "_L",
+    "2__LENRD000": "_L",
+    "2__LEOND000": "_L",
+    "2__LFLEX001": "_L",
+    "2__LFSEN200": "_L",
+    "2__LHAVE000": "_L",
+    "2__LHPOW000": "_L",
+    "2__LHYDE000": "_L",
+    "2__LIMPO000": "_L",
+    "2__LINDE000": "_L",
+    "2__LJERE000": "_L",
+    "2__LLOND000": "_L",
+    "2__LLOND001": "_L",
+    "2__LMANW000": "_L",
+    "2__LMIDE000": "_L",
+    "2__LMRCY000": "_L",
+    "2__LMRCY001": "_L",
+    "2__LNATP000": "_L",
+    "2__LNEEB000": "_L",
+    "2__LNORW000": "_L",
+    "2__LNUCE000": "_L",
+    "2__LOGAS000": "_L",
+    "2__LOVOE000": "_L",
+    "2__LPGEN000": "_L",
+    "2__LRENC000": "_L",
+    "2__LRWED000": "_L",
+    "2__LRWED001": "_L",
+    "2__LSEEB000": "_L",
+    "2__LSMAR000": "_L",
+    "2__LSOUT000": "_L",
+    "2__LSPOW000": "_L",
+    "2__LSTAT001": "_L",
+    "2__LSTAT002": "_L",
+    "2__LSTAT003": "_L",
+    "2__LSTAT004": "_L",
+    "2__LSTAT099": "_L",
+    "2__LSWAE000": "_L",
+    "2__LSWEB000": "_L",
+    "2__LSYMB000": "_L",
+    "2__LTGPL000": "_L",
+    "2__LTILL000": "_L",
+    "2__LUKPR001": "_L",
+    "2__LYELG000": "_L",
+    "2__MANGE001": "_M",
+    "2__MANGE002": "_M",
+    "2__MANGE003": "_M",
+    "2__MAXPO000": "_M",
+    "2__MBGAS000": "_M",
+    "2__MBIZZ000": "_M",
+    "2__MBPGM001": "_M",
+    "2__MBULN000": "_M",
+    "2__MCMRO002": "_M",
+    "2__MCMRO003": "_M",
+    "2__MCNDL001": "_M",
+    "2__MCNDL002": "_M",
+    "2__MECOT003": "_M",
+    "2__MEDFE000": "_M",
+    "2__MEDIR000": "_M",
+    "2__MEELC000": "_M",
+    "2__MEENG000": "_M",
+    "2__MEMEB000": "_M",
+    "2__MENRD000": "_M",
+    "2__MEOND000": "_M",
+    "2__MFLEX001": "_M",
+    "2__MFLEX002": "_M",
+    "2__MFLEX003": "_M",
+    "2__MFLEX004": "_M",
+    "2__MHAVE000": "_M",
+    "2__MHPOW000": "_M",
+    "2__MHYDE000": "_M",
+    "2__MIMPO000": "_M",
+    "2__MINDE000": "_M",
+    "2__MJERE000": "_M",
+    "2__MLOND000": "_M",
+    "2__MMANW000": "_M",
+    "2__MMIDE000": "_M",
+    "2__MMRCY000": "_M",
+    "2__MMRCY001": "_M",
+    "2__MNATP000": "_M",
+    "2__MNEEB000": "_M",
+    "2__MNEVA001": "_M",
+    "2__MNEVA002": "_M",
+    "2__MNORW000": "_M",
+    "2__MNUCE000": "_M",
+    "2__MOGAS000": "_M",
+    "2__MOVOE000": "_M",
+    "2__MPGEN000": "_M",
+    "2__MRENC000": "_M",
+    "2__MRWED000": "_M",
+    "2__MSEEB000": "_M",
+    "2__MSMAE001": "_M",
+    "2__MSMAE002": "_M",
+    "2__MSMAR000": "_M",
+    "2__MSOUT000": "_M",
+    "2__MSPOW000": "_M",
+    "2__MSTAT001": "_M",
+    "2__MSTAT002": "_M",
+    "2__MSTAT003": "_M",
+    "2__MSTAT004": "_M",
+    "2__MSTAT005": "_M",
+    "2__MSTAT006": "_M",
+    "2__MSTAT007": "_M",
+    "2__MSWAE000": "_M",
+    "2__MSWEB000": "_M",
+    "2__MSYMB000": "_M",
+    "2__MTGPL000": "_M",
+    "2__MTILL000": "_M",
+    "2__MUKPR001": "_M",
+    "2__MUKPR002": "_M",
+    "2__MYELG000": "_M",
+    "2__NANGE001": "_N",
+    "2__NANGE002": "_N",
+    "2__NANGE003": "_N",
+    "2__NANGE004": "_N",
+    "2__NANGE005": "_N",
+    "2__NAXPO000": "_N",
+    "2__NBGAS000": "_N",
+    "2__NBIZZ000": "_N",
+    "2__NCPPR001": "_N",
+    "2__NECON000": "_N",
+    "2__NEDFE000": "_N",
+    "2__NEDIR000": "_N",
+    "2__NEENG000": "_N",
+    "2__NEMEB000": "_N",
+    "2__NENRD000": "_N",
+    "2__NEOND000": "_N",
+    "2__NFLEX001": "_N",
+    "2__NFLEX002": "_N",
+    "2__NFLEX003": "_N",
+    "2__NFLEX004": "_N",
+    "2__NFLEX005": "_N",
+    "2__NFLEX006": "_N",
+    "2__NFLEX007": "_N",
+    "2__NFLEX008": "_N",
+    "2__NFLEX009": "_N",
+    "2__NFSEN007": "_N",
+    "2__NHAVE000": "_N",
+    "2__NHPOW000": "_N",
+    "2__NHPOW001": "_N",
+    "2__NHPOW002": "_N",
+    "2__NHPOW003": "_N",
+    "2__NHYDE000": "_N",
+    "2__NIMPO000": "_N",
+    "2__NIMPO001": "_N",
+    "2__NINDE000": "_N",
+    "2__NJERE000": "_N",
+    "2__NLOND000": "_N",
+    "2__NLOND001": "_N",
+    "2__NLOND002": "_N",
+    "2__NLOND003": "_N",
+    "2__NMANW000": "_N",
+    "2__NMIDE000": "_N",
+    "2__NMRCY000": "_N",
+    "2__NMRCY001": "_N",
+    "2__NNATP000": "_N",
+    "2__NNATP001": "_N",
+    "2__NNEEB000": "_N",
+    "2__NOGAS000": "_N",
+    "2__NOVOE000": "_N",
+    "2__NPGEN000": "_N",
+    "2__NRWED000": "_N",
+    "2__NSEEB000": "_N",
+    "2__NSMAE001": "_N",
+    "2__NSMAR000": "_N",
+    "2__NSMAR002": "_N",
+    "2__NSOUT000": "_N",
+    "2__NSPOW000": "_N",
+    "2__NSTAT001": "_N",
+    "2__NSTAT002": "_N",
+    "2__NSTAT003": "_N",
+    "2__NSTAT004": "_N",
+    "2__NSTAT005": "_N",
+    "2__NSTAT099": "_N",
+    "2__NSWAE000": "_N",
+    "2__NSWEB000": "_N",
+    "2__NSYMB000": "_N",
+    "2__NTGPL000": "_N",
+    "2__NTILL000": "_N",
+    "2__NYELG000": "_N",
+    "2__PAXPO000": "_P",
+    "2__PBGAS000": "_P",
+    "2__PBIZZ000": "_P",
+    "2__PCNDL001": "_P",
+    "2__PECON000": "_P",
+    "2__PEDFE000": "_P",
+    "2__PEDGE003": "_P",
+    "2__PEDGE004": "_P",
+    "2__PEDIR000": "_P",
+    "2__PEENG000": "_P",
+    "2__PEMEB000": "_P",
+    "2__PENEC001": "_P",
+    "2__PENEC002": "_P",
+    "2__PENRD000": "_P",
+    "2__PENRD003": "_P",
+    "2__PEOND000": "_P",
+    "2__PFLEX001": "_P",
+    "2__PFLEX002": "_P",
+    "2__PHAVE000": "_P",
+    "2__PHPOW000": "_P",
+    "2__PHYDE000": "_P",
+    "2__PIMPO000": "_P",
+    "2__PIMPO001": "_P",
+    "2__PIMPO002": "_P",
+    "2__PIMPO003": "_P",
+    "2__PIMPO004": "_P",
+    "2__PINDE000": "_P",
+    "2__PJERE000": "_P",
+    "2__PLOND000": "_P",
+    "2__PLOND001": "_P",
+    "2__PLOND002": "_P",
+    "2__PLOND003": "_P",
+    "2__PMANW000": "_P",
+    "2__PMARB001": "_P",
+    "2__PMARB002": "_P",
+    "2__PMIDE000": "_P",
+    "2__PMRCY000": "_P",
+    "2__PMRCY001": "_P",
+    "2__PNATP000": "_P",
+    "2__PNEEB000": "_P",
+    "2__POGAS000": "_P",
+    "2__POVOE000": "_P",
+    "2__PPGEN000": "_P",
+    "2__PRWED000": "_P",
+    "2__PSEEB000": "_P",
+    "2__PSMAE001": "_P",
+    "2__PSMAE003": "_P",
+    "2__PSMAR000": "_P",
+    "2__PSMAR001": "_P",
+    "2__PSOUT000": "_P",
+    "2__PSPOW000": "_P",
+    "2__PSTAT001": "_P",
+    "2__PSTAT002": "_P",
+    "2__PSTAT003": "_P",
+    "2__PSWAE000": "_P",
+    "2__PSWEB000": "_P",
+    "2__PSYMB000": "_P",
+    "2__PTGPL000": "_P",
+    "2__PTILL000": "_P",
+    "2__PYELG000": "_P",
+    "E_ABERDARE": "_K",
+    "E_ABRTW-1": "_N",
+    "E_AIRSW-1": "_N",
+    "E_ALCOA-1": "_K",
+    "E_ARBRB-1": "_P",
+    "E_ARNKB-1": "_E",
+    "E_ARNKB-2": "_A",
+    "E_ASHWW-1": "_N",
+    "E_ASLVW-1": "_N",
+    "E_BABAW-1": "_P",
+    "E_BARNB-1": "_M",
+    "E_BENTB-1": "_N",
+    "E_BERKB-1": "_E",
+    "E_BERKB-2": "_E",
+    "E_BETHW-1": "_P",
+    "E_BHOLB-1": "_H",
+    "E_BLARW-1": "_P",
+    "E_BLKPB-1": "_G",
+    "E_BNWKW-1": "_P",
+    "E_BRDUW-1": "_P",
+    "E_BRETB-1": "_A",
+    "E_BRETB-2": "_A",
+    "E_BRGG-1": "_M",
+    "E_BRIDGWTR": "_L",
+    "E_BRNLW-1": "_P",
+    "E_BROAB-1": "_J",
+    "E_BROFB-1": "_A",
+    "E_BROUD-1": "_M",
+    "E_BROXB-1": "_N",
+    "E_BRYBW-1": "_P",
+    "E_BSPHM-1": "_G",
+    "E_BTNHL-1": "_L",
+    "E_BTUIW-2": "_P",
+    "E_BTUIW-3": "_P",
+    "E_BURBO": "_D",
+    "E_BURGH-1": "_H",
+    "E_BURWB-1": "_A",
+    "E_BURWB-2": "_A",
+    "E_BURWB-3": "_A",
+    "E_CATHB-1": "_N",
+    "E_CHAPB-1": "_A",
+    "E_CHESP-2": "_D",
+    "E_CHESP-3": "_D",
+    "E_CHICK-1": "_H",
+    "E_CHTRY-1": "_E",
+    "E_CLAC-1": "_P",
+    "E_CLAYB-1": "_A",
+    "E_CLAYB-2": "_A",
+    "E_CLDRW-1": "_P",
+    "E_CLFLW-1": "_P",
+    "E_CMSTW-2": "_P",
+    "E_CNCLW-1": "_P",
+    "E_CONTB-1": "_J",
+    "E_CORB-1": "_B",
+    "E_COWE1": "_H",
+    "E_COWE2": "_H",
+    "E_CRGTW-1": "_N",
+    "E_CROYD-2": "_J",
+    "E_CRSSB-1": "_D",
+    "E_CUPAB-1": "_P",
+    "E_CUXTB-1": "_J",
+    "E_CWMD-1": "_D",
+    "E_DALMB-1": "_N",
+    "E_DALSW-1": "_N",
+    "E_DANKB-1": "_E",
+    "E_DBFRM-1": "_H",
+    "E_DERBY-1": "_B",
+    "E_DERW-1": "_B",
+    "E_DIDC1G": "_H",
+    "E_DIDC2G": "_H",
+    "E_DIDC3G": "_H",
+    "E_DIDC4G": "_H",
+    "E_DOLLB-1": "_A",
+    "E_DOWL-1": "_K",
+    "E_DYCEB-1": "_P",
+    "E_ERSKB-1": "_N",
+    "E_EXETR-2": "_L",
+    "E_FARNB-1": "_H",
+    "E_FASN-3": "_P",
+    "E_FASN-4": "_P",
+    "E_FAWN-1": "_H",
+    "E_FDUN-1": "_E",
+    "E_FELL-1": "_G",
+    "E_GDSTW-1": "_P",
+    "E_GFLDW-1": "_M",
+    "E_GLCHW-1": "_N",
+    "E_GLOFW-1": "_P",
+    "E_GOSHS-1": "_G",
+    "E_GRCRB-1": "_H",
+    "E_GRFLB-1": "_A",
+    "E_GRGRW-1": "_N",
+    "E_GYAR-1": "_A",
+    "E_HAWKB-1": "_H",
+    "E_HBHDW-1": "_N",
+    "E_HLGLW-1": "_P",
+    "E_HLTWW-1": "_P",
+    "E_HOLMB-1": "_N",
+    "E_HRHLW-1": "_N",
+    "E_HYWDW-1": "_P",
+    "E_ILMEB-1": "_A",
+    "E_JAMBB-1": "_P",
+    "E_JAMBB-2": "_P",
+    "E_KHLLW-1": "_N",
+    "E_KINCS-1": "_P",
+    "E_KINCW-1": "_P",
+    "E_KLYN-A-1": "_A",
+    "E_LCHWT-1": "_A",
+    "E_LITRB-1": "_N",
+    "E_LSTWY-1": "_H",
+    "E_LYNE1": "_F",
+    "E_LYNE2": "_F",
+    "E_LYNE3": "_F",
+    "E_MANXENR-1": "_G",
+    "E_MARK-1": "_N",
+    "E_MDLWH-1": "_D",
+    "E_MINSW-1": "_N",
+    "E_MORFL-1": "_G",
+    "E_MOYEW-1": "_P",
+    "E_NEWPB-1": "_K",
+    "E_NEWTB-1": "_B",
+    "E_NTAWB-1": "_L",
+    "E_OLDHB-1": "_G",
+    "E_OVRHB-1": "_P",
+    "E_PETEM1": "_A",
+    "E_PETEM3": "_A",
+    "E_PGBARY": "_K",
+    "E_PGBRKL": "_H",
+    "E_PGCOVE": "_B",
+    "E_PGDIDC": "_H",
+    "E_PGEXTR": "_L",
+    "E_PGFARE": "_H",
+    "E_PGHATF": "_A",
+    "E_PGHAYD": "_G",
+    "E_PGHVNT": "_H",
+    "E_PGLLAN": "_K",
+    "E_PGPETE": "_A",
+    "E_PGSOUT": "_H",
+    "E_PIBUW-1": "_N",
+    "E_PILLB-1": "_M",
+    "E_PILLB-2": "_M",
+    "E_PLYRK-1": "_L",
+    "E_POTES-1": "_F",
+    "E_RAKE-1": "_G",
+    "E_RASSP-1": "_K",
+    "E_RDFRB-1": "_B",
+    "E_RDFRD-1": "_B",
+    "E_RDSCR-1": "_G",
+    "E_RHEI-1": "_D",
+    "E_RIVEN-1": "_A",
+    "E_ROARB-1": "_N",
+    "E_ROOSB-1": "_G",
+    "E_RUGPS-STX": "_E",
+    "E_SEVINGTN": "_J",
+    "E_SHILB-1": "_N",
+    "E_SHOS-1": "_J",
+    "E_SKELB-1": "_G",
+    "E_SOLUTIA": "_K",
+    "E_STALB-1": "_M",
+    "E_STRHW-1": "_P",
+    "E_SUDME-1": "_E",
+    "E_SWBKW-1": "_N",
+    "E_SWDNB-1": "_H",
+    "E_TAYL2G": "_C",
+    "E_TAYL3G": "_C",
+    "E_TDRVE-1": "_L",
+    "E_TGP1": "_A",
+    "E_THMRB-1": "_A",
+    "E_THRNL-1": "_M",
+    "E_TLYMW-1": "_P",
+    "E_TOLLB-1": "_A",
+    "E_TORQB-1": "_L",
+    "E_TRFPK-1": "_B",
+    "E_TULWW-1": "_P",
+    "E_TULWW-2": "_P",
+    "E_VKING-2": "_F",
+    "E_WBUPS-STX": "_B",
+    "E_WHTBB-1": "_G",
+    "E_WNCHB-1": "_H",
+    "E_WOLVB-1": "_E",
+    "E_WTRLN-1": "_L",
+    "E__MDRX001": "_M",
+    "E__MDRX002": "_M",
+    "V__AENEL001": "_A",
+    "V__AFEEL002": "_A",
+    "V__AFLEX001": "_A",
+    "V__AFLEX002": "_A",
+    "V__AFLEX003": "_A",
+    "V__AGBLO018": "_A",
+    "V__AHABI003": "_A",
+    "V__AHABI018": "_A",
+    "V__AOPTI001": "_A",
+    "V__AZENO002": "_A",
+    "V__BADEL001": "_B",
+    "V__BCEND004": "_B",
+    "V__BEDGE002": "_B",
+    "V__BEDGE003": "_B",
+    "V__BENOC001": "_B",
+    "V__BEROV001": "_B",
+    "V__BGAZP001": "_B",
+    "V__BGBLO001": "_B",
+    "V__BGBLO009": "_B",
+    "V__BGBLO020": "_B",
+    "V__BGBLO021": "_B",
+    "V__BHABI012": "_B",
+    "V__BHABI013": "_B",
+    "V__BJOUL001": "_B",
+    "V__BLEVE001": "_B",
+    "V__BOPTI001": "_B",
+    "V__COPTI001": "_C",
+    "V__DGBLO001": "_D",
+    "V__DOPTI001": "_D",
+    "V__DWELS001": "_D",
+    "V__DWELS002": "_D",
+    "V__EADEL001": "_E",
+    "V__ECEND007": "_E",
+    "V__EEDGE001": "_E",
+    "V__EEDGE002": "_E",
+    "V__EEXRG001": "_E",
+    "V__EFEEL400": "_E",
+    "V__EFLEX001": "_E",
+    "V__EGAZP001": "_E",
+    "V__EGBLO001": "_E",
+    "V__EGBLO010": "_E",
+    "V__EGBLO011": "_E",
+    "V__EGBLO012": "_E",
+    "V__EGBLO025": "_E",
+    "V__EGBLO026": "_E",
+    "V__FCEND001": "_F",
+    "V__FFORS001": "_F",
+    "V__FGBLO001": "_F",
+    "V__FHABI014": "_F",
+    "V__FHABI017": "_F",
+    "V__GADEL001": "_G",
+    "V__GDSKC001": "_G",
+    "V__GFORS001": "_G",
+    "V__GFORS002": "_G",
+    "V__GFORS003": "_G",
+    "V__GFORS004": "_G",
+    "V__GGAZP001": "_G",
+    "V__GGBLO001": "_G",
+    "V__GGBLO027": "_G",
+    "V__GGBLO034": "_G",
+    "V__GGBLO035": "_G",
+    "V__GHABI001": "_G",
+    "V__GHABI002": "_G",
+    "V__GHABI016": "_G",
+    "V__GHABI020": "_G",
+    "V__GHABI021": "_G",
+    "V__GWELS001": "_G",
+    "V__HADEL002": "_H",
+    "V__HBRIN003": "_H",
+    "V__HCEND001": "_H",
+    "V__HDSKC001": "_H",
+    "V__HFEEL002": "_H",
+    "V__HFEEL400": "_H",
+    "V__HFLEX001": "_H",
+    "V__HFLEX002": "_H",
+    "V__HGBLO001": "_H",
+    "V__HGBLO024": "_H",
+    "V__HGBLO030": "_H",
+    "V__HGBLO032": "_H",
+    "V__HHABI001": "_H",
+    "V__HHABI008": "_H",
+    "V__HHABI019": "_H",
+    "V__HLEVE001": "_H",
+    "V__HWELS001": "_H",
+    "V__HWELS002": "_H",
+    "V__HZENO004": "_H",
+    "V__JADEL001": "_J",
+    "V__JHABI009": "_J",
+    "V__JZENO001": "_J",
+    "V__KAXLE001": "_K",
+    "V__KGAZP001": "_K",
+    "V__KGAZP002": "_K",
+    "V__KGBLO029": "_K",
+    "V__KGBLO031": "_K",
+    "V__KHABI001": "_K",
+    "V__KHABI002": "_K",
+    "V__KHABI007": "_K",
+    "V__KWELS001": "_K",
+    "V__KWELS002": "_K",
+    "V__LCEND001": "_L",
+    "V__LCEND005": "_L",
+    "V__LEDGE001": "_L",
+    "V__LEDGE002": "_L",
+    "V__LFLEX001": "_L",
+    "V__LLEVE001": "_L",
+    "V__LOPTI001": "_L",
+    "V__MADEL001": "_M",
+    "V__MCEND001": "_M",
+    "V__MCEND002": "_M",
+    "V__MENOC001": "_M",
+    "V__MEROV001": "_M",
+    "V__MFLEX001": "_M",
+    "V__MGAZP001": "_M",
+    "V__MGBLO001": "_M",
+    "V__MGBLO015": "_M",
+    "V__MGBLO016": "_M",
+    "V__MGBLO017": "_M",
+    "V__MGBLO022": "_M",
+    "V__MGBLO028": "_M",
+    "V__NFEEL400": "_N",
+    "V__NFLEX001": "_N",
+    "V__NFLEX002": "_N",
+    "V__NFLEX003": "_N",
+    "V__NFORS001": "_N",
+    "V__NFORS002": "_N",
+    "V__NFORS003": "_N",
+    "V__NGBLO001": "_N",
+    "V__NGBLO002": "_N",
+    "V__NGBLO013": "_N",
+    "V__NGBLO014": "_N",
+    "V__NGBLO023": "_N",
+    "V__NGBLO033": "_N",
+    "V__NHABI005": "_N",
+    "V__NOPTI001": "_N",
+    "V__PFEEL400": "_P",
+    "V__PFLEX001": "_P",
+    "V__PGBLO019": "_P",
+    "V__PHABI004": "_P",
+    "V__PHABI006": "_P",
+    "V__PHABI007": "_P",
+    "V__PHABI010": "_P",
+    "V__PHABI011": "_P",
+    "V__PHABI015": "_P",
+    "V__POPTI001": "_P"
+  }
+}

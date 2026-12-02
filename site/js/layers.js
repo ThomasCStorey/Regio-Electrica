@@ -1,0 +1,2038 @@
+/**
+ * MapLibre GL JS vector layers for:
+ * - Multi-mode 14-region DSO/DNO choropleth (Carbon Intensity / Demand / Net Balance)
+ * - 132 kV sub-transmission & Scottish transmission topology beneath GSPs
+ * - GB 400 kV / 275 kV / HVDC transmission lines & directional interconnectors
+ * - DC-power-flow-solved directional corridor flow animations (from generators/ICs to GSP sinks)
+ * - 338 Grid Supply Point (GSP) demand sink markers
+ * - Primary (B6) & lighter secondary (B2, B4, B5, B7, B7a, B8, B9, EC5, B14) NESO boundaries
+ * - Power station markers with curtailment halos, REMIT outage rings, and BESS/PS styling
+ */
+
+export const FUEL_COLORS = {
+  WIND: "#22c55e",
+  SOLAR: "#facc15",
+  NPSHYD: "#06b6d4",
+  NUCLEAR: "#a855f7",
+  BIOMASS: "#84cc16",
+  CCGT: "#f97316",
+  OCGT: "#fb923c",
+  COAL: "#64748b",
+  OIL: "#94a3b8",
+  PS: "#3b82f6",
+  BESS: "#14b8a6",
+  OTHER: "#cbd5e1",
+};
+
+export const FUEL_LABELS = {
+  WIND: "Wind",
+  SOLAR: "Solar",
+  NPSHYD: "Hydro",
+  NUCLEAR: "Nuclear",
+  BIOMASS: "Biomass",
+  CCGT: "Gas (CCGT)",
+  OCGT: "Gas (OCGT)",
+  COAL: "Coal",
+  OIL: "Oil",
+  PS: "Pumped Storage",
+  BESS: "Battery Storage",
+  OTHER: "Other",
+};
+
+const STATIONS_SOURCE = "stations";
+const GRID_STATIC_SOURCE = "grid-lines-static";
+const SUBTX_132KV_SOURCE = "subtx-132kv-static";
+const CORRIDOR_FLOWS_SOURCE = "corridor-flows-live";
+const GSPS_SOURCE = "gsps-live";
+const PRIMARY_SUBS_SOURCE = "primary-subs-static";
+const PRIMARY_LINK_SOURCE = "primary-parent-link";
+const IC_LIVE_SOURCE = "interconnectors-live";
+const BOUNDARIES_SOURCE = "boundaries-live";
+const DNO_CARBON_SOURCE = "dno-carbon-live";
+
+const LAYER_DNO_FILL = "dno-carbon-fill";
+const LAYER_DNO_OUTLINE = "dno-carbon-outline";
+const LAYER_DNO_SELECTED = "dno-selected-outline";
+
+const LAYER_132KV_DSO = "grid-132kv-dso";
+const LAYER_132KV_SCOTLAND = "grid-132kv-scotland";
+const LAYER_275KV = "grid-275kv";
+const LAYER_400KV_GLOW = "grid-400kv-glow";
+const LAYER_400KV = "grid-400kv";
+const LAYER_CONSTRUCTION = "grid-construction";
+const LAYER_HVDC_DOMESTIC = "grid-hvdc-domestic";
+const LAYER_CORRIDOR_FLOW_ANIM = "grid-corridor-flow-anim";
+const LAYER_CORRIDOR_FLOW_ARROWS = "grid-corridor-flow-arrows";
+const LAYER_IC_GLOW = "grid-ic-glow";
+const LAYER_IC_LINES = "grid-ic-lines";
+const LAYER_IC_ANIM = "grid-ic-flow-anim";
+const LAYER_IC_ARROWS = "grid-ic-arrows";
+
+const LAYER_BOUNDARIES_SECONDARY = "boundaries-secondary-line";
+const LAYER_BOUNDARIES_PRIMARY_GLOW = "boundaries-primary-glow";
+const LAYER_BOUNDARIES_PRIMARY = "boundaries-primary-line";
+
+const LAYER_GSPS_SELECTED = "gsps-selected-ring";
+const LAYER_GSPS = "gsps-symbols";
+const LAYER_PRIMARY_LINK = "primary-parent-link-line";
+const LAYER_PRIMARY_SELECTED = "primary-selected-ring";
+const LAYER_PRIMARY_SUBS = "primary-subs-symbols";
+const LAYER_BSP_SUBS = "bsp-subs-symbols";
+
+const LAYER_CURTAIL_HALO = "stations-curtail-halo";
+const LAYER_OUTAGE_RING = "stations-outage-ring";
+const LAYER_STORAGE_DISCHARGE = "stations-storage-discharge-ring";
+const LAYER_CHARGING = "stations-charging-ring";
+const LAYER_SELECTED = "stations-selected-ring";
+const LAYER_CIRCLES = "stations-circles";
+
+// Smooth marching-dash sequences advancing strictly forward (coords[0] -> coords[-1]).
+const DASH_SEQUENCE_IC = [
+  [0, 4, 3, 0],
+  [0.5, 4, 2.5, 0],
+  [1, 4, 2, 0],
+  [1.5, 4, 1.5, 0],
+  [2, 4, 1, 0],
+  [2.5, 4, 0.5, 0],
+  [3, 4],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+];
+
+// Uniform 20-step period-10 sequence (2.5 dash / 7.5 gap) advancing forward at constant speed.
+const DASH_SEQUENCE_GRID = [
+  [2.5, 7.5],
+  [0, 0.5, 2.5, 7.0],
+  [0, 1.0, 2.5, 6.5],
+  [0, 1.5, 2.5, 6.0],
+  [0, 2.0, 2.5, 5.5],
+  [0, 2.5, 2.5, 5.0],
+  [0, 3.0, 2.5, 4.5],
+  [0, 3.5, 2.5, 4.0],
+  [0, 4.0, 2.5, 3.5],
+  [0, 4.5, 2.5, 3.0],
+  [0, 5.0, 2.5, 2.5],
+  [0, 5.5, 2.5, 2.0],
+  [0, 6.0, 2.5, 1.5],
+  [0, 6.5, 2.5, 1.0],
+  [0, 7.0, 2.5, 0.5],
+  [0, 7.5, 2.5, 0],
+  [0.5, 7.5, 2.0, 0],
+  [1.0, 7.5, 1.5, 0],
+  [1.5, 7.5, 1.0, 0],
+  [2.0, 7.5, 0.5, 0],
+];
+
+let hoverPopup = null;
+let layersInitialized = false;
+let rawGridFeatures = [];
+let rawInterconnectorFeatures = [];
+let rawBoundaryFeatures = [];
+let rawDnoFeatures = [];
+let rawFlowSegments = [];
+let rawFlowEdgesById = new Map();
+let rawGspList = [];
+let interconnectorMidpoints = new Map();
+let boundaryLabelPoints = new Map();
+let interconnectorMarkers = [];
+let boundaryMarkers = [];
+
+let currentHvdcVisible = true;
+let currentBoundariesVisible = true;
+let currentDsoMode = "off"; // "off" | "carbon" | "demand" | "balance"
+let currentAnimateFlows = true;
+let animFrameId = null;
+let lastAnimStep = -1;
+let lastGridStep = -1;
+
+export function getFuelColor(fuelCode) {
+  return FUEL_COLORS[fuelCode] || "#94a3b8";
+}
+
+export function getFuelLabel(fuelCode) {
+  return FUEL_LABELS[fuelCode] || fuelCode || "Other";
+}
+
+export function getInterconnectorMidpoint(code) {
+  return interconnectorMidpoints.get(code) || null;
+}
+
+export function getBoundaryFocusPoint(boundaryId) {
+  return boundaryLabelPoints.get(boundaryId) || null;
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = String(text ?? "");
+  return div.innerHTML;
+}
+
+function formatSignedMW(mw, forcePlus = false) {
+  const rounded = Math.round(Number(mw || 0));
+  const absStr = Math.abs(rounded).toLocaleString("en-GB");
+  if (rounded < 0) return `−${absStr} MW`;
+  if (forcePlus && rounded > 0) return `+${absStr} MW`;
+  return `${absStr} MW`;
+}
+
+function createFlowArrowImage(color, size = 24) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const s = size / 24;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.moveTo(5 * s, 4 * s);
+  ctx.lineTo(19 * s, 12 * s);
+  ctx.lineTo(5 * s, 20 * s);
+  ctx.lineTo(9.5 * s, 12 * s);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, 1.5 * s);
+  ctx.strokeStyle = "#0b0f17";
+  ctx.stroke();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+}
+
+function createGspDiamondImage(fillColor = "#e879f9", strokeColor = "#0b0f17") {
+  const size = 24;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.moveTo(12, 2.5);
+  ctx.lineTo(21.5, 12);
+  ctx.lineTo(12, 21.5);
+  ctx.lineTo(2.5, 12);
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = strokeColor;
+  ctx.stroke();
+
+  // Inner substation busbar core dot
+  ctx.beginPath();
+  ctx.arc(12, 12, 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fill();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+}
+
+function createSubstationSquareImage(fillColor, size = 18, withCore = true) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  ctx.clearRect(0, 0, size, size);
+  const pad = 2.5;
+  const w = size - pad * 2;
+  ctx.fillStyle = fillColor;
+  ctx.strokeStyle = "#0b0f17";
+  ctx.lineWidth = 2;
+  ctx.fillRect(pad, pad, w, w);
+  ctx.strokeRect(pad, pad, w, w);
+
+  if (withCore) {
+    ctx.fillStyle = "#0b0f17";
+    ctx.fillRect(size / 2 - 2, size / 2 - 2, 4, 4);
+  }
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+}
+
+function reverseGeometryCoords(geometry) {
+  if (!geometry) return geometry;
+  if (geometry.type === "LineString") {
+    return {
+      type: "LineString",
+      coordinates: [...geometry.coordinates].reverse(),
+    };
+  }
+  if (geometry.type === "MultiLineString") {
+    return {
+      type: "MultiLineString",
+      coordinates: geometry.coordinates.map((seg) => [...seg].reverse()),
+    };
+  }
+  return geometry;
+}
+
+export function stationsToGeoJSON(stations) {
+  const features = (Array.isArray(stations) ? stations : [])
+    .filter(
+      (s) =>
+        typeof s.lat === "number" &&
+        typeof s.lon === "number" &&
+        !Number.isNaN(s.lat) &&
+        !Number.isNaN(s.lon)
+    )
+    .map((s) => {
+      const mw = Number(s.mw) || 0;
+      const absMw = Math.abs(mw);
+      const curtailedMw = Number(s.curtailed_mw) || 0;
+      const outageMw = Number(s.outage_mw) || 0;
+      const fuel = s.fuel || "OTHER";
+      const isStorage = fuel === "BESS" || fuel === "PS";
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [s.lon, s.lat],
+        },
+        properties: {
+          id: s.id,
+          name: s.name,
+          fuel,
+          is_storage: isStorage ? 1 : 0,
+          mw,
+          abs_mw: absMw,
+          fpn_mw: Number(s.fpn_mw) || 0,
+          capacity_mw: s.capacity_mw ?? 0,
+          curtailed_mw: curtailedMw,
+          has_curtailment: curtailedMw > 0.5 ? 1 : 0,
+          outage_mw: outageMw,
+          has_outage: outageMw > 0.5 ? 1 : 0,
+          outage_type: s.outage_type || "",
+          outage_reason: s.outage_reason || "",
+          status: s.status || "offline",
+          is_active: absMw > 0.5 ? 1 : 0,
+        },
+      };
+    });
+
+  return {
+    type: "FeatureCollection",
+    features,
+  };
+}
+
+function buildFuelColorMatchExpression() {
+  const expr = ["match", ["get", "fuel"]];
+  for (const [code, color] of Object.entries(FUEL_COLORS)) {
+    expr.push(code, color);
+  }
+  expr.push("#94a3b8");
+  return expr;
+}
+
+function buildRadiusExpression(extraPx = 0) {
+  const baseAtLowZoom = [
+    "case",
+    ["==", ["get", "is_active"], 0],
+    3.0 + extraPx,
+    [
+      "interpolate",
+      ["linear"],
+      ["sqrt", ["max", 1, ["get", "abs_mw"]]],
+      1, 4.4 + extraPx,
+      10, 7.2 + extraPx,
+      25, 11.8 + extraPx,
+      40, 16.5 + extraPx,
+      55, 21.0 + extraPx,
+    ],
+  ];
+
+  const baseAtHighZoom = [
+    "case",
+    ["==", ["get", "is_active"], 0],
+    4.6 + extraPx,
+    [
+      "interpolate",
+      ["linear"],
+      ["sqrt", ["max", 1, ["get", "abs_mw"]]],
+      1, 6.2 + extraPx,
+      10, 10.5 + extraPx,
+      25, 16.5 + extraPx,
+      40, 22.5 + extraPx,
+      55, 28.0 + extraPx,
+    ],
+  ];
+
+  return [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    5, baseAtLowZoom,
+    10, baseAtHighZoom,
+  ];
+}
+
+function getDsoFillColorExpression(mode) {
+  if (mode === "demand") {
+    return [
+      "interpolate",
+      ["linear"],
+      ["coalesce", ["get", "est_total_demand_mw"], 1500],
+      600, "#1e3a8a",
+      1800, "#2563eb",
+      2800, "#0ea5e9",
+      3800, "#a855f7",
+      4800, "#ec4899",
+    ];
+  }
+  if (mode === "balance") {
+    return [
+      "interpolate",
+      ["linear"],
+      ["coalesce", ["get", "net_balance_mw"], 0],
+      -3500, "#ef4444",
+      -1200, "#f97316",
+      0, "#64748b",
+      1200, "#22c55e",
+      3500, "#10b981",
+    ];
+  }
+  // Default: Carbon Intensity (gCO2/kWh)
+  return [
+    "interpolate",
+    ["linear"],
+    ["coalesce", ["get", "forecast"], 150],
+    0, "#10b981",
+    70, "#84cc16",
+    150, "#eab308",
+    240, "#f97316",
+    340, "#ef4444",
+  ];
+}
+
+function startFlowAnimationLoop(map) {
+  if (animFrameId !== null) return;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) return;
+
+  function tick(timestamp) {
+    if (!document.hidden && currentAnimateFlows && layersInitialized) {
+      // Interconnectors flow smoothly at ~14 steps/sec; 400 kV / domestic HVDC pulse gently at ~7 steps/sec.
+      const icStep = Math.floor(timestamp / 70) % DASH_SEQUENCE_IC.length;
+      if (icStep !== lastAnimStep) {
+        lastAnimStep = icStep;
+        if (map.getLayer(LAYER_IC_ANIM)) {
+          map.setPaintProperty(LAYER_IC_ANIM, "line-dasharray", DASH_SEQUENCE_IC[icStep]);
+        }
+      }
+      const gridStep = Math.floor(timestamp / 95) % DASH_SEQUENCE_GRID.length;
+      if (gridStep !== lastGridStep) {
+        lastGridStep = gridStep;
+        if (map.getLayer(LAYER_CORRIDOR_FLOW_ANIM)) {
+          map.setPaintProperty(
+            LAYER_CORRIDOR_FLOW_ANIM,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
+      }
+    }
+    animFrameId = requestAnimationFrame(tick);
+  }
+
+  animFrameId = requestAnimationFrame(tick);
+}
+
+export function initGridAndStationLayers(
+  map,
+  { onSelectStation, onSelectDsoRegion, onSelectGsp, onSelectPrimarySub, onClearSelection }
+) {
+  if (layersInitialized) return;
+
+  if (!map.hasImage("flow-arrow-import")) {
+    map.addImage("flow-arrow-import", createFlowArrowImage("#38bdf8"));
+  }
+  if (!map.hasImage("flow-arrow-export")) {
+    map.addImage("flow-arrow-export", createFlowArrowImage("#fb923c"));
+  }
+  if (!map.hasImage("flow-arrow-grid")) {
+    map.addImage("flow-arrow-grid", createFlowArrowImage("#e0f2fe", 18));
+  }
+  if (!map.hasImage("gsp-diamond")) {
+    map.addImage("gsp-diamond", createGspDiamondImage("#e879f9", "#0b0f17"));
+  }
+  if (!map.hasImage("sub-bsp-square")) {
+    map.addImage("sub-bsp-square", createSubstationSquareImage("#14b8a6", 18, true));
+  }
+  if (!map.hasImage("sub-primary-square")) {
+    map.addImage("sub-primary-square", createSubstationSquareImage("#5eead4", 14, false));
+  }
+
+  map.addSource(DNO_CARBON_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(SUBTX_132KV_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(GRID_STATIC_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(CORRIDOR_FLOWS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(IC_LIVE_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(BOUNDARIES_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(PRIMARY_LINK_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(PRIMARY_SUBS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(GSPS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(STATIONS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+
+  // --- 14-Region DSO/DNO Choropleth (below transmission & stations, OFF by default) ---
+
+  map.addLayer({
+    id: LAYER_DNO_FILL,
+    type: "fill",
+    source: DNO_CARBON_SOURCE,
+    layout: { visibility: "none" },
+    paint: {
+      "fill-color": getDsoFillColorExpression("carbon"),
+      "fill-opacity": 0.32,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_DNO_OUTLINE,
+    type: "line",
+    source: DNO_CARBON_SOURCE,
+    layout: { visibility: "none" },
+    paint: {
+      "line-color": "rgba(241, 245, 249, 0.34)",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.85, 9, 1.7],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_DNO_SELECTED,
+    type: "line",
+    source: DNO_CARBON_SOURCE,
+    filter: ["==", ["get", "region_id"], -1],
+    layout: { visibility: "none" },
+    paint: {
+      "line-color": "#f8fafc",
+      "line-width": 2.4,
+      "line-opacity": 0.95,
+    },
+  });
+
+  // --- 132 kV Sub-Transmission (DSO England & Wales) & Scottish 132 kV Transmission ---
+
+  map.addLayer({
+    id: LAYER_132KV_DSO,
+    type: "line",
+    source: SUBTX_132KV_SOURCE,
+    filter: ["==", ["get", "role"], "dso_subtransmission"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#2dd4bf",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.5, 10, 1.1, 13, 1.9],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.6, 0.0, 7.6, 0.34, 10, 0.6, 12, 0.78],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_132KV_SCOTLAND,
+    type: "line",
+    source: SUBTX_132KV_SOURCE,
+    filter: ["==", ["get", "role"], "transmission_scotland"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#67e8f9",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5.5, 0.6, 8, 1.15, 11, 1.9],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.0, 0.15, 6.2, 0.48, 8.5, 0.72],
+    },
+  });
+
+  // --- Transmission Network Layers ---
+
+  map.addLayer({
+    id: LAYER_275KV,
+    type: "line",
+    source: GRID_STATIC_SOURCE,
+    filter: ["==", ["get", "layer"], "275kv"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#818cf8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 1.3, 10, 2.2, 13, 3.2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.42, 7, 0.7, 10, 0.88],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_400KV_GLOW,
+    type: "line",
+    source: GRID_STATIC_SOURCE,
+    filter: ["==", ["get", "layer"], "400kv"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#38bdf8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 2.8, 8, 5.2, 12, 8.0],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.12, 8, 0.18, 12, 0.22],
+      "line-blur": 3,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_400KV,
+    type: "line",
+    source: GRID_STATIC_SOURCE,
+    filter: ["==", ["get", "layer"], "400kv"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#38bdf8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.15, 7, 1.9, 10, 3.0, 13, 4.2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 7, 0.85, 10, 0.94],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_CONSTRUCTION,
+    type: "line",
+    source: GRID_STATIC_SOURCE,
+    filter: ["==", ["get", "layer"], "construction"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#f59e0b",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.4, 8, 2.2, 12, 3.4],
+      "line-dasharray": [4, 3],
+      "line-opacity": 0.86,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_HVDC_DOMESTIC,
+    type: "line",
+    source: GRID_STATIC_SOURCE,
+    filter: [
+      "all",
+      ["==", ["get", "layer"], "hvdc"],
+      ["==", ["get", "hvdc_kind"], "domestic"],
+    ],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#a855f7",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.8, 8, 2.8, 12, 4.0],
+      "line-opacity": 0.74,
+    },
+  });
+
+  // DC-Power-Flow-solved directional pulses along 400 kV / 275 kV / domestic HVDC corridors
+  map.addLayer({
+    id: LAYER_CORRIDOR_FLOW_ANIM,
+    type: "line",
+    source: CORRIDOR_FLOWS_SOURCE,
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": [
+        "case",
+        [">=", ["get", "kv"], 500], "#f3e8ff",
+        [">=", ["get", "kv"], 380], "#e0f2fe",
+        "#c7d2fe",
+      ],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        40, 1.1,
+        400, 2.1,
+        1500, 3.4,
+      ],
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        35, 0.25,
+        250, 0.58,
+        1000, 0.88,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  // Crisp directional flow chevrons on heavily loaded Supergrid corridors
+  map.addLayer({
+    id: LAYER_CORRIDOR_FLOW_ARROWS,
+    type: "symbol",
+    source: CORRIDOR_FLOWS_SOURCE,
+    filter: ["==", ["get", "show_arrow"], 1],
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 120,
+      "icon-image": "flow-arrow-grid",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 8, 0.7, 11, 0.85],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-rotation-alignment": "map",
+    },
+    paint: {
+      "icon-opacity": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        300, 0.55,
+        1200, 0.92,
+      ],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_IC_GLOW,
+    type: "line",
+    source: IC_LIVE_SOURCE,
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "flow_dir"],
+        "import", "#38bdf8",
+        "export", "#fb923c",
+        "#a78bfa",
+      ],
+      "line-width": ["interpolate", ["linear"], ["get", "abs_mw"], 0, 3.5, 1400, 9.5],
+      "line-opacity": 0.25,
+      "line-blur": 4,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_IC_LINES,
+    type: "line",
+    source: IC_LIVE_SOURCE,
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "flow_dir"],
+        "import", "#0284c7",
+        "export", "#ea580c",
+        "#64748b",
+      ],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        0, 1.8,
+        500, 3.0,
+        1400, 4.5,
+      ],
+      "line-opacity": 0.86,
+    },
+  });
+
+  // Animated directional flow dashes streaming into GB (import) or out of GB (export)
+  map.addLayer({
+    id: LAYER_IC_ANIM,
+    type: "line",
+    source: IC_LIVE_SOURCE,
+    filter: ["!=", ["get", "flow_dir"], "idle"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "flow_dir"],
+        "export", "#fed7aa",
+        "#bae6fd",
+      ],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        0, 1.8,
+        500, 3.0,
+        1400, 4.4,
+      ],
+      "line-opacity": 0.95,
+      "line-dasharray": DASH_SEQUENCE_IC[0],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_IC_ARROWS,
+    type: "symbol",
+    source: IC_LIVE_SOURCE,
+    filter: ["!=", ["get", "flow_dir"], "idle"],
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": 75,
+      "icon-image": [
+        "match",
+        ["get", "flow_dir"],
+        "export", "flow-arrow-export",
+        "flow-arrow-import",
+      ],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.55, 7, 0.72, 10, 0.9],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-rotation-alignment": "map",
+    },
+  });
+
+  // --- NESO Thermal Constraint Boundaries (Secondary = much lighter; B6 Primary = prominent) ---
+
+  const boundaryColorExpr = [
+    "match",
+    ["get", "severity"],
+    "high", "#f43f5e",
+    "medium", "#f59e0b",
+    "normal", "#22c55e",
+    "#94a3b8",
+  ];
+
+  map.addLayer({
+    id: LAYER_BOUNDARIES_SECONDARY,
+    type: "line",
+    source: BOUNDARIES_SOURCE,
+    filter: ["!=", ["get", "tier"], "primary"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": boundaryColorExpr,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.15, 9, 1.8],
+      "line-dasharray": [3, 4],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.42, 8, 0.62],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_BOUNDARIES_PRIMARY_GLOW,
+    type: "line",
+    source: BOUNDARIES_SOURCE,
+    filter: ["==", ["get", "tier"], "primary"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": boundaryColorExpr,
+      "line-width": 8,
+      "line-opacity": 0.24,
+      "line-blur": 4,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_BOUNDARIES_PRIMARY,
+    type: "line",
+    source: BOUNDARIES_SOURCE,
+    filter: ["==", ["get", "tier"], "primary"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": boundaryColorExpr,
+      "line-width": 2.8,
+      "line-dasharray": [5, 4],
+      "line-opacity": 0.92,
+    },
+  });
+
+  // --- Zoom-Gated BSP (132 kV) & Primary Substations (66/33 kV) ---
+
+  map.addLayer({
+    id: LAYER_PRIMARY_LINK,
+    type: "line",
+    source: PRIMARY_LINK_SOURCE,
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#e879f9",
+      "line-width": 2.0,
+      "line-dasharray": [3, 3],
+      "line-opacity": 0.88,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_PRIMARY_SELECTED,
+    type: "circle",
+    source: PRIMARY_SUBS_SOURCE,
+    filter: ["==", ["get", "id"], -1],
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 9, 12, 13],
+      "circle-color": "rgba(20, 184, 166, 0.25)",
+      "circle-stroke-color": "#f8fafc",
+      "circle-stroke-width": 2.0,
+    },
+  });
+
+  // 66 kV & 33 kV Primary Substations — strictly gated to local city zoom (9.6+)
+  map.addLayer({
+    id: LAYER_PRIMARY_SUBS,
+    type: "symbol",
+    source: PRIMARY_SUBS_SOURCE,
+    minzoom: 9.6,
+    filter: ["==", ["get", "tier"], "primary"],
+    layout: {
+      "icon-image": "sub-primary-square",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 9.6, 0.48, 11.5, 0.72, 13.5, 0.96],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 9.6, 0.0, 10.4, 0.72, 12.0, 0.92],
+    },
+  });
+
+  // 132 kV Bulk Supply Points — gated to regional/county zoom (7.8+)
+  map.addLayer({
+    id: LAYER_BSP_SUBS,
+    type: "symbol",
+    source: PRIMARY_SUBS_SOURCE,
+    minzoom: 7.8,
+    filter: ["==", ["get", "tier"], "bsp"],
+    layout: {
+      "icon-image": "sub-bsp-square",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.8, 0.44, 10.5, 0.72, 13.0, 0.94],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.8, 0.0, 8.6, 0.76, 10.5, 0.94],
+    },
+  });
+
+  // --- Grid Supply Point (GSP) Demand Sink Markers ---
+
+  map.addLayer({
+    id: LAYER_GSPS_SELECTED,
+    type: "circle",
+    source: GSPS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 10, 10, 15],
+      "circle-color": "rgba(232, 121, 249, 0.24)",
+      "circle-stroke-color": "#f8fafc",
+      "circle-stroke-width": 2.1,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_GSPS,
+    type: "symbol",
+    source: GSPS_SOURCE,
+    layout: {
+      "icon-image": "gsp-diamond",
+      "symbol-sort-key": ["get", "demand_mw"],
+      "icon-size": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5, [
+          "interpolate",
+          ["linear"],
+          ["sqrt", ["max", 1, ["get", "demand_mw"]]],
+          2, 0.28,
+          12, 0.48,
+          24, 0.68,
+        ],
+        9, [
+          "interpolate",
+          ["linear"],
+          ["sqrt", ["max", 1, ["get", "demand_mw"]]],
+          2, 0.45,
+          12, 0.72,
+          24, 1.0,
+        ],
+      ],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.56, 7, 0.82, 9, 0.96],
+    },
+  });
+
+  // --- Power Station Layers ---
+
+  map.addLayer({
+    id: LAYER_CURTAIL_HALO,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    filter: ["==", ["get", "has_curtailment"], 1],
+    paint: {
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["sqrt", ["max", 1, ["get", "curtailed_mw"]]],
+        1, 12,
+        15, 22,
+        30, 32,
+      ],
+      "circle-color": "rgba(244, 63, 94, 0.22)",
+      "circle-stroke-color": "#f43f5e",
+      "circle-stroke-width": 2.0,
+      "circle-blur": 0.15,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_OUTAGE_RING,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    filter: ["==", ["get", "has_outage"], 1],
+    paint: {
+      "circle-radius": buildRadiusExpression(4.0),
+      "circle-color": "rgba(0, 0, 0, 0)",
+      "circle-stroke-color": [
+        "case",
+        ["==", ["get", "outage_type"], "Unplanned"],
+        "#ef4444",
+        "#f59e0b",
+      ],
+      "circle-stroke-width": 2.1,
+      "circle-stroke-opacity": 0.92,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_STORAGE_DISCHARGE,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    filter: [
+      "all",
+      ["==", ["get", "is_storage"], 1],
+      ["==", ["get", "status"], "generating"],
+    ],
+    paint: {
+      "circle-radius": buildRadiusExpression(3.2),
+      "circle-color": "rgba(20, 184, 166, 0.18)",
+      "circle-stroke-color": [
+        "case",
+        ["==", ["get", "fuel"], "BESS"],
+        "#2dd4bf",
+        "#60a5fa",
+      ],
+      "circle-stroke-width": 1.6,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_CHARGING,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    filter: ["==", ["get", "status"], "charging"],
+    paint: {
+      "circle-radius": buildRadiusExpression(4.0),
+      "circle-color": "rgba(56, 189, 248, 0.22)",
+      "circle-stroke-color": "#38bdf8",
+      "circle-stroke-width": 2.1,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_SELECTED,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": buildRadiusExpression(6.0),
+      "circle-color": "rgba(248, 250, 252, 0.14)",
+      "circle-stroke-color": "#f8fafc",
+      "circle-stroke-width": 2.2,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_CIRCLES,
+    type: "circle",
+    source: STATIONS_SOURCE,
+    layout: {
+      "circle-sort-key": ["-", ["get", "abs_mw"]],
+    },
+    paint: {
+      "circle-radius": buildRadiusExpression(0),
+      "circle-color": [
+        "case",
+        ["==", ["get", "status"], "charging"],
+        "#0f172a",
+        buildFuelColorMatchExpression(),
+      ],
+      "circle-opacity": [
+        "case",
+        ["==", ["get", "is_active"], 0],
+        0.34,
+        0.9,
+      ],
+      "circle-stroke-color": [
+        "case",
+        ["==", ["get", "status"], "charging"],
+        "#38bdf8",
+        ["==", ["get", "is_active"], 0],
+        "rgba(15, 23, 42, 0.65)",
+        "#0b0f17",
+      ],
+      "circle-stroke-width": [
+        "case",
+        ["==", ["get", "status"], "charging"],
+        2.0,
+        ["==", ["get", "is_active"], 0],
+        0.8,
+        1.4,
+      ],
+    },
+  });
+
+  hoverPopup = new maplibregl.Popup({
+    closeButton: false,
+    closeOnClick: false,
+    offset: 12,
+    className: "station-hover-popup",
+  });
+
+  map.on("mouseenter", LAYER_CIRCLES, (e) => {
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (feat) showStationHoverPopup(map, feat);
+  });
+
+  map.on("mousemove", LAYER_CIRCLES, (e) => {
+    const feat = e.features && e.features[0];
+    if (feat) showStationHoverPopup(map, feat);
+  });
+
+  map.on("mouseleave", LAYER_CIRCLES, () => {
+    map.getCanvas().style.cursor = "";
+    if (hoverPopup) hoverPopup.remove();
+  });
+
+  // GSP Demand Sink hover & click
+  map.on("mousemove", LAYER_GSPS, (e) => {
+    const stationHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_CIRCLES],
+    });
+    if (stationHits.length) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (feat) showGspHoverPopup(map, feat);
+  });
+
+  map.on("mouseleave", LAYER_GSPS, () => {
+    map.getCanvas().style.cursor = "";
+    if (hoverPopup) hoverPopup.remove();
+  });
+
+  // BSP (132 kV) & Primary Substation (66/33 kV) hover
+  for (const subLayerId of [LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS]) {
+    map.on("mousemove", subLayerId, (e) => {
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS],
+      });
+      if (higherHits.length) return;
+      map.getCanvas().style.cursor = "pointer";
+      const feat = e.features && e.features[0];
+      if (feat) showPrimarySubHoverPopup(map, feat);
+    });
+
+    map.on("mouseleave", subLayerId, () => {
+      map.getCanvas().style.cursor = "";
+      if (hoverPopup) hoverPopup.remove();
+    });
+  }
+
+  const hoverableLineLayers = [
+    LAYER_BOUNDARIES_PRIMARY,
+    LAYER_BOUNDARIES_SECONDARY,
+    LAYER_IC_LINES,
+    LAYER_CORRIDOR_FLOW_ANIM,
+    LAYER_HVDC_DOMESTIC,
+    LAYER_CONSTRUCTION,
+    LAYER_400KV,
+    LAYER_275KV,
+    LAYER_132KV_SCOTLAND,
+    LAYER_132KV_DSO,
+  ];
+
+  for (const layerId of hoverableLineLayers) {
+    map.on("mousemove", layerId, (e) => {
+      const pointHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+      });
+      if (pointHits.length) return;
+      map.getCanvas().style.cursor = "pointer";
+      const feat = e.features && e.features[0];
+      if (feat) showLineHoverPopup(map, e.lngLat, feat);
+    });
+
+    map.on("mouseleave", layerId, () => {
+      map.getCanvas().style.cursor = "";
+      if (hoverPopup) hoverPopup.remove();
+    });
+  }
+
+  // DSO Licence Area hover & click (when DSO overlay is active)
+  map.on("mousemove", LAYER_DNO_FILL, (e) => {
+    if (currentDsoMode === "off") return;
+    const higherHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...hoverableLineLayers],
+    });
+    if (higherHits.length) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (feat) showDnoHoverPopup(map, e.lngLat, feat);
+  });
+
+  map.on("mouseleave", LAYER_DNO_FILL, () => {
+    map.getCanvas().style.cursor = "";
+    if (hoverPopup) hoverPopup.remove();
+  });
+
+  map.on("click", LAYER_CIRCLES, (e) => {
+    const feat = e.features && e.features[0];
+    if (!feat || !feat.properties?.id) return;
+    e.originalEvent.stopPropagation();
+    onSelectStation?.(feat.properties.id);
+  });
+
+  map.on("click", LAYER_GSPS, (e) => {
+    const stationHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_CIRCLES],
+    });
+    if (stationHits.length) return;
+    const feat = e.features && e.features[0];
+    if (!feat || !feat.properties?.id) return;
+    e.originalEvent.stopPropagation();
+    onSelectGsp?.(feat.properties.id);
+  });
+
+  for (const subLayerId of [LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS]) {
+    map.on("click", subLayerId, (e) => {
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS],
+      });
+      if (higherHits.length) return;
+      const feat = e.features && e.features[0];
+      if (!feat || feat.properties?.id == null) return;
+      e.originalEvent.stopPropagation();
+      onSelectPrimarySub?.(Number(feat.properties.id));
+    });
+  }
+
+  map.on("click", (e) => {
+    const pointHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+    });
+    if (pointHits.length) return;
+
+    if (currentDsoMode !== "off") {
+      const dsoHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_DNO_FILL],
+      });
+      if (dsoHits.length && dsoHits[0].properties?.region_id != null) {
+        onSelectDsoRegion?.(Number(dsoHits[0].properties.region_id));
+        return;
+      }
+    }
+    onClearSelection?.();
+  });
+
+  layersInitialized = true;
+  startFlowAnimationLoop(map);
+}
+
+function showStationHoverPopup(map, feature) {
+  const props = feature.properties || {};
+  const coords = feature.geometry.coordinates.slice();
+  const color = getFuelColor(props.fuel);
+  const fuelLabel = getFuelLabel(props.fuel);
+  let statusTag = "";
+  if (props.status === "charging") {
+    statusTag = props.fuel === "PS" ? " (pumping)" : " (charging)";
+  } else if (props.status === "generating" && props.is_storage) {
+    statusTag = " (discharging)";
+  } else if (props.status === "offline") {
+    statusTag = " (offline)";
+  }
+
+  const extras = [];
+  if (Number(props.curtailed_mw) > 0.5) {
+    extras.push(
+      `<div class="popup-alert curtail">Curtailed: −${Math.round(props.curtailed_mw).toLocaleString("en-GB")} MW (SO constraint)</div>`
+    );
+  }
+  if (Number(props.outage_mw) > 0.5) {
+    const typeLabel = props.outage_type || "REMIT";
+    const reasonSuffix = props.outage_reason ? ` · ${escapeHtml(props.outage_reason)}` : "";
+    extras.push(
+      `<div class="popup-alert outage">${escapeHtml(typeLabel)} outage: ${Math.round(props.outage_mw).toLocaleString("en-GB")} MW${reasonSuffix}</div>`
+    );
+  }
+
+  hoverPopup
+    .setLngLat(coords)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.name)}</div>
+       <div class="popup-meta">
+         <span class="fuel-swatch" style="background:${color}"></span>
+         <span>${escapeHtml(fuelLabel)}</span>
+         <span class="popup-mw">${escapeHtml(formatSignedMW(props.mw))}${statusTag}</span>
+       </div>
+       ${extras.join("")}`
+    )
+    .addTo(map);
+}
+
+function showPrimarySubHoverPopup(map, feature) {
+  const props = feature.properties || {};
+  const coords = feature.geometry.coordinates.slice();
+  const isBsp = props.tier === "bsp";
+  const tierLabel = isBsp ? "Bulk Supply Point" : "Primary Substation";
+  const swatchClass = isBsp ? "sub-bsp-swatch" : "sub-primary-swatch";
+
+  hoverPopup
+    .setLngLat(coords)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.name)}</div>
+       <div class="popup-meta">
+         <span class="${swatchClass}"></span>
+         <span>${tierLabel}</span>
+         <span class="popup-mw">${escapeHtml(props.v_label || `${props.kv} kV`)}</span>
+       </div>
+       <div class="popup-sub">${escapeHtml(props.op || "DSO")} · Nearest GSP: ${escapeHtml(props.gsp_id || "—")} · Click to inspect</div>`
+    )
+    .addTo(map);
+}
+
+function showGspHoverPopup(map, feature) {
+  const props = feature.properties || {};
+  const coords = feature.geometry.coordinates.slice();
+  const demandMw = Number(props.demand_mw || 0);
+  const weightPct = props.weight_in_dso != null ? (Number(props.weight_in_dso) * 100).toFixed(1) : null;
+
+  hoverPopup
+    .setLngLat(coords)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.name)} <span style="opacity:0.65;font-weight:500;">(${escapeHtml(props.id)})</span></div>
+       <div class="popup-meta">
+         <span class="gsp-diamond-swatch"></span>
+         <span>Grid Supply Point</span>
+         <span class="popup-mw">~${Math.round(demandMw).toLocaleString("en-GB")} MW</span>
+       </div>
+       <div class="popup-sub">${escapeHtml(props.dno_name || "DSO")}${weightPct ? ` · ${weightPct}% of area load` : ""} · Click to inspect</div>`
+    )
+    .addTo(map);
+}
+
+function showDnoHoverPopup(map, lngLat, feature) {
+  const props = feature.properties || {};
+  const demandGw =
+    props.est_total_demand_mw != null
+      ? `${(Number(props.est_total_demand_mw) / 1000).toFixed(2)} GW`
+      : "—";
+  const gco2 = props.forecast != null ? `${Math.round(props.forecast)} gCO₂/kWh` : "—";
+  const netMw = Number(props.net_balance_mw || 0);
+  const netStr = `${netMw >= 0 ? "+" : "−"}${(Math.abs(netMw) / 1000).toFixed(2)} GW`;
+  const netTag = netMw >= 0 ? "net exporter" : "net importer";
+
+  let headline = `${gco2}${props.index ? ` (${props.index})` : ""}`;
+  if (currentDsoMode === "demand") {
+    headline = `Est. demand ${demandGw}`;
+  } else if (currentDsoMode === "balance") {
+    headline = `${netStr} (${netTag})`;
+  }
+
+  hoverPopup
+    .setLngLat(lngLat)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.shortname)} (${escapeHtml(props.gsp_group || "")})</div>
+       <div class="popup-meta">
+         <span>${escapeHtml(props.dno_short || "DSO")}</span>
+         <span class="popup-mw">${escapeHtml(headline)}</span>
+       </div>
+       <div class="popup-sub">Demand ~${demandGw} · Carbon ${gco2} · Click for DSO details</div>`
+    )
+    .addTo(map);
+}
+
+function showLineHoverPopup(map, lngLat, feature) {
+  const props = feature.properties || {};
+  if (props.kind === "constraint_boundary") {
+    const flowStr =
+      props.flow_mw != null ? `${Math.round(props.flow_mw).toLocaleString("en-GB")} MW` : "—";
+    const limitStr =
+      props.limit_mw != null ? `${Math.round(props.limit_mw).toLocaleString("en-GB")} MW` : "—";
+    const isOver = Boolean(props.is_over_limit);
+    const overMw = Number(props.over_limit_mw || 0);
+    const statusText = isOver
+      ? `Over limit by +${Math.round(overMw).toLocaleString("en-GB")} MW (pre-BM forecast)`
+      : props.utilization_pct != null
+        ? `${Number(props.utilization_pct).toFixed(0)}% of limit`
+        : "";
+    const color =
+      props.severity === "high"
+        ? "#f43f5e"
+        : props.severity === "medium"
+          ? "#f59e0b"
+          : "#22c55e";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.name)}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${escapeHtml(props.flow_direction || "Boundary")}</span>
+           <span class="popup-mw">${flowStr} / ${limitStr}</span>
+         </div>
+         ${statusText ? `<div class="popup-sub ${isOver ? "popup-alert curtail" : ""}">${escapeHtml(statusText)}</div>` : ""}`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.hvdc_kind === "interconnector") {
+    const mw = Number(props.mw) || 0;
+    const dirLabel =
+      mw > 0 ? "Import → GB" : mw < 0 ? "Export ← GB" : "0 MW idle";
+    const color = mw > 0 ? "#38bdf8" : mw < 0 ? "#fb923c" : "#94a3b8";
+    const capText = props.capacity_mw ? ` / ${props.capacity_mw} MW` : "";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.name)}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${dirLabel}</span>
+           <span class="popup-mw">${escapeHtml(formatSignedMW(mw, true))}${capText}</span>
+         </div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.kind === "corridor_flow") {
+    const kv = Number(props.kv || 400);
+    const absMw = Math.round(Number(props.abs_mw || 0));
+    const badge = kv >= 500 ? "Domestic HVDC" : `${kv} kV AC`;
+    const color = kv >= 500 ? "#c084fc" : kv >= 380 ? "#38bdf8" : "#818cf8";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.name || `${badge} Corridor`)}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${escapeHtml(badge)}</span>
+           <span class="popup-mw">~${absMw.toLocaleString("en-GB")} MW</span>
+         </div>
+         <div class="popup-sub">DC power flow estimate (arrows show modelled direction)</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  let badge = "Transmission";
+  let color = "#38bdf8";
+  if (props.layer === "400kv") {
+    badge = "400 kV AC";
+    color = "#38bdf8";
+  } else if (props.layer === "275kv") {
+    badge = "275 kV AC";
+    color = "#818cf8";
+  } else if (props.layer === "132kv") {
+    badge =
+      props.role === "transmission_scotland"
+        ? "132 kV Transmission (Scotland)"
+        : "132 kV Sub-Transmission (DSO)";
+    color = props.role === "transmission_scotland" ? "#67e8f9" : "#2dd4bf";
+  } else if (props.layer === "construction") {
+    badge = props.voltage_kv ? `${props.voltage_kv} kV Under Construction` : "Under Construction";
+    color = "#f59e0b";
+  } else if (props.hvdc_kind === "domestic") {
+    badge = "Domestic HVDC";
+    color = "#c084fc";
+  }
+
+  hoverPopup
+    .setLngLat(lngLat)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.name || badge)}</div>
+       <div class="popup-meta">
+         <span class="fuel-swatch" style="background:${color}"></span>
+         <span>${escapeHtml(badge)}</span>
+       </div>`
+    )
+    .addTo(map);
+}
+
+export function setStaticGridLines(map, geojson) {
+  if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+
+  rawGridFeatures = geojson.features;
+  const staticFeatures = [];
+  rawInterconnectorFeatures = [];
+  interconnectorMidpoints = new Map();
+
+  for (const feat of geojson.features) {
+    if (feat?.properties?.hvdc_kind === "interconnector") {
+      rawInterconnectorFeatures.push(feat);
+      const code = feat.properties.interconnector_code;
+      const mid = feat.properties.midpoint;
+      if (code && Array.isArray(mid) && mid.length === 2) {
+        interconnectorMidpoints.set(code, mid);
+      }
+    } else {
+      staticFeatures.push(feat);
+    }
+  }
+
+  const staticSrc = map.getSource(GRID_STATIC_SOURCE);
+  if (staticSrc) {
+    staticSrc.setData({ type: "FeatureCollection", features: staticFeatures });
+  }
+}
+
+export function setStatic132kvLines(map, geojson) {
+  if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  const src = map.getSource(SUBTX_132KV_SOURCE);
+  if (src) {
+    src.setData(geojson);
+  }
+}
+
+export function setStaticFlowModel(flowModel) {
+  rawFlowSegments = Array.isArray(flowModel?.segments) ? flowModel.segments : [];
+  rawFlowEdgesById = new Map(
+    (Array.isArray(flowModel?.edges) ? flowModel.edges : []).map((e) => [e.id, e])
+  );
+}
+
+export function setStaticGsps(gspsPayload) {
+  rawGspList = Array.isArray(gspsPayload?.gsps) ? gspsPayload.gsps : [];
+}
+
+function approxPolylineLenDeg(coords) {
+  let len = 0;
+  for (let i = 1; i < coords.length; i += 1) {
+    const dx = coords[i][0] - coords[i - 1][0];
+    const dy = coords[i][1] - coords[i - 1][1];
+    len += Math.hypot(dx, dy);
+  }
+  return len;
+}
+
+export function updateCorridorFlows(map, corridorFlowsMap) {
+  if (!layersInitialized || !rawGridFeatures.length || !rawFlowSegments.length) return;
+  const flows = corridorFlowsMap || {};
+  const features = [];
+
+  for (const seg of rawFlowSegments) {
+    const [fi, pi, edgeId, sign, share] = seg;
+    const rawEdgeMw = Number(flows[String(edgeId)] ?? 0);
+    const segFlowMw = rawEdgeMw * Number(share || 1);
+    const absMw = Math.abs(segFlowMw);
+    if (absMw < 25) continue;
+
+    const gridFeat = rawGridFeatures[fi];
+    if (!gridFeat || !gridFeat.geometry) continue;
+    const geom = gridFeat.geometry;
+    let rawCoords = null;
+    if (geom.type === "LineString" && pi === 0) {
+      rawCoords = geom.coordinates;
+    } else if (geom.type === "MultiLineString") {
+      rawCoords = geom.coordinates?.[pi] || null;
+    }
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue;
+
+    // Orient the EXACT grid_lines.geojson polyline along the DC-solved flow direction.
+    const directedSign = rawEdgeMw * sign;
+    const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
+    const gProps = gridFeat.properties || {};
+    const edgeMeta = rawFlowEdgesById.get(edgeId);
+    const layerName = gProps.layer;
+    const kv =
+      layerName === "hvdc"
+        ? 500
+        : layerName === "400kv"
+          ? 400
+          : layerName === "275kv"
+            ? 275
+            : Number(edgeMeta?.kv || 400);
+    const kvBucket = kv >= 500 ? "hvdc" : kv >= 380 ? "400kv" : "275kv";
+    const segLen = approxPolylineLenDeg(coords);
+
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+      properties: {
+        id: `${fi}-${pi}`,
+        edge_id: edgeId,
+        kind: "corridor_flow",
+        name: gProps.name || edgeMeta?.name || `${kv} kV Corridor`,
+        kv,
+        kv_bucket: kvBucket,
+        flow_mw: Math.round(segFlowMw),
+        abs_mw: absMw,
+        show_arrow: absMw >= 250 && segLen >= 0.06 ? 1 : 0,
+      },
+    });
+  }
+
+  const src = map.getSource(CORRIDOR_FLOWS_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features });
+  }
+}
+
+export function updateGspDemandLayer(map, gspDemandMap) {
+  if (!layersInitialized || !rawGspList.length) return;
+  const demandMap = gspDemandMap || {};
+
+  const features = rawGspList
+    .filter((g) => typeof g.lat === "number" && typeof g.lon === "number")
+    .map((g) => ({
+      type: "Feature",
+      geometry: {
+        type: "Point",
+        coordinates: [g.lon, g.lat],
+      },
+      properties: {
+        id: g.id,
+        name: g.name,
+        gsp_group: g.gsp_group || "",
+        dno_region_id: g.dno_region_id ?? null,
+        dno_name: g.dno_name || "",
+        tresp_gwh: g.tresp_gwh ?? null,
+        weight_in_dso: g.weight_in_dso ?? 0,
+        demand_mw: Number(demandMap[g.id] ?? 0),
+      },
+    }));
+
+  const src = map.getSource(GSPS_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features });
+  }
+}
+
+export function setStaticPrimarySubs(map, primaryPayload) {
+  if (!layersInitialized || !primaryPayload || !Array.isArray(primaryPayload.items)) return;
+  const features = primaryPayload.items.map((row) => ({
+    type: "Feature",
+    geometry: {
+      type: "Point",
+      coordinates: [row[9], row[8]],
+    },
+    properties: {
+      id: row[0],
+      name: row[1],
+      tier: row[2],
+      kv: row[3],
+      v_label: row[4],
+      op: row[5],
+      gsp_id: row[6],
+      dno_id: row[7],
+    },
+  }));
+
+  const src = map.getSource(PRIMARY_SUBS_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features });
+  }
+}
+
+export function setSelectedPrimarySubOnMap(map, sub, parentGsp) {
+  if (!layersInitialized) return;
+  map.setFilter(LAYER_PRIMARY_SELECTED, ["==", ["get", "id"], sub ? Number(sub.id) : -1]);
+  const linkSrc = map.getSource(PRIMARY_LINK_SOURCE);
+  if (!linkSrc) return;
+  if (sub && parentGsp && typeof parentGsp.lon === "number" && typeof parentGsp.lat === "number") {
+    linkSrc.setData({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [parentGsp.lon, parentGsp.lat],
+              [sub.lon, sub.lat],
+            ],
+          },
+          properties: {},
+        },
+      ],
+    });
+  } else {
+    linkSrc.setData({ type: "FeatureCollection", features: [] });
+  }
+}
+
+export function setSelectedGspOnMap(map, gspId) {
+  if (!layersInitialized) return;
+  map.setFilter(LAYER_GSPS_SELECTED, ["==", ["get", "id"], gspId || ""]);
+}
+
+export function setStaticBoundaries(map, geojson) {
+  if (!geojson || !Array.isArray(geojson.features)) return;
+  rawBoundaryFeatures = geojson.features.filter(
+    (f) => f?.properties?.kind === "constraint_boundary"
+  );
+  rawDnoFeatures = geojson.features.filter(
+    (f) => f?.properties?.kind === "dno_region"
+  );
+
+  boundaryLabelPoints = new Map();
+  for (const feat of rawBoundaryFeatures) {
+    const id = feat.properties?.id;
+    const pt = feat.properties?.label_point;
+    if (id && Array.isArray(pt) && pt.length === 2) {
+      boundaryLabelPoints.set(id, pt);
+    }
+  }
+}
+
+export function getDnoRegionMetadata(regionId) {
+  const feat = rawDnoFeatures.find(
+    (f) => Number(f.properties?.region_id) === Number(regionId)
+  );
+  return feat ? feat.properties : null;
+}
+
+export function updateDnoCarbonLayer(map, dnoCarbonMap) {
+  if (!layersInitialized || !rawDnoFeatures.length) return;
+  const live = dnoCarbonMap || {};
+
+  const enriched = rawDnoFeatures.map((feat) => {
+    const props = feat.properties || {};
+    const entry = live[String(props.region_id)] || null;
+    const topFuels = Array.isArray(entry?.top_fuels)
+      ? entry.top_fuels
+          .filter((f) => f.perc > 0.5)
+          .slice(0, 3)
+          .map((f) => `${f.fuel} ${Math.round(f.perc)}%`)
+          .join(" · ")
+      : "";
+
+    return {
+      ...feat,
+      properties: {
+        ...props,
+        forecast: entry?.forecast ?? null,
+        index: entry?.index ?? "",
+        top_fuels_text: topFuels,
+        bm_demand_mw: entry?.bm_demand_mw ?? null,
+        est_total_demand_mw: entry?.est_total_demand_mw ?? null,
+        embedded_export_mw: entry?.embedded_export_mw ?? null,
+        tx_generation_mw: entry?.tx_generation_mw ?? null,
+        net_balance_mw: entry?.net_balance_mw ?? null,
+      },
+    };
+  });
+
+  const src = map.getSource(DNO_CARBON_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features: enriched });
+  }
+}
+
+export function updateBoundaryFlows(map, liveBoundaries) {
+  if (!layersInitialized || !rawBoundaryFeatures.length) return;
+
+  for (const marker of boundaryMarkers) {
+    marker.remove();
+  }
+  boundaryMarkers = [];
+
+  const liveMap = liveBoundaries || {};
+  const enriched = rawBoundaryFeatures.map((feat) => {
+    const props = feat.properties || {};
+    const live = liveMap[props.id] || null;
+    const flowMw = live?.flow_mw ?? null;
+    const limitMw = live?.limit_mw ?? null;
+    const utilPct = live?.utilization_pct ?? null;
+    const isOver = Boolean(live?.is_over_limit);
+    const overMw = Number(live?.over_limit_mw || 0);
+    const isPrimary = props.tier === "primary" || props.id === "B6";
+
+    let severity = "unknown";
+    if (isOver || (utilPct != null && utilPct >= 90)) {
+      severity = "high";
+    } else if (utilPct != null && utilPct >= 75) {
+      severity = "medium";
+    } else if (utilPct != null) {
+      severity = "normal";
+    }
+
+    if (Array.isArray(props.label_point) && props.label_point.length === 2 && live) {
+      const el = document.createElement("div");
+      el.className = `boundary-pill ${severity} ${isPrimary ? "primary" : "secondary"}`;
+      const flowText = flowMw != null ? `${Math.round(flowMw).toLocaleString("en-GB")}` : "—";
+      const limitText = limitMw != null ? `${Math.round(limitMw).toLocaleString("en-GB")}` : "—";
+
+      let pctBadge = "";
+      if (isOver) {
+        pctBadge = `<span class="boundary-pill-pct">Over +${(overMw / 1000).toFixed(1)}GW</span>`;
+      } else if (utilPct != null) {
+        pctBadge = `<span class="boundary-pill-pct">${Math.round(utilPct)}%</span>`;
+      }
+
+      if (isPrimary) {
+        el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span><span class="boundary-pill-val">${flowText}/${limitText} MW</span>${pctBadge}`;
+      } else {
+        // Lighter compact micro-pill for secondary boundaries
+        const compactPct = isOver
+          ? "Over limit"
+          : utilPct != null
+            ? `${Math.round(utilPct)}%`
+            : "";
+        el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span>${compactPct ? `<span class="boundary-pill-pct">${compactPct}</span>` : ""}`;
+      }
+
+      const tooltipNote = isOver
+        ? `Pre-BM forecast ${flowText} MW exceeds ${limitText} MW limit by +${Math.round(overMw).toLocaleString("en-GB")} MW (BM curtailment active)`
+        : `${flowText} / ${limitText} MW (${utilPct != null ? Math.round(utilPct) + "%" : "—"})`;
+      el.title = `${props.name}: ${tooltipNote}`;
+      if (!currentBoundariesVisible) {
+        el.style.display = "none";
+      }
+
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat(props.label_point)
+        .addTo(map);
+      boundaryMarkers.push(marker);
+    }
+
+    return {
+      ...feat,
+      properties: {
+        ...props,
+        flow_mw: flowMw,
+        limit_mw: limitMw,
+        utilization_pct: utilPct,
+        is_over_limit: isOver,
+        over_limit_mw: overMw,
+        severity,
+      },
+    };
+  });
+
+  const src = map.getSource(BOUNDARIES_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features: enriched });
+  }
+}
+
+export function updateInterconnectorFlows(map, liveInterconnectors) {
+  if (!layersInitialized || !rawInterconnectorFeatures.length) return;
+
+  const flowByCode = new Map();
+  for (const row of Array.isArray(liveInterconnectors) ? liveInterconnectors : []) {
+    if (row.fuel_type) {
+      flowByCode.set(row.fuel_type, Number(row.mw) || 0);
+    }
+  }
+
+  for (const marker of interconnectorMarkers) {
+    marker.remove();
+  }
+  interconnectorMarkers = [];
+
+  const liveFeatures = rawInterconnectorFeatures.map((feat) => {
+    const props = feat.properties || {};
+    const code = props.interconnector_code;
+    const mw = flowByCode.get(code) ?? 0;
+    const flowDir = mw > 0.5 ? "import" : mw < -0.5 ? "export" : "idle";
+
+    const orientedGeom =
+      flowDir === "export"
+        ? reverseGeometryCoords(feat.geometry)
+        : feat.geometry;
+
+    if (Array.isArray(props.midpoint) && props.midpoint.length === 2) {
+      const el = document.createElement("div");
+      el.className = `ic-flow-pill ${flowDir}`;
+      const arrow = flowDir === "import" ? "▶" : flowDir === "export" ? "◀" : "•";
+      el.innerHTML = `<span class="ic-pill-name">${escapeHtml(props.short_name || code)}</span><span class="ic-pill-mw">${arrow} ${escapeHtml(formatSignedMW(mw, mw !== 0))}</span>`;
+      el.title = `${props.name}: ${formatSignedMW(mw, true)} (${flowDir === "import" ? "importing to GB" : flowDir === "export" ? "exporting from GB" : "idle"})`;
+      if (!currentHvdcVisible) {
+        el.style.display = "none";
+      }
+
+      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+        .setLngLat(props.midpoint)
+        .addTo(map);
+      interconnectorMarkers.push(marker);
+    }
+
+    return {
+      type: "Feature",
+      geometry: orientedGeom,
+      properties: {
+        ...props,
+        mw,
+        abs_mw: Math.abs(mw),
+        flow_dir: flowDir,
+      },
+    };
+  });
+
+  const icSrc = map.getSource(IC_LIVE_SOURCE);
+  if (icSrc) {
+    icSrc.setData({ type: "FeatureCollection", features: liveFeatures });
+  }
+}
+
+export function setGridLayerVisibility(
+  map,
+  {
+    kv400 = true,
+    kv275 = true,
+    kv132 = true,
+    gsps = true,
+    primarySubs = true,
+    hvdc = true,
+    construction = true,
+    boundaries = true,
+    dsoMode = "off",
+    animateFlows = true,
+  }
+) {
+  if (!layersInitialized) return;
+  currentHvdcVisible = hvdc;
+  currentBoundariesVisible = boundaries;
+  currentDsoMode = dsoMode;
+  currentAnimateFlows = animateFlows;
+
+  const setVis = (layerId, visible) => {
+    if (map.getLayer(layerId)) {
+      map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+    }
+  };
+
+  const dsoVisible = dsoMode !== "off";
+  setVis(LAYER_DNO_FILL, dsoVisible);
+  setVis(LAYER_DNO_OUTLINE, dsoVisible);
+  setVis(LAYER_DNO_SELECTED, dsoVisible);
+  if (dsoVisible && map.getLayer(LAYER_DNO_FILL)) {
+    map.setPaintProperty(LAYER_DNO_FILL, "fill-color", getDsoFillColorExpression(dsoMode));
+  }
+
+  setVis(LAYER_132KV_SCOTLAND, kv132);
+  setVis(LAYER_132KV_DSO, kv132);
+  setVis(LAYER_GSPS, gsps);
+  setVis(LAYER_GSPS_SELECTED, gsps);
+  setVis(LAYER_BSP_SUBS, primarySubs);
+  setVis(LAYER_PRIMARY_SUBS, primarySubs);
+  setVis(LAYER_PRIMARY_SELECTED, primarySubs);
+  setVis(LAYER_PRIMARY_LINK, primarySubs);
+
+  setVis(LAYER_400KV_GLOW, kv400);
+  setVis(LAYER_400KV, kv400);
+  setVis(LAYER_275KV, kv275);
+  setVis(LAYER_CONSTRUCTION, construction);
+  setVis(LAYER_HVDC_DOMESTIC, hvdc);
+
+  const activeBuckets = [];
+  if (kv400) activeBuckets.push("400kv");
+  if (kv275) activeBuckets.push("275kv");
+  if (hvdc) activeBuckets.push("hvdc");
+  const showCorridorFlows = animateFlows && activeBuckets.length > 0;
+  setVis(LAYER_CORRIDOR_FLOW_ANIM, showCorridorFlows);
+  setVis(LAYER_CORRIDOR_FLOW_ARROWS, showCorridorFlows);
+  if (showCorridorFlows) {
+    const bucketFilter = ["in", ["get", "kv_bucket"], ["literal", activeBuckets]];
+    map.setFilter(LAYER_CORRIDOR_FLOW_ANIM, bucketFilter);
+    map.setFilter(
+      LAYER_CORRIDOR_FLOW_ARROWS,
+      ["all", ["==", ["get", "show_arrow"], 1], bucketFilter]
+    );
+  }
+
+  setVis(LAYER_IC_GLOW, hvdc);
+  setVis(LAYER_IC_LINES, hvdc);
+  setVis(LAYER_IC_ANIM, hvdc && animateFlows);
+  setVis(LAYER_IC_ARROWS, hvdc);
+  setVis(LAYER_BOUNDARIES_PRIMARY_GLOW, boundaries);
+  setVis(LAYER_BOUNDARIES_PRIMARY, boundaries);
+  setVis(LAYER_BOUNDARIES_SECONDARY, boundaries);
+
+  for (const marker of interconnectorMarkers) {
+    marker.getElement().style.display = hvdc ? "" : "none";
+  }
+  for (const marker of boundaryMarkers) {
+    marker.getElement().style.display = boundaries ? "" : "none";
+  }
+}
+
+export function setSelectedDsoRegionOnMap(map, regionId) {
+  if (!layersInitialized) return;
+  map.setFilter(
+    LAYER_DNO_SELECTED,
+    ["==", ["get", "region_id"], regionId != null ? Number(regionId) : -1]
+  );
+}
+
+export function updateStationData(map, stations) {
+  if (!layersInitialized) return;
+  const source = map.getSource(STATIONS_SOURCE);
+  if (source) {
+    source.setData(stationsToGeoJSON(stations));
+  }
+}
+
+export function setStationFilters(
+  map,
+  { activeFuel = null, showOffline = true, specialFilter = null }
+) {
+  if (!layersInitialized) return;
+  const clauses = [];
+
+  if (activeFuel) {
+    clauses.push(["==", ["get", "fuel"], activeFuel]);
+  }
+  if (specialFilter === "curtailed") {
+    clauses.push(["==", ["get", "has_curtailment"], 1]);
+  } else if (specialFilter === "outages") {
+    clauses.push(["==", ["get", "has_outage"], 1]);
+  } else if (!showOffline) {
+    clauses.push(["==", ["get", "is_active"], 1]);
+  }
+
+  const combinedFilter =
+    clauses.length === 0
+      ? null
+      : clauses.length === 1
+        ? clauses[0]
+        : ["all", ...clauses];
+
+  map.setFilter(LAYER_CIRCLES, combinedFilter);
+  map.setFilter(
+    LAYER_STORAGE_DISCHARGE,
+    ["all", ["==", ["get", "is_storage"], 1], ["==", ["get", "status"], "generating"], ...clauses]
+  );
+  map.setFilter(LAYER_CHARGING, ["all", ["==", ["get", "status"], "charging"], ...clauses]);
+  map.setFilter(LAYER_CURTAIL_HALO, ["all", ["==", ["get", "has_curtailment"], 1], ...clauses]);
+  map.setFilter(LAYER_OUTAGE_RING, ["all", ["==", ["get", "has_outage"], 1], ...clauses]);
+}
+
+export function setSelectedStationOnMap(map, stationId) {
+  if (!layersInitialized) return;
+  map.setFilter(LAYER_SELECTED, ["==", ["get", "id"], stationId || ""]);
+}

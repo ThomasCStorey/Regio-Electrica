@@ -1,0 +1,181 @@
+{
+  "_comment": "Authoritative manual BMU-to-station overrides for newer wind farms, BESS, and any unmapped >20 MW BMUs discovered by scripts/fetch_grid.py. Applied last by scripts/build_static.py.",
+  "stations": [
+    {
+      "id": "dogger-bank-a",
+      "name": "Dogger Bank A",
+      "fuel": "WIND",
+      "lat": 54.76,
+      "lon": 1.91,
+      "capacity_mw": 1200,
+      "bmus": ["T_DBAWO-1", "T_DBAWO-2", "T_DBAWO-3", "T_DBAWO-4"],
+      "ngc_bmus": ["DBAWO-1", "DBAWO-2", "DBAWO-3", "DBAWO-4"],
+      "notes": "North Sea offshore wind farm (Phase A)"
+    },
+    {
+      "id": "dogger-bank-b",
+      "name": "Dogger Bank B",
+      "fuel": "WIND",
+      "lat": 54.99,
+      "lon": 1.67,
+      "capacity_mw": 1200,
+      "bmus": ["T_DBBWO-1", "T_DBBWO-2", "T_DBBWO-3", "T_DBBWO-4"],
+      "ngc_bmus": ["DBBWO-1", "DBBWO-2", "DBBWO-3", "DBBWO-4"],
+      "notes": "North Sea offshore wind farm (Phase B)"
+    },
+    {
+      "id": "moray-west",
+      "name": "Moray West",
+      "fuel": "WIND",
+      "lat": 58.03,
+      "lon": -3.11,
+      "capacity_mw": 882,
+      "bmus": ["T_MOWWO-1", "T_MOWWO-2", "T_MOWWO-3", "T_MOWWO-4"],
+      "ngc_bmus": ["MOWWO-1", "MOWWO-2", "MOWWO-3", "MOWWO-4"],
+      "notes": "Moray Firth offshore wind farm"
+    },
+    {
+      "id": "seagreen",
+      "name": "Seagreen",
+      "fuel": "WIND",
+      "lat": 56.59,
+      "lon": -1.75,
+      "capacity_mw": 1075,
+      "bmus": ["T_SGRWO-1", "T_SGRWO-2", "T_SGRWO-3", "T_SGRWO-4", "T_SGRWO-5", "T_SGRWO-6"],
+      "ngc_bmus": ["SGRWO-1", "SGRWO-2", "SGRWO-3", "SGRWO-4", "SGRWO-5", "SGRWO-6"],
+      "notes": "Firth of Forth offshore wind farm"
+    },
+    {
+      "id": "neart-na-gaoithe",
+      "name": "Neart na Gaoithe",
+      "fuel": "WIND",
+      "lat": 56.27,
+      "lon": -2.25,
+      "capacity_mw": 450,
+      "bmus": ["T_NNGAO-1", "T_NNGAO-2"],
+      "ngc_bmus": ["NNGAO-1", "NNGAO-2"],
+      "notes": "Firth of Forth offshore wind farm"
+    },
+    {
+      "id": "hornsea-two",
+      "name": "Hornsea Two",
+      "fuel": "WIND",
+      "lat": 53.91,
+      "lon": 1.55,
+      "capacity_mw": 1386,
+      "bmus": ["T_HOWBO-1", "T_HOWBO-2", "T_HOWBO-3"],
+      "ngc_bmus": ["HOWBO-1", "HOWBO-2", "HOWBO-3"],
+      "notes": "North Sea offshore wind farm"
+    },
+    {
+      "id": "viking-wind-farm",
+      "name": "Viking Wind Farm (Shetland)",
+      "fuel": "WIND",
+      "lat": 60.29,
+      "lon": -1.27,
+      "capacity_mw": 443,
+      "bmus": ["T_VKNGW-1", "T_VKNGW-2", "T_VKNGW-3", "T_VKNGW-4"],
+      "ngc_bmus": ["VKNGW-1", "VKNGW-2", "VKNGW-3", "VKNGW-4"],
+      "notes": "Shetland onshore wind farm via Shetland HVDC link"
+    },
+    {
+      "id": "triton-knoll",
+      "name": "Triton Knoll",
+      "fuel": "WIND",
+      "lat": 53.48,
+      "lon": 0.84,
+      "capacity_mw": 857,
+      "bmus": ["T_TKNWW-1", "T_TKNEW-1"],
+      "ngc_bmus": ["TKNWW-1", "TKNEW-1"],
+      "notes": "Offshore wind farm off Lincolnshire"
+    },
+    {
+      "id": "keadby-2",
+      "name": "Keadby 2",
+      "fuel": "CCGT",
+      "lat": 53.595,
+      "lon": -0.751,
+      "capacity_mw": 893,
+      "bmus": ["T_KEAD-2"],
+      "ngc_bmus": ["KEAD-2"],
+      "notes": "High-efficiency CCGT in North Lincolnshire"
+    },
+    {
+      "id": "pillswood-bess",
+      "name": "Pillswood BESS",
+      "fuel": "BESS",
+      "lat": 53.781,
+      "lon": -0.452,
+      "capacity_mw": 98,
+      "bmus": ["T_PILLB-1", "T_PILLB-2"],
+      "ngc_bmus": ["PILLB-1", "PILLB-2"],
+      "notes": "Transmission-connected battery storage near Creyke Beck"
+    },
+    {
+      "id": "west-burton-b",
+      "name": "West Burton B",
+      "fuel": "CCGT",
+      "lat": 53.362,
+      "lon": -0.808,
+      "capacity_mw": 1332,
+      "bmus": ["T_WBURB-1", "T_WBURB-2", "T_WBURB-3"],
+      "ngc_bmus": ["WBURB-1", "WBURB-2", "WBURB-3"],
+      "notes": "Active CCGT separated from decommissioned West Burton A coal units"
+    },
+    {
+      "id": "coalburn-bess",
+      "name": "Coalburn BESS",
+      "fuel": "BESS",
+      "lat": 55.605,
+      "lon": -3.868,
+      "capacity_mw": 500,
+      "bmus": ["T_COALB-1", "T_COALB-2", "T_COALB-3", "T_COALB-4", "T_COALB-5"],
+      "ngc_bmus": ["COALB-1", "COALB-2", "COALB-3", "COALB-4", "COALB-5"],
+      "notes": "Transmission-connected battery storage in South Lanarkshire"
+    },
+    {
+      "id": "blackhillock-bess",
+      "name": "Blackhillock BESS",
+      "fuel": "BESS",
+      "lat": 57.532,
+      "lon": -2.976,
+      "capacity_mw": 200,
+      "bmus": ["T_BLWNB-1", "T_BLWNB-2"],
+      "ngc_bmus": ["BLWNB-1", "BLWNB-2"],
+      "notes": "Transmission-connected battery storage in Moray, Scotland"
+    },
+    {
+      "id": "hams-hall-bess",
+      "name": "Hams Hall BESS",
+      "fuel": "BESS",
+      "lat": 52.528,
+      "lon": -1.707,
+      "capacity_mw": 350,
+      "bmus": ["T_HAMHB-1", "T_HAMHB-2", "T_HAMHB-3", "T_HAMHB-4"],
+      "ngc_bmus": ["HAMHB-1", "HAMHB-2", "HAMHB-3", "HAMHB-4"],
+      "notes": "Transmission-connected battery storage in Warwickshire"
+    },
+    {
+      "id": "thurrock-bess",
+      "name": "Thurrock Storage BESS",
+      "fuel": "BESS",
+      "lat": 51.495,
+      "lon": 0.365,
+      "capacity_mw": 300,
+      "bmus": ["T_THURB-1", "T_THURB-2", "T_THURB-3"],
+      "ngc_bmus": ["THURB-1", "THURB-2", "THURB-3"],
+      "notes": "Transmission-connected battery storage in Essex"
+    },
+    {
+      "id": "sundon-bess",
+      "name": "Sundon BESS",
+      "fuel": "BESS",
+      "lat": 51.933,
+      "lon": -0.453,
+      "capacity_mw": 50,
+      "bmus": ["T_SUNDB-1"],
+      "ngc_bmus": ["SUNDB-1"],
+      "notes": "Transmission-connected battery storage in Bedfordshire"
+    }
+  ]
+}

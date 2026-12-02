@@ -1,0 +1,2004 @@
+#!/usr/bin/env python3
+"""Fetch live Great Britain electricity generation mix and per-station BMU outputs.
+
+Milestone 2 fetcher — Python 3.12+ standard library only so scheduled GitHub
+Actions runs stay fast with zero package installs.
+
+Live station outputs are derived by:
+1. Computing current GB (settlementDate, settlementPeriod) in Europe/London.
+2. Linearly interpolating Elexon Physical Notifications (PN) at current UTC time.
+3. Overlaying active Bid-Offer Acceptances (BOALF), where the highest
+   acceptanceNumber strictly overrides earlier acceptances on overlapping segments.
+4. Aggregating BMUs to stations using pre-baked `site/static/stations.json` and
+   logging any active unmapped generation BMUs exceeding 20 MW.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.utils.settlement import (
+    LONDON_TZ,
+    previous_settlement_period,
+    settlement_period_window,
+    utc_to_settlement,
+)
+
+ELEXON_BASE = "https://data.elexon.co.uk/bmrs/api/v1"
+ELEXON_OUTTURN_URL = f"{ELEXON_BASE}/generation/outturn/current"
+CARBON_REGIONAL_URL = "https://api.carbonintensity.org.uk/regional"
+NESO_CKAN_BASE = "https://api.neso.energy/api/3/action"
+NESO_CONSTRAINTS_RESOURCE_ID = "38a18ec1-9e40-465d-93fb-301e80fd1352"
+NESO_EMBEDDED_RESOURCE_ID = "db6c038f-98af-4570-ab60-24d71ebd0ae5"
+
+NESO_BOUNDARY_GROUPS: dict[str, dict[str, str]] = {
+    "SCOTEX": {"id": "B6", "tier": "primary", "name": "B6 — Scotland–England"},
+    "SSEN_S": {"id": "B2", "tier": "secondary", "name": "B2 — North Scotland"},
+    "SSE_SP2": {"id": "B4", "tier": "secondary", "name": "B4 — Upper Scotland"},
+    "NKILGRMO": {"id": "B5", "tier": "secondary", "name": "B5 — West Scotland"},
+    "SSHARN3": {"id": "B7", "tier": "secondary", "name": "B7 — Upper North England"},
+    "FLOWSTH": {"id": "B7a", "tier": "secondary", "name": "B7a — North England"},
+    "HARSPNBLY": {"id": "B8", "tier": "secondary", "name": "B8 — North Midlands"},
+    "GM_SNOW5A": {"id": "B9", "tier": "secondary", "name": "B9 — North Wales & Mersey"},
+    "ESTEX": {"id": "EC5", "tier": "secondary", "name": "EC5 — East Coast Export"},
+    "CANDUNEX": {"id": "B14", "tier": "secondary", "name": "B14 — South East / Kent"},
+}
+
+GSP_GROUP_TO_REGION_ID: dict[str, int] = {
+    "_P": 1,
+    "_N": 2,
+    "_G": 3,
+    "_F": 4,
+    "_M": 5,
+    "_D": 6,
+    "_K": 7,
+    "_E": 8,
+    "_B": 9,
+    "_A": 10,
+    "_L": 11,
+    "_H": 12,
+    "_C": 13,
+    "_J": 14,
+}
+
+REMIT_CAUSE_LABELS: dict[str, str] = {
+    "B18": "Unplanned failure",
+    "B19": "Forced outage / breakdown",
+    "B20": "Planned maintenance",
+}
+
+STATIONS_STATIC_PATH = REPO_ROOT / "site" / "static" / "stations.json"
+GSPS_STATIC_PATH = REPO_ROOT / "site" / "static" / "gsps.json"
+FLOW_MODEL_STATIC_PATH = REPO_ROOT / "site" / "static" / "flow_model.json"
+OUTPUT_PATH = REPO_ROOT / "site" / "data" / "live.json"
+HISTORY_OUTPUT_PATH = REPO_ROOT / "site" / "data" / "history.json"
+HISTORY_WINDOW_HOURS = 24
+HISTORY_MIN_GAP_SECONDS = 300  # Deduplicate points within 5 minutes
+
+REQUEST_TIMEOUT_SECONDS = 30
+MAX_RETRIES = 3
+RETRY_BACKOFF_SECONDS = 2.0
+UNMAPPED_BMU_THRESHOLD_MW = 20.0
+
+# Human-readable labels and groupings for Elexon FUELINST / outturn fuel codes.
+FUEL_METADATA: dict[str, tuple[str, str]] = {
+    "WIND": ("Wind", "renewable"),
+    "SOLAR": ("Solar", "renewable"),
+    "NPSHYD": ("Hydro", "renewable"),
+    "NUCLEAR": ("Nuclear", "low_carbon"),
+    "BIOMASS": ("Biomass", "low_carbon"),
+    "CCGT": ("Gas (CCGT)", "fossil"),
+    "OCGT": ("Gas (OCGT)", "fossil"),
+    "COAL": ("Coal", "fossil"),
+    "OIL": ("Oil", "fossil"),
+    "PS": ("Pumped Storage", "storage"),
+    "BESS": ("Battery Storage", "storage"),
+    "OTHER": ("Other", "other"),
+    "INTFR": ("IFA (France)", "interconnector"),
+    "INTIFA2": ("IFA2 (France)", "interconnector"),
+    "INTELEC": ("ElecLink (France)", "interconnector"),
+    "INTNED": ("BritNed (Netherlands)", "interconnector"),
+    "INTNEM": ("Nemo Link (Belgium)", "interconnector"),
+    "INTNSL": ("North Sea Link (Norway)", "interconnector"),
+    "INTVKL": ("Viking Link (Denmark)", "interconnector"),
+    "INTIRL": ("Moyle (N. Ireland)", "interconnector"),
+    "INTEW": ("East–West (Ireland)", "interconnector"),
+    "INTGRNL": ("Greenlink (Ireland)", "interconnector"),
+}
+
+RENEWABLE_CATEGORIES = {"renewable"}
+LOW_CARBON_CATEGORIES = {"renewable", "low_carbon"}
+
+
+def _to_float(value: Any, decimals: int | None = None) -> float | None:
+    if value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(num, decimals) if decimals is not None else num
+
+
+def _to_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_iso_utc(value: Any) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _classify_fuel(fuel_code: str) -> tuple[str, str]:
+    code = fuel_code.upper().strip()
+    if code in FUEL_METADATA:
+        return FUEL_METADATA[code]
+    if code.startswith("INT"):
+        return (f"Interconnector ({code[3:] or code})", "interconnector")
+    return (code.title(), "other")
+
+
+def fetch_json(url: str) -> Any:
+    """Fetch JSON from an HTTP endpoint with simple retry/backoff."""
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "gb-electricity-grid-map/0.2 (+https://github.com)",
+    }
+    last_error: Exception | None = None
+
+    for attempt in range(1, MAX_RETRIES + 1):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(
+                request, timeout=REQUEST_TIMEOUT_SECONDS
+            ) as response:
+                charset = response.headers.get_content_charset() or "utf-8"
+                payload = response.read().decode(charset)
+                return json.loads(payload)
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            TimeoutError,
+            json.JSONDecodeError,
+        ) as exc:
+            last_error = exc
+            if attempt < MAX_RETRIES:
+                delay = RETRY_BACKOFF_SECONDS * attempt
+                print(
+                    f"Attempt {attempt}/{MAX_RETRIES} failed for {url} ({exc}); "
+                    f"retrying in {delay:.1f}s...",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
+
+    raise RuntimeError(
+        f"Failed to fetch {url} after {MAX_RETRIES} attempts: {last_error}"
+    ) from last_error
+
+
+def _extract_records(raw_payload: Any) -> list[dict[str, Any]]:
+    if isinstance(raw_payload, dict) and isinstance(raw_payload.get("data"), list):
+        return [r for r in raw_payload["data"] if isinstance(r, dict)]
+    if isinstance(raw_payload, list):
+        return [r for r in raw_payload if isinstance(r, dict)]
+    return []
+
+
+def interpolate_segment(
+    target_utc: datetime,
+    time_from: datetime,
+    level_from: float,
+    time_to: datetime,
+    level_to: float,
+) -> float:
+    """Linearly interpolate a MW level between (time_from, level_from) and (time_to, level_to)."""
+    span = (time_to - time_from).total_seconds()
+    if span <= 0:
+        return level_to
+    fraction = (target_utc - time_from).total_seconds() / span
+    fraction = max(0.0, min(1.0, fraction))
+    return level_from + (level_to - level_from) * fraction
+
+
+def _bmu_key(record: dict[str, Any]) -> tuple[str, str]:
+    elexon_id = str(record.get("bmUnit") or "").strip().upper()
+    ngc_id = str(record.get("nationalGridBmUnit") or "").strip().upper()
+    return elexon_id, ngc_id
+
+
+def compute_bmu_outputs(
+    pn_records: list[dict[str, Any]],
+    boalf_records: list[dict[str, Any]],
+    target_utc: datetime,
+) -> dict[str, dict[str, Any]]:
+    """Derive live per-BMU MW from PN linear interpolation + BOALF acceptance overlay.
+
+    Where multiple BOALF acceptances overlap a BMU at `target_utc`, the segment
+    with the highest `acceptanceNumber` strictly overrides earlier acceptances.
+    """
+    pn_by_bmu: dict[str, list[dict[str, Any]]] = {}
+    ngc_lookup: dict[str, str] = {}
+
+    for rec in pn_records:
+        elexon_id, ngc_id = _bmu_key(rec)
+        key = elexon_id or ngc_id
+        if not key:
+            continue
+        t_from = _parse_iso_utc(rec.get("timeFrom"))
+        t_to = _parse_iso_utc(rec.get("timeTo"))
+        l_from = _to_float(rec.get("levelFrom"))
+        l_to = _to_float(rec.get("levelTo"))
+        if t_from is None or t_to is None or l_from is None or l_to is None:
+            continue
+        pn_by_bmu.setdefault(key, []).append(
+            {
+                "t_from": t_from,
+                "t_to": t_to,
+                "l_from": l_from,
+                "l_to": l_to,
+            }
+        )
+        if ngc_id:
+            ngc_lookup[key] = ngc_id
+
+    boalf_by_bmu: dict[str, list[dict[str, Any]]] = {}
+    for rec in boalf_records:
+        elexon_id, ngc_id = _bmu_key(rec)
+        key = elexon_id or ngc_id
+        if not key:
+            continue
+        t_from = _parse_iso_utc(rec.get("timeFrom"))
+        t_to = _parse_iso_utc(rec.get("timeTo"))
+        l_from = _to_float(rec.get("levelFrom"))
+        l_to = _to_float(rec.get("levelTo"))
+        acc_num = _to_int(rec.get("acceptanceNumber"))
+        if (
+            t_from is None
+            or t_to is None
+            or l_from is None
+            or l_to is None
+            or acc_num is None
+        ):
+            continue
+        boalf_by_bmu.setdefault(key, []).append(
+            {
+                "t_from": t_from,
+                "t_to": t_to,
+                "l_from": l_from,
+                "l_to": l_to,
+                "acceptance_number": acc_num,
+                "so_flag": bool(rec.get("soFlag")),
+            }
+        )
+        if ngc_id and key not in ngc_lookup:
+            ngc_lookup[key] = ngc_id
+
+    all_keys = set(pn_by_bmu) | set(boalf_by_bmu)
+    outputs: dict[str, dict[str, Any]] = {}
+
+    for key in all_keys:
+        fpn_mw: float | None = None
+        pn_matches = [
+            seg
+            for seg in pn_by_bmu.get(key, [])
+            if seg["t_from"] <= target_utc <= seg["t_to"]
+        ]
+        if pn_matches:
+            # Prefer a segment that starts at target_utc or extends furthest forward.
+            pn_matches.sort(key=lambda s: (s["t_from"], s["t_to"]))
+            seg = pn_matches[-1]
+            fpn_mw = interpolate_segment(
+                target_utc, seg["t_from"], seg["l_from"], seg["t_to"], seg["l_to"]
+            )
+
+        boalf_matches = [
+            seg
+            for seg in boalf_by_bmu.get(key, [])
+            if seg["t_from"] <= target_utc <= seg["t_to"]
+        ]
+        boalf_active = False
+        winning_acc: int | None = None
+        so_flag = False
+        live_mw = fpn_mw
+
+        if boalf_matches:
+            # Highest acceptanceNumber overrides earlier acceptances at target_utc.
+            boalf_matches.sort(
+                key=lambda s: (s["acceptance_number"], s["t_from"], s["t_to"])
+            )
+            winner = boalf_matches[-1]
+            live_mw = interpolate_segment(
+                target_utc,
+                winner["t_from"],
+                winner["l_from"],
+                winner["t_to"],
+                winner["l_to"],
+            )
+            boalf_active = True
+            winning_acc = winner["acceptance_number"]
+            so_flag = winner["so_flag"]
+
+        if live_mw is None:
+            continue
+        if fpn_mw is None:
+            fpn_mw = live_mw
+
+        outputs[key] = {
+            "bmu_id": key,
+            "ngc_bmu_id": ngc_lookup.get(key, ""),
+            "fpn_mw": round(fpn_mw, 2),
+            "mw": round(live_mw, 2),
+            "boalf_active": boalf_active,
+            "acceptance_number": winning_acc,
+            "so_flag": so_flag,
+        }
+
+    return outputs
+
+
+def extract_latest_fuelinst(raw_payload: Any) -> dict[str, float]:
+    """Return latest signed instantaneous MW per fuelType from FUELINST/stream."""
+    records = _extract_records(raw_payload)
+    # Sort descending by startTime / publishTime so first seen per fuelType is latest.
+    records.sort(
+        key=lambda r: (
+            str(r.get("startTime") or ""),
+            str(r.get("publishTime") or ""),
+        ),
+        reverse=True,
+    )
+    latest: dict[str, float] = {}
+    for rec in records:
+        fuel_type = str(rec.get("fuelType") or "").strip().upper()
+        gen = _to_float(rec.get("generation"), 2)
+        if fuel_type and gen is not None and fuel_type not in latest:
+            latest[fuel_type] = gen
+    return latest
+
+
+def build_fuel_mix(
+    raw_payload: Any, signed_overrides: dict[str, float] | None = None
+) -> dict[str, Any]:
+    """Normalize Elexon current outturn payload into live.json `fuel_mix` section.
+
+    When `signed_overrides` (from `/datasets/FUELINST/stream`) is provided, true
+    signed MW values are applied for interconnectors (`INT*`) and pumped storage
+    (`PS`) so exports and pumping preserve negative signs instead of clamping to 0.
+    """
+    records = _extract_records(raw_payload)
+    if not records:
+        raise ValueError("Elexon returned an empty fuel outturn list.")
+
+    signed = signed_overrides or {}
+    generation: list[dict[str, Any]] = []
+    interconnectors: list[dict[str, Any]] = []
+
+    for item in records:
+        fuel_type = str(item.get("fuelType") or "").strip().upper()
+        if not fuel_type:
+            continue
+        current_mw = _to_float(item.get("currentUsage"), 2)
+        if current_mw is None:
+            continue
+
+        label, category = _classify_fuel(fuel_type)
+        if fuel_type in signed and (category == "interconnector" or fuel_type == "PS"):
+            current_mw = signed[fuel_type]
+
+        entry: dict[str, Any] = {
+            "fuel_type": fuel_type,
+            "label": label,
+            "category": category,
+            "mw": current_mw,
+            "pct": None,
+            "half_hour_mw": _to_float(item.get("halfHourUsage"), 2),
+            "twenty_four_hour_mw": _to_float(item.get("twentyFourHourUsage"), 2),
+        }
+        if "dataset" in item:
+            entry["dataset"] = item["dataset"]
+
+        if category == "interconnector":
+            interconnectors.append(entry)
+        else:
+            generation.append(entry)
+
+    if not generation and not interconnectors:
+        raise ValueError("No valid fuel records with currentUsage found in payload.")
+
+    generation.sort(key=lambda row: row["mw"], reverse=True)
+    interconnectors.sort(key=lambda row: abs(row["mw"]), reverse=True)
+
+    gross_generation_mw = sum(max(0.0, row["mw"]) for row in generation)
+    net_generation_mw = round(sum(row["mw"] for row in generation), 2)
+    interconnector_import_mw = round(
+        sum(max(0.0, row["mw"]) for row in interconnectors), 2
+    )
+    interconnector_export_mw = round(
+        sum(min(0.0, row["mw"]) for row in interconnectors), 2
+    )
+    net_interconnector_mw = round(sum(row["mw"] for row in interconnectors), 2)
+    total_supply_mw = round(net_generation_mw + net_interconnector_mw, 2)
+
+    renewable_mw = round(
+        sum(
+            max(0.0, row["mw"])
+            for row in generation
+            if row["category"] in RENEWABLE_CATEGORIES
+        ),
+        2,
+    )
+    low_carbon_mw = round(
+        sum(
+            max(0.0, row["mw"])
+            for row in generation
+            if row["category"] in LOW_CARBON_CATEGORIES
+        ),
+        2,
+    )
+    fossil_mw = round(
+        sum(max(0.0, row["mw"]) for row in generation if row["category"] == "fossil"),
+        2,
+    )
+
+    gen_denom = gross_generation_mw if gross_generation_mw > 0 else 1.0
+    supply_denom = (
+        (gross_generation_mw + interconnector_import_mw)
+        if (gross_generation_mw + interconnector_import_mw) > 0
+        else 1.0
+    )
+
+    for row in generation:
+        row["pct"] = round((row["mw"] / gen_denom) * 100.0, 2) if row["mw"] > 0 else 0.0
+    for row in interconnectors:
+        row["pct"] = round((row["mw"] / supply_denom) * 100.0, 2)
+
+    return {
+        "summary": {
+            "total_supply_mw": total_supply_mw,
+            "total_generation_mw": round(gross_generation_mw, 2),
+            "net_generation_mw": net_generation_mw,
+            "net_interconnector_mw": net_interconnector_mw,
+            "interconnector_import_mw": interconnector_import_mw,
+            "interconnector_export_mw": interconnector_export_mw,
+            "renewable_mw": renewable_mw,
+            "renewable_pct": round((renewable_mw / gen_denom) * 100.0, 1),
+            "low_carbon_mw": low_carbon_mw,
+            "low_carbon_pct": round((low_carbon_mw / gen_denom) * 100.0, 1),
+            "fossil_mw": fossil_mw,
+            "fossil_pct": round((fossil_mw / gen_denom) * 100.0, 1),
+        },
+        "generation": generation,
+        "interconnectors": interconnectors,
+    }
+
+
+def _is_non_station_bmu(bmu_id: str) -> bool:
+    """Return True for interconnectors (I_*) and retail/supplier portfolios (2__*)."""
+    return bmu_id.startswith("I_") or bmu_id.startswith("2__")
+
+
+def process_remit_outages(
+    remit_records: list[dict[str, Any]],
+    bmu_to_station: dict[str, str],
+    now_utc: datetime,
+) -> dict[str, list[dict[str, Any]]]:
+    """Deduplicate REMIT messages to latest revisionNumber per mRID and map active outages to stations."""
+    latest_by_mrid: dict[str, dict[str, Any]] = {}
+    for rec in remit_records:
+        if not isinstance(rec, dict):
+            continue
+        mrid = str(rec.get("mrid") or "").strip()
+        if not mrid:
+            continue
+        rev = _to_int(rec.get("revisionNumber")) or 0
+        prev = latest_by_mrid.get(mrid)
+        if prev is None or rev >= (_to_int(prev.get("revisionNumber")) or 0):
+            latest_by_mrid[mrid] = rec
+
+    outages_by_station: dict[str, list[dict[str, Any]]] = {}
+
+    for rec in latest_by_mrid.values():
+        status = str(rec.get("eventStatus") or "").strip().lower()
+        if status and status != "active":
+            continue
+
+        start_dt = _parse_iso_utc(rec.get("eventStartTime"))
+        end_dt = _parse_iso_utc(rec.get("eventEndTime"))
+        if start_dt is None or end_dt is None:
+            continue
+        if not (start_dt <= now_utc <= end_dt):
+            continue
+
+        unavail_mw = _to_float(rec.get("unavailableCapacity"), 1)
+        if unavail_mw is None or unavail_mw <= 0:
+            continue
+
+        unit_raw = (
+            str(rec.get("affectedUnit") or rec.get("assetId") or "").strip().upper()
+        )
+        if not unit_raw:
+            continue
+
+        st_id = (
+            bmu_to_station.get(unit_raw)
+            or bmu_to_station.get(f"T_{unit_raw}")
+            or bmu_to_station.get(f"E_{unit_raw}")
+        )
+        if not st_id:
+            continue
+
+        raw_cause = str(rec.get("cause") or "").strip()
+        cause_text = (
+            REMIT_CAUSE_LABELS.get(raw_cause.upper(), raw_cause)
+            or "Capacity unavailability"
+        )
+        unavail_type = str(rec.get("unavailabilityType") or "Planned").strip()
+
+        outages_by_station.setdefault(st_id, []).append(
+            {
+                "mrid": str(rec.get("mrid") or ""),
+                "unit": unit_raw,
+                "unavailable_mw": unavail_mw,
+                "normal_mw": _to_float(rec.get("normalCapacity"), 1),
+                "available_mw": _to_float(rec.get("availableCapacity"), 1),
+                "type": unavail_type,
+                "cause": cause_text,
+                "start_utc": start_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "end_utc": end_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+        )
+
+    for st_id, items in outages_by_station.items():
+        items.sort(key=lambda o: o["unavailable_mw"], reverse=True)
+    return outages_by_station
+
+
+def aggregate_stations(
+    static_registry: dict[str, Any],
+    bmu_outputs: dict[str, dict[str, Any]],
+    outages_by_station: dict[str, list[dict[str, Any]]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Map live BMU outputs and active REMIT outages onto pre-baked stations."""
+    static_stations: dict[str, dict[str, Any]] = static_registry.get("stations", {})
+    bmu_to_station: dict[str, str] = static_registry.get("bmu_to_station", {})
+    outages_map = outages_by_station or {}
+
+    station_bmu_rows: dict[str, list[dict[str, Any]]] = {
+        st_id: [] for st_id in static_stations
+    }
+    unmapped_over_20mw: list[dict[str, Any]] = []
+
+    for bmu_id, bmu in bmu_outputs.items():
+        st_id = bmu_to_station.get(bmu_id) or bmu_to_station.get(bmu["ngc_bmu_id"])
+        if st_id and st_id in station_bmu_rows:
+            station_bmu_rows[st_id].append(bmu)
+            continue
+
+        peak_mw = max(abs(bmu["mw"]), abs(bmu["fpn_mw"]))
+        if peak_mw > UNMAPPED_BMU_THRESHOLD_MW and not _is_non_station_bmu(bmu_id):
+            unmapped_over_20mw.append(
+                {
+                    "bmu_id": bmu_id,
+                    "ngc_bmu_id": bmu["ngc_bmu_id"],
+                    "mw": bmu["mw"],
+                    "fpn_mw": bmu["fpn_mw"],
+                }
+            )
+
+    unmapped_over_20mw.sort(key=lambda r: abs(r["mw"]), reverse=True)
+
+    stations_out: list[dict[str, Any]] = []
+    for st_id, meta in static_stations.items():
+        bmus = station_bmu_rows.get(st_id, [])
+        bmus.sort(key=lambda b: abs(b["mw"]), reverse=True)
+
+        mw = round(sum(b["mw"] for b in bmus), 1)
+        fpn_mw = round(sum(b["fpn_mw"] for b in bmus), 1)
+
+        # Wind curtailment: BOALF negative bid delta where soFlag == True.
+        curtailed_mw = 0.0
+        if meta.get("fuel") == "WIND":
+            curtailed_mw = round(
+                sum(
+                    max(0.0, b["fpn_mw"] - b["mw"])
+                    for b in bmus
+                    if b["boalf_active"] and b["so_flag"] and b["mw"] < b["fpn_mw"]
+                ),
+                1,
+            )
+
+        cap = meta.get("capacity_mw")
+        cap_factor = (
+            round(mw / cap, 3) if isinstance(cap, (int, float)) and cap > 0 else None
+        )
+
+        if mw < -0.5:
+            status = "charging"
+        elif mw > 0.5:
+            status = "generating"
+        else:
+            status = "offline"
+
+        compact_bmus = [
+            {
+                "bmu_id": b["bmu_id"],
+                "mw": round(b["mw"], 1),
+                "fpn_mw": round(b["fpn_mw"], 1),
+                "boalf_active": b["boalf_active"],
+                "acceptance_number": b["acceptance_number"],
+                "so_flag": b["so_flag"],
+            }
+            for b in bmus
+        ]
+
+        st_outages = outages_map.get(st_id, [])
+        # Aggregate unavailable MW per unique unit to avoid double-counting overlapping notices.
+        unit_max_outage: dict[str, float] = {}
+        for o in st_outages:
+            u = o["unit"]
+            unit_max_outage[u] = max(
+                unit_max_outage.get(u, 0.0), float(o["unavailable_mw"])
+            )
+        outage_mw = round(sum(unit_max_outage.values()), 1)
+        outage_type: str | None = None
+        outage_reason: str | None = None
+        outage_end_utc: str | None = None
+        if st_outages:
+            outage_type = (
+                "Unplanned"
+                if any(o["type"].lower().startswith("unplan") for o in st_outages)
+                else st_outages[0]["type"]
+            )
+            outage_reason = st_outages[0]["cause"]
+            outage_end_utc = max(o["end_utc"] for o in st_outages)
+
+        station_entry: dict[str, Any] = {
+            "id": st_id,
+            "name": meta["name"],
+            "fuel": meta["fuel"],
+            "lat": meta["lat"],
+            "lon": meta["lon"],
+            "dno_region_id": meta.get("dno_region_id"),
+            "capacity_mw": cap,
+            "mw": mw,
+            "fpn_mw": fpn_mw,
+            "curtailed_mw": curtailed_mw,
+            "capacity_factor": cap_factor,
+            "status": status,
+            "outage_mw": outage_mw,
+            "outage_type": outage_type,
+            "outage_reason": outage_reason,
+            "outage_end_utc": outage_end_utc,
+            "bmus": compact_bmus,
+        }
+        if st_outages:
+            station_entry["outages"] = st_outages
+
+        stations_out.append(station_entry)
+
+    stations_out.sort(
+        key=lambda s: (
+            abs(s["mw"]),
+            s["outage_mw"],
+            s["capacity_mw"] or 0.0,
+            s["name"],
+        ),
+        reverse=True,
+    )
+    return stations_out, unmapped_over_20mw
+
+
+def fetch_balancing_feeds(
+    settlement_date: str, settlement_period: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
+    """Fetch PN and BOALF (current + previous SP for spanning acceptances)."""
+    prev_date, prev_period = previous_settlement_period(
+        settlement_date, settlement_period
+    )
+
+    pn_url = f"{ELEXON_BASE}/balancing/physical/all?" + urllib.parse.urlencode(
+        {
+            "dataset": "PN",
+            "settlementDate": settlement_date,
+            "settlementPeriod": settlement_period,
+        }
+    )
+    boalf_curr_url = (
+        f"{ELEXON_BASE}/balancing/acceptances/all?"
+        + urllib.parse.urlencode(
+            {
+                "settlementDate": settlement_date,
+                "settlementPeriod": settlement_period,
+            }
+        )
+    )
+    boalf_prev_url = (
+        f"{ELEXON_BASE}/balancing/acceptances/all?"
+        + urllib.parse.urlencode(
+            {
+                "settlementDate": prev_date,
+                "settlementPeriod": prev_period,
+            }
+        )
+    )
+
+    status: dict[str, str] = {}
+    pn_records: list[dict[str, Any]] = []
+    boalf_records: list[dict[str, Any]] = []
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut_pn = pool.submit(fetch_json, pn_url)
+        fut_boalf_curr = pool.submit(fetch_json, boalf_curr_url)
+        fut_boalf_prev = pool.submit(fetch_json, boalf_prev_url)
+
+        try:
+            pn_records = _extract_records(fut_pn.result())
+            status["elexon_pn"] = "ok"
+        except Exception as exc:
+            status["elexon_pn"] = f"error: {exc}"
+            print(f"Warning: PN fetch failed: {exc}", file=sys.stderr)
+
+        seen_boalf: set[tuple[Any, ...]] = set()
+        boalf_errors: list[str] = []
+        for label, fut in (("current", fut_boalf_curr), ("prev", fut_boalf_prev)):
+            try:
+                for rec in _extract_records(fut.result()):
+                    dedup_key = (
+                        rec.get("bmUnit"),
+                        rec.get("nationalGridBmUnit"),
+                        rec.get("acceptanceNumber"),
+                        rec.get("timeFrom"),
+                        rec.get("timeTo"),
+                        rec.get("levelFrom"),
+                        rec.get("levelTo"),
+                    )
+                    if dedup_key not in seen_boalf:
+                        seen_boalf.add(dedup_key)
+                        boalf_records.append(rec)
+            except Exception as exc:
+                boalf_errors.append(f"{label}: {exc}")
+                print(f"Warning: BOALF ({label}) fetch failed: {exc}", file=sys.stderr)
+
+        status["elexon_boalf"] = (
+            "ok" if not boalf_errors else f"partial ({'; '.join(boalf_errors)})"
+        )
+
+    return pn_records, boalf_records, status
+
+
+def write_snapshot(snapshot: dict[str, Any], output_path: Path) -> None:
+    """Write snapshot JSON atomically to disk."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    tmp_path.write_text(
+        json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    tmp_path.replace(output_path)
+
+
+def fetch_signed_fuelinst(now_utc: datetime) -> tuple[dict[str, float], str]:
+    """Fetch trailing 20-minute FUELINST/stream for signed interconnector & PS flows."""
+    frm = (now_utc - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = f"{ELEXON_BASE}/datasets/FUELINST/stream?" + urllib.parse.urlencode(
+        {"publishDateTimeFrom": frm, "publishDateTimeTo": to}
+    )
+    try:
+        raw = fetch_json(url)
+        return extract_latest_fuelinst(raw), "ok"
+    except Exception as exc:
+        print(
+            f"Warning: FUELINST/stream fetch failed ({exc}); using outturn/current only.",
+            file=sys.stderr,
+        )
+        return {}, f"error: {exc}"
+
+
+def fetch_remit_stream(now_utc: datetime) -> tuple[list[dict[str, Any]], str]:
+    """Fetch trailing 14-day Elexon REMIT stream to capture active outages."""
+    frm = (now_utc - timedelta(days=14)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = f"{ELEXON_BASE}/datasets/REMIT/stream?" + urllib.parse.urlencode(
+        {"publishDateTimeFrom": frm, "publishDateTimeTo": to}
+    )
+    try:
+        raw = fetch_json(url)
+        return _extract_records(raw), "ok"
+    except Exception as exc:
+        print(f"Warning: REMIT stream fetch failed ({exc}).", file=sys.stderr)
+        return [], f"error: {exc}"
+
+
+def fetch_neso_boundaries(
+    settlement_date: str, settlement_period: int
+) -> tuple[dict[str, dict[str, Any]], str]:
+    """Fetch NESO day-ahead thermal constraint boundary flows & limits (B6, B4, B7a, EC5)."""
+    sp_start_utc, _ = settlement_period_window(settlement_date, settlement_period)
+    local_ts = sp_start_utc.astimezone(LONDON_TZ).strftime("%Y-%m-%dT%H:%M:%S")
+    groups_sql = ", ".join(f"'{g}'" for g in NESO_BOUNDARY_GROUPS)
+    sql = (
+        f'SELECT "Constraint Group", "Date_ Time GMT_BST", "Limit_MW", "Flow_MW" '
+        f'FROM "{NESO_CONSTRAINTS_RESOURCE_ID}" '
+        f"WHERE \"Date_ Time GMT_BST\" = '{local_ts}' "
+        f'AND "Constraint Group" IN ({groups_sql})'
+    )
+    url = f"{NESO_CKAN_BASE}/datastore_search_sql?" + urllib.parse.urlencode(
+        {"sql": sql}
+    )
+
+    try:
+        raw = fetch_json(url)
+        records = raw.get("result", {}).get("records", [])
+        out: dict[str, dict[str, Any]] = {}
+        for rec in records:
+            grp = str(rec.get("Constraint Group") or "").strip()
+            meta = NESO_BOUNDARY_GROUPS.get(grp)
+            if not meta:
+                continue
+            flow_mw = _to_float(rec.get("Flow_MW"), 1)
+            limit_mw = _to_float(rec.get("Limit_MW"), 1)
+            raw_util_pct = (
+                round((abs(flow_mw) / limit_mw) * 100.0, 1)
+                if flow_mw is not None and limit_mw and limit_mw > 0
+                else None
+            )
+            over_limit_mw = (
+                round(max(0.0, abs(flow_mw) - limit_mw), 1)
+                if flow_mw is not None and limit_mw and limit_mw > 0
+                else 0.0
+            )
+            is_over_limit = over_limit_mw > 0.5
+            out[meta["id"]] = {
+                "id": meta["id"],
+                "tier": meta.get("tier", "secondary"),
+                "constraint_group": grp,
+                "name": meta["name"],
+                "flow_mw": flow_mw,
+                "limit_mw": limit_mw,
+                "utilization_pct": min(100.0, raw_util_pct) if raw_util_pct is not None else None,
+                "forecast_pct": raw_util_pct,
+                "over_limit_mw": over_limit_mw,
+                "is_over_limit": is_over_limit,
+                "constrained": bool(is_over_limit or (raw_util_pct is not None and raw_util_pct >= 90.0)),
+                "timestamp_local": str(rec.get("Date_ Time GMT_BST") or local_ts),
+            }
+        return out, "ok" if out else "empty"
+    except Exception as exc:
+        print(
+            f"Warning: NESO constraint boundaries fetch failed ({exc}).",
+            file=sys.stderr,
+        )
+        return {}, f"error: {exc}"
+
+
+def fetch_neso_embedded(
+    settlement_date: str, settlement_period: int
+) -> tuple[dict[str, Any], str]:
+    """Fetch NESO Embedded Solar & Embedded Wind forecast for the current settlement period."""
+    url = f"{NESO_CKAN_BASE}/datastore_search?" + urllib.parse.urlencode(
+        {"resource_id": NESO_EMBEDDED_RESOURCE_ID, "limit": 96}
+    )
+    try:
+        raw = fetch_json(url)
+        records = raw.get("result", {}).get("records", [])
+        match = None
+        for rec in records:
+            rec_date = str(rec.get("SETTLEMENT_DATE") or "")[:10]
+            rec_sp = _to_int(rec.get("SETTLEMENT_PERIOD"))
+            if rec_date == settlement_date and rec_sp == settlement_period:
+                match = rec
+                break
+        if match is None and records:
+            match = records[0]
+        if not match:
+            return {}, "empty"
+        return {
+            "embedded_wind_mw": _to_float(match.get("EMBEDDED_WIND_FORECAST"), 1),
+            "embedded_wind_capacity_mw": _to_float(
+                match.get("EMBEDDED_WIND_CAPACITY"), 1
+            ),
+            "embedded_solar_mw": _to_float(match.get("EMBEDDED_SOLAR_FORECAST"), 1),
+            "embedded_solar_capacity_mw": _to_float(
+                match.get("EMBEDDED_SOLAR_CAPACITY"), 1
+            ),
+            "settlement_date": str(match.get("SETTLEMENT_DATE") or "")[:10],
+            "settlement_period": _to_int(match.get("SETTLEMENT_PERIOD")),
+        }, "ok"
+    except Exception as exc:
+        print(
+            f"Warning: NESO embedded solar/wind fetch failed ({exc}).", file=sys.stderr
+        )
+        return {}, f"error: {exc}"
+
+
+def downsample_frequency_trace(
+    records: list[dict[str, Any]], max_points: int = 60
+) -> tuple[float | None, str | None, list[dict[str, Any]]]:
+    """Return latest Hz, timestamp, and ~1-minute downsampled 60m trace for sparkline."""
+    parsed: list[tuple[datetime, float]] = []
+    for rec in records:
+        dt = _parse_iso_utc(rec.get("measurementTime"))
+        hz = _to_float(rec.get("frequency"), 3)
+        if dt is not None and hz is not None:
+            parsed.append((dt, hz))
+
+    if not parsed:
+        return None, None, []
+
+    parsed.sort(key=lambda pair: pair[0])
+    latest_dt, latest_hz = parsed[-1]
+
+    # Bucket by minute (keeping last reading per minute) so ~250 15s samples become ~60 smooth points.
+    by_minute: dict[str, tuple[datetime, float]] = {}
+    for dt, hz in parsed:
+        key = dt.strftime("%Y-%m-%dT%H:%M")
+        by_minute[key] = (dt, hz)
+
+    ordered = [by_minute[k] for k in sorted(by_minute)]
+    if len(ordered) > max_points:
+        ordered = ordered[-max_points:]
+
+    trace = [{"t": dt.strftime("%H:%M"), "hz": hz} for dt, hz in ordered]
+    return latest_hz, latest_dt.strftime("%Y-%m-%dT%H:%M:%SZ"), trace
+
+
+def classify_neso_warnings(
+    records: list[dict[str, Any]], now_utc: datetime
+) -> dict[str, Any]:
+    """Classify Elexon/NESO system warnings into 3-step margin severity (0=Normal .. 3=Critical)."""
+    cutoff = now_utc - timedelta(hours=24)
+    active_margin_warnings: list[dict[str, Any]] = []
+    info_notices: list[dict[str, Any]] = []
+    highest_step = 0
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        pub_dt = _parse_iso_utc(rec.get("publishTime"))
+        if pub_dt is not None and pub_dt < cutoff:
+            continue
+
+        w_type = str(rec.get("warningType") or "").strip()
+        w_text = str(rec.get("warningText") or "").strip()
+        haystack = f"{w_type} {w_text}".upper()
+
+        step = 0
+        if "DEMAND CONTROL IMMINENT" in haystack or "DCI" in w_type.upper():
+            step = 3
+        elif "HIGH RISK OF DEMAND REDUCTION" in haystack or "HRDR" in w_type.upper():
+            step = 2
+        elif any(
+            kw in haystack
+            for kw in (
+                "ELECTRICITY MARGIN NOTICE",
+                "CAPACITY MARKET NOTICE",
+                "INADEQUATE SYSTEM MARGIN",
+                "MARGIN NOTICE",
+                "SYSTEM WARNING",
+            )
+        ):
+            step = 1
+
+        entry = {
+            "step": step,
+            "type": w_type or "NOTICE",
+            "publish_utc": pub_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if pub_dt else None,
+            "summary": " ".join(w_text.split())[:220],
+        }
+        if step > 0:
+            highest_step = max(highest_step, step)
+            active_margin_warnings.append(entry)
+        else:
+            info_notices.append(entry)
+
+    step_labels = {
+        0: "Normal",
+        1: "Step 1 — Margin Notice",
+        2: "Step 2 — High Risk Demand Reduction",
+        3: "Step 3 — Demand Control Imminent",
+    }
+
+    return {
+        "level": highest_step,
+        "label": step_labels[highest_step],
+        "active_warnings": active_margin_warnings[:5],
+        "info_notice_count": len(info_notices),
+    }
+
+
+def fetch_frequency(now_utc: datetime) -> tuple[dict[str, Any], str]:
+    frm = (now_utc - timedelta(minutes=65)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = f"{ELEXON_BASE}/system/frequency?" + urllib.parse.urlencode(
+        {"from": frm, "to": to}
+    )
+    try:
+        raw = fetch_json(url)
+        hz, ts, trace = downsample_frequency_trace(_extract_records(raw))
+        return {
+            "frequency_hz": hz,
+            "frequency_utc": ts,
+            "frequency_trace": trace,
+        }, "ok" if hz is not None else "empty"
+    except Exception as exc:
+        print(f"Warning: frequency fetch failed ({exc}).", file=sys.stderr)
+        return {}, f"error: {exc}"
+
+
+def fetch_derated_margin(
+    now_utc: datetime, settlement_date: str, settlement_period: int
+) -> tuple[dict[str, Any], str]:
+    frm = (now_utc - timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = f"{ELEXON_BASE}/datasets/LOLPDRM?" + urllib.parse.urlencode(
+        {"publishDateTimeFrom": frm, "publishDateTimeTo": to}
+    )
+    try:
+        rows = _extract_records(fetch_json(url))
+        # Prefer the freshest published forecast for the current or nearest upcoming SP.
+        candidates: list[tuple[tuple[str, int], str, dict[str, Any]]] = []
+        for rec in rows:
+            sd = str(rec.get("settlementDate") or "")[:10]
+            sp = _to_int(rec.get("settlementPeriod"))
+            drm = _to_float(rec.get("deratedMargin"), 1)
+            if not sd or sp is None or drm is None:
+                continue
+            if (sd, sp) >= (settlement_date, settlement_period):
+                candidates.append(((sd, sp), str(rec.get("publishTime") or ""), rec))
+
+        chosen = None
+        if candidates:
+            # Earliest target SP >= now, and for that SP the latest publishTime.
+            min_sp = min(c[0] for c in candidates)
+            same_sp = [c for c in candidates if c[0] == min_sp]
+            same_sp.sort(key=lambda c: c[1])
+            chosen = same_sp[-1][2]
+        elif rows:
+            rows.sort(key=lambda r: str(r.get("publishTime") or ""))
+            chosen = rows[-1]
+
+        if not chosen:
+            return {}, "empty"
+        return {
+            "derated_margin_mw": _to_float(chosen.get("deratedMargin"), 0),
+            "lolp": _to_float(chosen.get("lossOfLoadProbability"), 5),
+            "margin_settlement_period": _to_int(chosen.get("settlementPeriod")),
+        }, "ok"
+    except Exception as exc:
+        print(f"Warning: LOLPDRM fetch failed ({exc}).", file=sys.stderr)
+        return {}, f"error: {exc}"
+
+
+def fetch_system_warnings(now_utc: datetime) -> tuple[dict[str, Any], str]:
+    url = f"{ELEXON_BASE}/system/warnings"
+    try:
+        rows = _extract_records(fetch_json(url))
+        return {"warnings": classify_neso_warnings(rows, now_utc)}, "ok"
+    except Exception as exc:
+        print(f"Warning: system warnings fetch failed ({exc}).", file=sys.stderr)
+        return {}, f"error: {exc}"
+
+
+def fetch_imbalance_price(settlement_date: str) -> tuple[dict[str, Any], str]:
+    url = f"{ELEXON_BASE}/balancing/settlement/system-prices/{settlement_date}"
+    try:
+        rows = _extract_records(fetch_json(url))
+        valid = [
+            r
+            for r in rows
+            if _to_float(r.get("systemSellPrice")) is not None
+            and _to_int(r.get("settlementPeriod")) is not None
+        ]
+        if not valid:
+            # Early in SP 1 before today's first price publishes, fall back to yesterday.
+            prev_day = (datetime.fromisoformat(settlement_date) - timedelta(days=1)).strftime("%Y-%m-%d")
+            rows = _extract_records(
+                fetch_json(f"{ELEXON_BASE}/balancing/settlement/system-prices/{prev_day}")
+            )
+            valid = [
+                r
+                for r in rows
+                if _to_float(r.get("systemSellPrice")) is not None
+                and _to_int(r.get("settlementPeriod")) is not None
+            ]
+        if not valid:
+            return {}, "empty"
+        valid.sort(key=lambda r: int(r["settlementPeriod"]))
+        latest = valid[-1]
+        return {
+            "imbalance_price_gbp_mwh": _to_float(latest.get("systemSellPrice"), 2),
+            "net_imbalance_volume_mw": _to_float(latest.get("netImbalanceVolume"), 1),
+            "imbalance_settlement_period": _to_int(latest.get("settlementPeriod")),
+            "imbalance_settlement_date": str(latest.get("settlementDate") or settlement_date)[:10],
+        }, "ok"
+    except Exception as exc:
+        print(f"Warning: system prices fetch failed ({exc}).", file=sys.stderr)
+        return {}, f"error: {exc}"
+
+
+def fetch_dno_carbon() -> tuple[dict[str, dict[str, Any]], dict[str, Any], str]:
+    """Fetch 14 GB DNO regional carbon intensity readings + national intensity."""
+    try:
+        raw = fetch_json(CARBON_REGIONAL_URL)
+        blocks = raw.get("data") if isinstance(raw, dict) else []
+        if not blocks or not isinstance(blocks[0], dict):
+            return {}, {}, "empty"
+
+        regions = blocks[0].get("regions") or []
+        dno_carbon: dict[str, dict[str, Any]] = {}
+        national: dict[str, Any] = {}
+
+        for reg in regions:
+            rid = _to_int(reg.get("regionid"))
+            if rid is None:
+                continue
+            intensity = reg.get("intensity") or {}
+            forecast = _to_int(intensity.get("forecast"))
+            index = str(intensity.get("index") or "")
+
+            if rid == 18:
+                national = {
+                    "national_carbon_gco2_kwh": forecast,
+                    "national_carbon_index": index,
+                }
+                continue
+            if not (1 <= rid <= 14):
+                continue
+
+            gen_mix = reg.get("generationmix") or []
+            top_fuels = sorted(
+                (
+                    {"fuel": str(m.get("fuel") or ""), "perc": _to_float(m.get("perc"), 1) or 0.0}
+                    for m in gen_mix
+                    if isinstance(m, dict)
+                ),
+                key=lambda x: x["perc"],
+                reverse=True,
+            )[:4]
+
+            dno_carbon[str(rid)] = {
+                "region_id": rid,
+                "shortname": str(reg.get("shortname") or ""),
+                "dnoregion": str(reg.get("dnoregion") or ""),
+                "forecast": forecast,
+                "index": index,
+                "top_fuels": top_fuels,
+            }
+
+        return dno_carbon, national, "ok" if dno_carbon else "empty"
+    except Exception as exc:
+        print(f"Warning: regional carbon intensity fetch failed ({exc}).", file=sys.stderr)
+        return {}, {}, f"error: {exc}"
+
+
+def load_published_json(
+    pages_base_url: str | None, relative_path: str, local_path: Path
+) -> dict[str, Any] | None:
+    """Load previously published JSON from GitHub Pages (or local disk) for resilient fallback."""
+    if pages_base_url:
+        base = pages_base_url.rstrip("/")
+        url = f"{base}/{relative_path.lstrip('/')}"
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": "gb-electricity-grid-map/0.6 (+https://github.com)",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict):
+                    return data
+        except Exception as exc:
+            print(
+                f"Info: Could not fetch published fallback {url} ({exc}); checking local copy.",
+                file=sys.stderr,
+            )
+
+    if local_path.exists():
+        try:
+            data = json.loads(local_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return None
+
+
+def apply_section_fallback(
+    live_value: Any,
+    status: str,
+    prev_snapshot: dict[str, Any] | None,
+    section_path: tuple[str, ...],
+    empty_check: Any = None,
+) -> tuple[Any, str, bool]:
+    """Return live_value when healthy, else fall back to prev_snapshot[section_path]."""
+    is_missing = (
+        empty_check(live_value) if callable(empty_check) else (not live_value)
+    )
+    if status == "ok" and not is_missing:
+        return live_value, status, False
+
+    if prev_snapshot:
+        cursor: Any = prev_snapshot
+        for key in section_path:
+            if isinstance(cursor, dict) and key in cursor:
+                cursor = cursor[key]
+            else:
+                cursor = None
+                break
+        prev_valid = (
+            (not empty_check(cursor)) if callable(empty_check) else bool(cursor)
+        )
+        if prev_valid:
+            return cursor, f"fallback ({status})", True
+
+    return live_value, status, False
+
+
+def build_history_point(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Extract a compact time-series point from a live.json snapshot for rolling 24h history."""
+    fm = snapshot.get("fuel_mix") or {}
+    summary = fm.get("summary") or {}
+    gen_by_type = {
+        r.get("fuel_type"): r.get("mw", 0.0)
+        for r in (fm.get("generation") or [])
+        if isinstance(r, dict)
+    }
+    sys_data = snapshot.get("system") or {}
+    b6 = (snapshot.get("boundaries") or {}).get("B6") or {}
+    st_sum = (snapshot.get("meta") or {}).get("station_summary") or {}
+
+    return {
+        "t": snapshot.get("updated_utc"),
+        "sp": snapshot.get("settlement_period"),
+        "supply_mw": summary.get("total_supply_mw"),
+        "gen_mw": summary.get("total_generation_mw"),
+        "net_ic_mw": summary.get("net_interconnector_mw"),
+        "wind_mw": gen_by_type.get("WIND", 0.0),
+        "gas_mw": round(
+            float(gen_by_type.get("CCGT", 0.0) or 0.0)
+            + float(gen_by_type.get("OCGT", 0.0) or 0.0),
+            1,
+        ),
+        "nuclear_mw": gen_by_type.get("NUCLEAR", 0.0),
+        "biomass_mw": gen_by_type.get("BIOMASS", 0.0),
+        "renewable_pct": summary.get("renewable_pct"),
+        "low_carbon_pct": summary.get("low_carbon_pct"),
+        "curtailed_mw": st_sum.get("curtailed_wind_mw", 0.0),
+        "hz": sys_data.get("frequency_hz"),
+        "price": sys_data.get("imbalance_price_gbp_mwh"),
+        "carbon": sys_data.get("national_carbon_gco2_kwh"),
+        "b6_mw": b6.get("flow_mw"),
+        "b6_limit": b6.get("limit_mw"),
+    }
+
+
+def update_rolling_history(
+    prev_history: dict[str, Any] | None,
+    snapshot: dict[str, Any],
+    now_utc: datetime,
+) -> dict[str, Any]:
+    """Append the latest snapshot to the rolling 24-hour history and prune older points."""
+    cutoff = now_utc - timedelta(hours=HISTORY_WINDOW_HOURS)
+    existing_points = (
+        prev_history.get("points", [])
+        if isinstance(prev_history, dict) and isinstance(prev_history.get("points"), list)
+        else []
+    )
+
+    kept: list[tuple[datetime, dict[str, Any]]] = []
+    for pt in existing_points:
+        if not isinstance(pt, dict):
+            continue
+        dt = _parse_iso_utc(pt.get("t"))
+        if dt is not None and dt >= cutoff:
+            kept.append((dt, pt))
+
+    kept.sort(key=lambda pair: pair[0])
+
+    new_pt = build_history_point(snapshot)
+    new_dt = _parse_iso_utc(new_pt.get("t")) or now_utc
+    if kept and (new_dt - kept[-1][0]).total_seconds() < HISTORY_MIN_GAP_SECONDS:
+        kept[-1] = (new_dt, new_pt)
+    else:
+        kept.append((new_dt, new_pt))
+
+    return {
+        "updated_utc": snapshot.get("updated_utc"),
+        "window_hours": HISTORY_WINDOW_HOURS,
+        "points": [pt for _, pt in kept],
+    }
+
+
+def enrich_dso_regions(
+    dno_carbon: dict[str, dict[str, Any]],
+    bmu_outputs: dict[str, dict[str, Any]],
+    bmu_to_gsp: dict[str, str],
+    stations: list[dict[str, Any]],
+    total_gb_supply_mw: float,
+) -> dict[str, dict[str, Any]]:
+    """Enrich the 14 DNO/DSO regions with live BM supplier demand, estimated total
+    demand, embedded/VLP exports, in-area transmission generation, and net balance.
+    """
+    enriched: dict[str, dict[str, Any]] = {}
+    for rid in range(1, 15):
+        key = str(rid)
+        base = dict(dno_carbon.get(key) or {"region_id": rid})
+        base.update(
+            {
+                "bm_demand_mw": 0.0,
+                "est_total_demand_mw": 0.0,
+                "embedded_export_mw": 0.0,
+                "tx_generation_mw": 0.0,
+                "net_balance_mw": 0.0,
+                "curtailed_mw": 0.0,
+                "outage_mw": 0.0,
+                "active_stations": 0,
+                "active_supplier_bmus": 0,
+            }
+        )
+        enriched[key] = base
+
+    # 1. Aggregate live supplier (2__*) demand & embedded/VLP exports by GSP Group.
+    for bmu_id, bmu in bmu_outputs.items():
+        gsp = bmu_to_gsp.get(bmu_id)
+        if not gsp and bmu_id.startswith("2__") and len(bmu_id) >= 4:
+            cand = f"_{bmu_id[3]}"
+            if cand in GSP_GROUP_TO_REGION_ID:
+                gsp = cand
+        rid = GSP_GROUP_TO_REGION_ID.get(gsp or "")
+        if not rid:
+            continue
+        reg = enriched[str(rid)]
+        mw = float(bmu.get("mw") or 0.0)
+
+        if bmu_id.startswith("2__"):
+            if abs(mw) > 0.1:
+                reg["active_supplier_bmus"] += 1
+            if mw < 0:
+                reg["bm_demand_mw"] += -mw
+            else:
+                reg["embedded_export_mw"] += mw
+        elif bmu_id.startswith(("E_", "V__")):
+            if mw > 0:
+                reg["embedded_export_mw"] += mw
+
+    # 2. Aggregate in-area transmission power station generation, curtailment & outages.
+    for st in stations:
+        rid = st.get("dno_region_id")
+        if not rid or str(rid) not in enriched:
+            continue
+        reg = enriched[str(rid)]
+        reg["tx_generation_mw"] += float(st.get("mw") or 0.0)
+        reg["curtailed_mw"] += float(st.get("curtailed_mw") or 0.0)
+        reg["outage_mw"] += float(st.get("outage_mw") or 0.0)
+        if abs(float(st.get("mw") or 0.0)) > 0.5:
+            reg["active_stations"] += 1
+
+    # 3. Scale BM-participating supplier demand proportionally to GB total supply
+    #    to provide an intuitive total DSO demand estimate alongside exact BM demand.
+    total_bm_demand = sum(r["bm_demand_mw"] for r in enriched.values())
+    scale_factor = (
+        (total_gb_supply_mw / total_bm_demand)
+        if total_bm_demand > 500.0 and total_gb_supply_mw > 0
+        else 1.0
+    )
+
+    for reg in enriched.values():
+        reg["bm_demand_mw"] = round(reg["bm_demand_mw"], 1)
+        reg["est_total_demand_mw"] = round(reg["bm_demand_mw"] * scale_factor, 1)
+        reg["embedded_export_mw"] = round(reg["embedded_export_mw"], 1)
+        reg["tx_generation_mw"] = round(reg["tx_generation_mw"], 1)
+        reg["curtailed_mw"] = round(reg["curtailed_mw"], 1)
+        reg["outage_mw"] = round(reg["outage_mw"], 1)
+        reg["net_balance_mw"] = round(
+            reg["tx_generation_mw"]
+            + reg["embedded_export_mw"]
+            - reg["est_total_demand_mw"],
+            1,
+        )
+
+    return enriched
+
+
+def allocate_gsp_demand(
+    gsps_registry: dict[str, Any],
+    dno_regions: dict[str, dict[str, Any]],
+) -> dict[str, float]:
+    """Allocate each DSO's live estimated demand across its Grid Supply Points (GSPs)
+    using NESO tRESP demand weights (`weight_in_dso`). Returns `{gsp_id: demand_mw}`.
+    """
+    result: dict[str, float] = {}
+    for gsp in gsps_registry.get("gsps", []):
+        gsp_id = gsp.get("id")
+        if not gsp_id:
+            continue
+        rid = str(gsp.get("dno_region_id") or "")
+        dso = dno_regions.get(rid)
+        dso_demand = float(dso.get("est_total_demand_mw") or 0.0) if dso else 0.0
+        weight = float(gsp.get("weight_in_dso") or 0.0)
+        result[gsp_id] = round(max(0.0, dso_demand * weight), 1)
+    return result
+
+
+def solve_dc_power_flow(
+    flow_model: dict[str, Any],
+    stations: list[dict[str, Any]],
+    interconnectors: list[dict[str, Any]],
+    gsp_demand: dict[str, float],
+) -> dict[str, float]:
+    """Solve lossless DC power flow (B * theta = P) on the pre-baked GB Supergrid graph
+    using pure-stdlib Jacobi-preconditioned Conjugate Gradient.
+
+    Returns `{str(edge_id): flow_mw}` for all non-virtual edges where positive flow_mw
+    means power flows from edge `u -> v` (matching `coords[0] -> coords[-1]`).
+    """
+    buses = flow_model.get("buses") or []
+    edges = flow_model.get("edges") or []
+    n = len(buses)
+    if n < 2 or not edges:
+        return {}
+
+    station_bus: dict[str, int] = flow_model.get("station_bus") or {}
+    gsp_bus: dict[str, int] = flow_model.get("gsp_bus") or {}
+    ic_bus: dict[str, int] = flow_model.get("ic_bus") or {}
+    slack_bus = int(flow_model.get("slack_bus") or 0)
+    if not (0 <= slack_bus < n):
+        slack_bus = 0
+
+    # 1. Assemble nodal generation/interconnector injections and GSP demand sinks.
+    p = [0.0] * n
+    for st in stations:
+        b_idx = station_bus.get(st.get("id", ""))
+        if b_idx is not None and 0 <= b_idx < n:
+            p[b_idx] += float(st.get("mw") or 0.0)
+
+    for ic in interconnectors:
+        b_idx = ic_bus.get(ic.get("fuel_type", ""))
+        if b_idx is not None and 0 <= b_idx < n:
+            p[b_idx] += float(ic.get("mw") or 0.0)
+
+    load_bus = [0.0] * n
+    for gsp_id, dem_mw in gsp_demand.items():
+        b_idx = gsp_bus.get(gsp_id)
+        if b_idx is not None and 0 <= b_idx < n and dem_mw > 0:
+            load_bus[b_idx] += float(dem_mw)
+
+    # Balance net transmission supply against aggregate GSP demand so unmapped/embedded
+    # generation does not accumulate artificially at the single slack bus.
+    total_gen_ic = sum(p)
+    total_gsp_load = sum(load_bus)
+    if total_gsp_load > 1e-6 and total_gen_ic > 1e-6:
+        load_scale = total_gen_ic / total_gsp_load
+    else:
+        load_scale = 1.0
+
+    for i in range(n):
+        p[i] -= load_bus[i] * load_scale
+
+    # 2. Build sparse weighted Laplacian B (adjacency + diagonal).
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
+    diag = [0.0] * n
+    for e in edges:
+        u = int(e["u"])
+        v = int(e["v"])
+        b_val = float(e.get("b") or 0.0)
+        if u == v or b_val <= 0.0 or not (0 <= u < n and 0 <= v < n):
+            continue
+        adj[u].append((v, b_val))
+        adj[v].append((u, b_val))
+        diag[u] += b_val
+        diag[v] += b_val
+
+    # Identify one reference (grounded) bus per connected component so B_red is SPD.
+    ref_buses: set[int] = {slack_bus}
+    visited = [False] * n
+
+    def _bfs(start: int) -> None:
+        stack = [start]
+        visited[start] = True
+        while stack:
+            cur = stack.pop()
+            for nb, _ in adj[cur]:
+                if not visited[nb]:
+                    visited[nb] = True
+                    stack.append(nb)
+
+    _bfs(slack_bus)
+    for i in range(n):
+        if not visited[i]:
+            if diag[i] > 0.0:
+                ref_buses.add(i)
+                _bfs(i)
+            else:
+                visited[i] = True
+                ref_buses.add(i)
+
+    free = [i not in ref_buses and diag[i] > 0.0 for i in range(n)]
+    inv_diag = [1.0 / diag[i] if free[i] else 0.0 for i in range(n)]
+
+    # 3. Jacobi-preconditioned Conjugate Gradient for B_red * theta = P_red.
+    theta = [0.0] * n
+    r = [p[i] if free[i] else 0.0 for i in range(n)]
+    norm_b = math.sqrt(sum(val * val for val in r))
+    if norm_b > 1e-9:
+        z = [r[i] * inv_diag[i] for i in range(n)]
+        d = list(z)
+        rz = sum(r[i] * z[i] for i in range(n))
+        tol = 1e-6 * max(1.0, norm_b)
+        max_iter = max(250, n * 4)
+
+        for _ in range(max_iter):
+            if rz <= 1e-24:
+                break
+            ad = [0.0] * n
+            for i in range(n):
+                if not free[i]:
+                    continue
+                acc = diag[i] * d[i]
+                for nb, b_val in adj[i]:
+                    if free[nb]:
+                        acc -= b_val * d[nb]
+                ad[i] = acc
+
+            dad = sum(d[i] * ad[i] for i in range(n))
+            if dad <= 1e-24:
+                break
+            alpha = rz / dad
+            res_sq = 0.0
+            for i in range(n):
+                if free[i]:
+                    theta[i] += alpha * d[i]
+                    r[i] -= alpha * ad[i]
+                    res_sq += r[i] * r[i]
+            if math.sqrt(res_sq) <= tol:
+                break
+
+            rz_new = 0.0
+            for i in range(n):
+                if free[i]:
+                    z[i] = r[i] * inv_diag[i]
+                    rz_new += r[i] * z[i]
+            beta = rz_new / rz
+            for i in range(n):
+                if free[i]:
+                    d[i] = z[i] + beta * d[i]
+            rz = rz_new
+
+    # 4. Compute branch active power flows f_uv = b_uv * (theta_u - theta_v).
+    corridor_flows: dict[str, float] = {}
+    for e in edges:
+        if e.get("virtual"):
+            continue
+        u = int(e["u"])
+        v = int(e["v"])
+        b_val = float(e.get("b") or 0.0)
+        flow_mw = round(b_val * (theta[u] - theta[v]), 1)
+        corridor_flows[str(e["id"])] = flow_mw
+
+    return corridor_flows
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Fetch live GB grid telemetry into site/data/live.json and rolling history.json"
+    )
+    parser.add_argument(
+        "--pages-base-url",
+        default=os.environ.get("PAGES_BASE_URL", "").strip() or None,
+        help="Deployed GitHub Pages base URL for per-section fallback & 24h history continuity",
+    )
+    parser.add_argument(
+        "--no-history",
+        action="store_true",
+        help="Skip writing rolling 24h site/data/history.json",
+    )
+    args = parser.parse_args(argv)
+
+    now_utc = datetime.now(UTC)
+    settlement_date, settlement_period = utc_to_settlement(now_utc)
+
+    source_status: dict[str, str] = {}
+    stale_sections: list[str] = []
+
+    prev_live_loaded = False
+    prev_live: dict[str, Any] | None = None
+
+    def get_prev_live() -> dict[str, Any] | None:
+        nonlocal prev_live_loaded, prev_live
+        if not prev_live_loaded:
+            prev_live = load_published_json(
+                args.pages_base_url, "data/live.json", OUTPUT_PATH
+            )
+            prev_live_loaded = True
+        return prev_live
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        fut_outturn = pool.submit(fetch_json, ELEXON_OUTTURN_URL)
+        fut_fuelinst = pool.submit(fetch_signed_fuelinst, now_utc)
+        fut_remit = pool.submit(fetch_remit_stream, now_utc)
+        fut_bounds = pool.submit(
+            fetch_neso_boundaries, settlement_date, settlement_period
+        )
+        fut_embed = pool.submit(fetch_neso_embedded, settlement_date, settlement_period)
+        fut_freq = pool.submit(fetch_frequency, now_utc)
+        fut_drm = pool.submit(
+            fetch_derated_margin, now_utc, settlement_date, settlement_period
+        )
+        fut_warn = pool.submit(fetch_system_warnings, now_utc)
+        fut_price = pool.submit(fetch_imbalance_price, settlement_date)
+        fut_carbon = pool.submit(fetch_dno_carbon)
+
+        raw_outturn = None
+        try:
+            raw_outturn = fut_outturn.result()
+            outturn_status = "ok"
+        except Exception as exc:
+            outturn_status = f"error: {exc}"
+            print(f"Warning: outturn/current fetch failed ({exc}).", file=sys.stderr)
+
+        signed_fuelinst, fuelinst_status = fut_fuelinst.result()
+        remit_records, remit_status = fut_remit.result()
+        boundaries, bounds_status = fut_bounds.result()
+        embedded, embed_status = fut_embed.result()
+        freq_data, freq_status = fut_freq.result()
+        drm_data, drm_status = fut_drm.result()
+        warn_data, warn_status = fut_warn.result()
+        price_data, price_status = fut_price.result()
+        dno_carbon, national_carbon, carbon_status = fut_carbon.result()
+
+    fuel_mix: dict[str, Any] = {}
+    if outturn_status == "ok" and raw_outturn is not None:
+        try:
+            fuel_mix = build_fuel_mix(raw_outturn, signed_overrides=signed_fuelinst)
+        except Exception as exc:
+            outturn_status = f"error: {exc}"
+            print(f"Warning: build_fuel_mix failed ({exc}).", file=sys.stderr)
+
+    if not fuel_mix:
+        fuel_mix, outturn_status, fell_back = apply_section_fallback(
+            fuel_mix, outturn_status, get_prev_live(), ("fuel_mix",)
+        )
+        if fell_back:
+            stale_sections.append("fuel_mix")
+        else:
+            raise RuntimeError(
+                f"Cannot build snapshot: Elexon outturn failed ({outturn_status}) "
+                "and no published fallback live.json is available."
+            )
+
+    boundaries, bounds_status, fb_bounds = apply_section_fallback(
+        boundaries,
+        bounds_status,
+        get_prev_live() if bounds_status != "ok" else None,
+        ("boundaries",),
+    )
+    if fb_bounds:
+        stale_sections.append("boundaries")
+
+    dno_carbon, carbon_status, fb_carbon = apply_section_fallback(
+        dno_carbon,
+        carbon_status,
+        get_prev_live() if carbon_status != "ok" else None,
+        ("dno_carbon",),
+    )
+    if fb_carbon:
+        stale_sections.append("dno_carbon")
+
+    if freq_status != "ok":
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("frequency_hz") is not None
+        ):
+            freq_data = {
+                "frequency_hz": prev["system"].get("frequency_hz"),
+                "frequency_utc": prev["system"].get("frequency_utc"),
+                "frequency_trace": prev["system"].get("frequency_trace", []),
+            }
+            freq_status = f"fallback ({freq_status})"
+            stale_sections.append("frequency")
+
+    if drm_status != "ok":
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("derated_margin_mw") is not None
+        ):
+            drm_data = {
+                "derated_margin_mw": prev["system"].get("derated_margin_mw"),
+                "lolp": prev["system"].get("lolp"),
+                "margin_settlement_period": prev["system"].get("margin_settlement_period"),
+            }
+            drm_status = f"fallback ({drm_status})"
+            stale_sections.append("derated_margin")
+
+    if price_status != "ok":
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("imbalance_price_gbp_mwh") is not None
+        ):
+            price_data = {
+                "imbalance_price_gbp_mwh": prev["system"].get("imbalance_price_gbp_mwh"),
+                "net_imbalance_volume_mw": prev["system"].get("net_imbalance_volume_mw"),
+                "imbalance_settlement_period": prev["system"].get(
+                    "imbalance_settlement_period"
+                ),
+                "imbalance_settlement_date": prev["system"].get(
+                    "imbalance_settlement_date"
+                ),
+            }
+            price_status = f"fallback ({price_status})"
+            stale_sections.append("imbalance_price")
+
+    if warn_status != "ok":
+        prev = get_prev_live()
+        if prev and isinstance(prev.get("system"), dict) and prev["system"].get("warnings"):
+            warn_data = {"warnings": prev["system"]["warnings"]}
+            warn_status = f"fallback ({warn_status})"
+            stale_sections.append("warnings")
+
+    if embed_status != "ok":
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("embedded_wind_mw") is not None
+        ):
+            embedded = {
+                "embedded_wind_mw": prev["system"].get("embedded_wind_mw"),
+                "embedded_wind_capacity_mw": prev["system"].get(
+                    "embedded_wind_capacity_mw"
+                ),
+                "embedded_solar_mw": prev["system"].get("embedded_solar_mw"),
+                "embedded_solar_capacity_mw": prev["system"].get(
+                    "embedded_solar_capacity_mw"
+                ),
+            }
+            embed_status = f"fallback ({embed_status})"
+            stale_sections.append("embedded")
+
+    if not national_carbon:
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("national_carbon_gco2_kwh") is not None
+        ):
+            national_carbon = {
+                "national_carbon_gco2_kwh": prev["system"].get(
+                    "national_carbon_gco2_kwh"
+                ),
+                "national_carbon_index": prev["system"].get("national_carbon_index"),
+            }
+
+    source_status["elexon_outturn"] = outturn_status
+    source_status["elexon_fuelinst"] = fuelinst_status
+    source_status["elexon_remit"] = remit_status
+    source_status["neso_boundaries"] = bounds_status
+    source_status["neso_embedded"] = embed_status
+    source_status["elexon_frequency"] = freq_status
+    source_status["elexon_lolpdrm"] = drm_status
+    source_status["elexon_warnings"] = warn_status
+    source_status["elexon_system_prices"] = price_status
+    source_status["carbon_intensity"] = carbon_status
+
+    stations: list[dict[str, Any]] = []
+    unmapped_over_20mw: list[dict[str, Any]] = []
+    bmu_outputs: dict[str, dict[str, Any]] = {}
+    bmu_to_gsp: dict[str, str] = {}
+
+    if STATIONS_STATIC_PATH.exists():
+        static_registry = json.loads(STATIONS_STATIC_PATH.read_text(encoding="utf-8"))
+        bmu_to_gsp = static_registry.get("bmu_to_gsp", {})
+        pn_records, boalf_records, bal_status = fetch_balancing_feeds(
+            settlement_date, settlement_period
+        )
+        source_status.update(bal_status)
+        if bal_status.get("elexon_pn") == "ok" and pn_records:
+            bmu_outputs = compute_bmu_outputs(pn_records, boalf_records, now_utc)
+            outages_by_station = process_remit_outages(
+                remit_records, static_registry.get("bmu_to_station", {}), now_utc
+            )
+            stations, unmapped_over_20mw = aggregate_stations(
+                static_registry, bmu_outputs, outages_by_station=outages_by_station
+            )
+        else:
+            stations, pn_fb_status, fb_stations = apply_section_fallback(
+                stations,
+                bal_status.get("elexon_pn", "empty"),
+                get_prev_live(),
+                ("stations",),
+            )
+            source_status["elexon_pn"] = pn_fb_status
+            if fb_stations:
+                stale_sections.append("stations")
+    else:
+        source_status["stations_registry"] = "missing (run scripts/build_static.py)"
+        print(
+            f"Warning: {STATIONS_STATIC_PATH} not found; skipping station mapping.",
+            file=sys.stderr,
+        )
+
+    if dno_carbon or bmu_outputs:
+        dno_carbon = enrich_dso_regions(
+            dno_carbon,
+            bmu_outputs,
+            bmu_to_gsp,
+            stations,
+            float(fuel_mix.get("summary", {}).get("total_supply_mw") or 0.0),
+        )
+
+    gsp_demand: dict[str, float] = {}
+    if GSPS_STATIC_PATH.exists() and dno_carbon:
+        try:
+            gsps_registry = json.loads(GSPS_STATIC_PATH.read_text(encoding="utf-8"))
+            gsp_demand = allocate_gsp_demand(gsps_registry, dno_carbon)
+            if not any(v > 0.0 for v in gsp_demand.values()):
+                gsp_demand, _, fb_gsp = apply_section_fallback(
+                    {}, "empty", get_prev_live(), ("gsp_demand",)
+                )
+                if fb_gsp:
+                    stale_sections.append("gsp_demand")
+        except Exception as exc:
+            print(f"Warning: GSP demand allocation failed ({exc}).", file=sys.stderr)
+
+    corridor_flows: dict[str, float] = {}
+    if FLOW_MODEL_STATIC_PATH.exists() and stations:
+        try:
+            flow_model = json.loads(FLOW_MODEL_STATIC_PATH.read_text(encoding="utf-8"))
+            corridor_flows = solve_dc_power_flow(
+                flow_model,
+                stations,
+                fuel_mix.get("interconnectors") or [],
+                gsp_demand,
+            )
+            if not corridor_flows:
+                corridor_flows, _, fb_cf = apply_section_fallback(
+                    {}, "empty", get_prev_live(), ("corridor_flows",)
+                )
+                if fb_cf:
+                    stale_sections.append("corridor_flows")
+        except Exception as exc:
+            print(f"Warning: DC power flow solver failed ({exc}).", file=sys.stderr)
+
+    active_stations = [s for s in stations if abs(s["mw"]) > 0.5]
+    mapped_mw = round(sum(s["mw"] for s in stations), 1)
+    total_curtailed_mw = round(sum(s["curtailed_mw"] for s in stations), 1)
+    curtailed_station_count = sum(1 for s in stations if s["curtailed_mw"] > 0.5)
+    outage_station_count = sum(1 for s in stations if s["outage_mw"] > 0.5)
+    total_outage_mw = round(sum(s["outage_mw"] for s in stations), 1)
+
+    system_telemetry: dict[str, Any] = {
+        **freq_data,
+        **drm_data,
+        **price_data,
+        **warn_data,
+        **national_carbon,
+        "embedded_wind_mw": embedded.get("embedded_wind_mw"),
+        "embedded_wind_capacity_mw": embedded.get("embedded_wind_capacity_mw"),
+        "embedded_solar_mw": embedded.get("embedded_solar_mw"),
+        "embedded_solar_capacity_mw": embedded.get("embedded_solar_capacity_mw"),
+    }
+
+    snapshot = {
+        "updated_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "settlement_date": settlement_date,
+        "settlement_period": settlement_period,
+        "system": system_telemetry,
+        "fuel_mix": fuel_mix,
+        "boundaries": boundaries,
+        "dno_carbon": dno_carbon,
+        "gsp_demand": gsp_demand,
+        "corridor_flows": corridor_flows,
+        "stations": stations,
+        "meta": {
+            "source_status": source_status,
+            "stale_sections": stale_sections,
+            "station_summary": {
+                "total_stations": len(stations),
+                "active_stations": len(active_stations),
+                "mapped_generation_mw": mapped_mw,
+                "curtailed_wind_mw": total_curtailed_mw,
+                "curtailed_stations": curtailed_station_count,
+                "outage_stations": outage_station_count,
+                "total_outage_mw": total_outage_mw,
+            },
+            "unmapped_bmus_over_20mw": unmapped_over_20mw,
+        },
+    }
+
+    write_snapshot(snapshot, OUTPUT_PATH)
+
+    history_note = ""
+    if not args.no_history:
+        prev_hist = load_published_json(
+            args.pages_base_url, "data/history.json", HISTORY_OUTPUT_PATH
+        )
+        history_payload = update_rolling_history(prev_hist, snapshot, now_utc)
+        write_snapshot(history_payload, HISTORY_OUTPUT_PATH)
+        history_note = f" | history {len(history_payload['points'])} pts"
+
+    summary = fuel_mix["summary"]
+    size_kb = OUTPUT_PATH.stat().st_size / 1024
+    hz_str = (
+        f"{freq_data['frequency_hz']:.3f} Hz"
+        if freq_data.get("frequency_hz")
+        else "freq n/a"
+    )
+    price_str = (
+        f"£{price_data['imbalance_price_gbp_mwh']:.2f}/MWh"
+        if price_data.get("imbalance_price_gbp_mwh") is not None
+        else "price n/a"
+    )
+    drm_str = (
+        f"DRM {drm_data['derated_margin_mw']:,.0f} MW"
+        if drm_data.get("derated_margin_mw") is not None
+        else "DRM n/a"
+    )
+    stale_note = f" | stale={stale_sections}" if stale_sections else ""
+    print(
+        f"Wrote {OUTPUT_PATH.relative_to(REPO_ROOT)} ({size_kb:.1f} KB) | "
+        f"{settlement_date} SP {settlement_period} | "
+        f"{hz_str} | {drm_str} | {price_str} | "
+        f"supply {summary['total_supply_mw']:,.0f} MW | "
+        f"stations {len(active_stations)}/{len(stations)} active ({mapped_mw:,.0f} MW) | "
+        f"DNO carbon {len(dno_carbon)} regions{history_note}{stale_note}"
+    )
+
+    if unmapped_over_20mw:
+        print(
+            f"Unmapped active BMUs > {UNMAPPED_BMU_THRESHOLD_MW:.0f} MW "
+            f"({len(unmapped_over_20mw)} — add to data/manual_bmu_overrides.json):",
+            file=sys.stderr,
+        )
+        for row in unmapped_over_20mw[:25]:
+            print(
+                f"  - {row['bmu_id']} (NGC: {row['ngc_bmu_id'] or '—'}): "
+                f"{row['mw']:+.1f} MW (FPN {row['fpn_mw']:+.1f} MW)",
+                file=sys.stderr,
+            )
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

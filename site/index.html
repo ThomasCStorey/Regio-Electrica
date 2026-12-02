@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GB Electricity Grid — Live Telemetry &amp; Transmission Map</title>
+  <link
+    href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css"
+    rel="stylesheet"
+  />
+  <link href="./css/styles.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js" defer></script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <div id="map" role="region" aria-label="Great Britain electricity transmission map"></div>
+
+  <!-- Top Live System Telemetry Strip -->
+  <header class="status-strip" id="status-strip" aria-label="GB system telemetry">
+    <div class="status-strip-inner" id="status-strip-content">
+      <div class="strip-item">
+        <span class="strip-label">Frequency</span>
+        <span class="strip-value">— Hz</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Left Live Generation Mix & Layer Controls Panel -->
+  <aside class="overlay-panel" id="panel" aria-live="polite">
+    <header class="panel-header">
+      <div class="title-group">
+        <div class="title-row">
+          <span class="live-dot" id="live-dot" aria-hidden="true"></span>
+          <h1 class="panel-title">GB Electricity Grid</h1>
+        </div>
+        <p class="panel-subtitle" id="updated-label">Loading live outturn…</p>
+      </div>
+      <div class="header-actions">
+        <button
+          class="icon-btn"
+          id="refresh-btn"
+          type="button"
+          title="Refresh live data"
+          aria-label="Refresh live data"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+        <button
+          class="icon-btn"
+          id="toggle-btn"
+          type="button"
+          title="Collapse panel"
+          aria-label="Collapse panel"
+          aria-expanded="true"
+        >
+          <svg
+            id="toggle-icon"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="panel-body" id="panel-body">
+      <div class="status-box" id="loading-box">
+        Fetching live GB generation mix from <code>./data/live.json</code>…
+      </div>
+    </div>
+
+    <div class="panel-meta">
+      <span id="settlement-stamp">Auto-refresh: 5 min</span>
+      <span id="utc-stamp">—</span>
+    </div>
+  </aside>
+
+  <!-- Right Station Inspector Drawer -->
+  <aside
+    class="station-drawer"
+    id="station-drawer"
+    aria-label="Power station inspector"
+    aria-hidden="true"
+  >
+    <div id="station-drawer-content"></div>
+  </aside>
+
+  <footer class="attribution-footer" aria-label="Open data attribution">
+    <span>Open data:</span>
+    <a href="https://bmrs.elexon.co.uk/" target="_blank" rel="noopener noreferrer">
+      Elexon BMRS
+    </a>
+    <span aria-hidden="true">·</span>
+    <a href="https://www.neso.energy/data-portal" target="_blank" rel="noopener noreferrer">
+      NESO Open Data
+    </a>
+    <span aria-hidden="true">·</span>
+    <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener noreferrer">
+      Carbon Intensity API
+    </a>
+    <span aria-hidden="true">·</span>
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+      OpenStreetMap (ODbL)
+    </a>
+  </footer>
+</body>
+</html>
