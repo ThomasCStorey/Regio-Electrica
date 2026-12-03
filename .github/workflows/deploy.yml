@@ -5,6 +5,7 @@ on:
     branches:
       - main
   workflow_dispatch:
+  workflow_call:
   # Offset from :00 and :30 to reduce GitHub Actions queue congestion
   schedule:
     - cron: '7,22,37,52 * * * *'
