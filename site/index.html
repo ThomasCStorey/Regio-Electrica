@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GB Electricity Grid — Live Telemetry &amp; Transmission Map</title>
+  <title>Regio Electrica — Live GB &amp; European Electricity Grid Map</title>
   <link
     href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css"
     rel="stylesheet"
@@ -31,11 +31,15 @@
       <div class="title-group">
         <div class="title-row">
           <span class="live-dot" id="live-dot" aria-hidden="true"></span>
-          <h1 class="panel-title">GB Electricity Grid</h1>
+          <h1 class="panel-title" id="panel-title">GB Electricity Grid</h1>
         </div>
         <p class="panel-subtitle" id="updated-label">Loading live outturn…</p>
       </div>
       <div class="header-actions">
+        <div class="region-switcher" role="group" aria-label="Map region view">
+          <button type="button" class="region-btn active" id="mode-gb-btn" data-view-mode="gb">GB</button>
+          <button type="button" class="region-btn" id="mode-eu-btn" data-view-mode="europe">Europe</button>
+        </div>
         <button
           class="icon-btn"
           id="refresh-btn"
@@ -116,6 +120,14 @@
     <span aria-hidden="true">·</span>
     <a href="https://carbonintensity.org.uk/" target="_blank" rel="noopener noreferrer">
       Carbon Intensity API
+    </a>
+    <span aria-hidden="true">·</span>
+    <a href="https://www.solar.sheffield.ac.uk/pvlive/" target="_blank" rel="noopener noreferrer">
+      PV_Live
+    </a>
+    <span aria-hidden="true">·</span>
+    <a href="https://energy-charts.info/" target="_blank" rel="noopener noreferrer">
+      Energy-Charts (CC BY 4.0)
     </a>
     <span aria-hidden="true">·</span>
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">

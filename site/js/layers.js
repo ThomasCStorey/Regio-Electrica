@@ -146,6 +146,7 @@ let currentHvdcVisible = true;
 let currentBoundariesVisible = true;
 let currentDsoMode = "off"; // "off" | "carbon" | "demand" | "balance"
 let currentAnimateFlows = true;
+let currentGbActive = true;
 let animFrameId = null;
 let lastAnimStep = -1;
 let lastGridStep = -1;
@@ -419,7 +420,7 @@ function startFlowAnimationLoop(map) {
   if (reducedMotion) return;
 
   function tick(timestamp) {
-    if (!document.hidden && currentAnimateFlows && layersInitialized) {
+    if (!document.hidden && currentGbActive && currentAnimateFlows && layersInitialized) {
       // Interconnectors flow smoothly at ~14 steps/sec; 400 kV / domestic HVDC pulse gently at ~7 steps/sec.
       const icStep = Math.floor(timestamp / 70) % DASH_SEQUENCE_IC.length;
       if (icStep !== lastAnimStep) {
@@ -1912,17 +1913,23 @@ export function setGridLayerVisibility(
     boundaries = true,
     dsoMode = "off",
     animateFlows = true,
+    gbActive = true,
   }
 ) {
   if (!layersInitialized) return;
+  currentGbActive = gbActive;
   currentHvdcVisible = hvdc;
   currentBoundariesVisible = boundaries;
   currentDsoMode = dsoMode;
   currentAnimateFlows = animateFlows;
 
+  if (!gbActive && hoverPopup) {
+    hoverPopup.remove();
+  }
+
   const setVis = (layerId, visible) => {
     if (map.getLayer(layerId)) {
-      map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+      map.setLayoutProperty(layerId, "visibility", gbActive && visible ? "visible" : "none");
     }
   };
 
@@ -1930,7 +1937,7 @@ export function setGridLayerVisibility(
   setVis(LAYER_DNO_FILL, dsoVisible);
   setVis(LAYER_DNO_OUTLINE, dsoVisible);
   setVis(LAYER_DNO_SELECTED, dsoVisible);
-  if (dsoVisible && map.getLayer(LAYER_DNO_FILL)) {
+  if (gbActive && dsoVisible && map.getLayer(LAYER_DNO_FILL)) {
     map.setPaintProperty(LAYER_DNO_FILL, "fill-color", getDsoFillColorExpression(dsoMode));
   }
 
@@ -1949,6 +1956,13 @@ export function setGridLayerVisibility(
   setVis(LAYER_CONSTRUCTION, construction);
   setVis(LAYER_HVDC_DOMESTIC, hvdc);
 
+  setVis(LAYER_CURTAIL_HALO, true);
+  setVis(LAYER_OUTAGE_RING, true);
+  setVis(LAYER_STORAGE_DISCHARGE, true);
+  setVis(LAYER_CHARGING, true);
+  setVis(LAYER_SELECTED, true);
+  setVis(LAYER_CIRCLES, true);
+
   const activeBuckets = [];
   if (kv400) activeBuckets.push("400kv");
   if (kv275) activeBuckets.push("275kv");
@@ -1956,7 +1970,7 @@ export function setGridLayerVisibility(
   const showCorridorFlows = animateFlows && activeBuckets.length > 0;
   setVis(LAYER_CORRIDOR_FLOW_ANIM, showCorridorFlows);
   setVis(LAYER_CORRIDOR_FLOW_ARROWS, showCorridorFlows);
-  if (showCorridorFlows) {
+  if (gbActive && showCorridorFlows) {
     const bucketFilter = ["in", ["get", "kv_bucket"], ["literal", activeBuckets]];
     map.setFilter(LAYER_CORRIDOR_FLOW_ANIM, bucketFilter);
     map.setFilter(
@@ -1974,10 +1988,10 @@ export function setGridLayerVisibility(
   setVis(LAYER_BOUNDARIES_SECONDARY, boundaries);
 
   for (const marker of interconnectorMarkers) {
-    marker.getElement().style.display = hvdc ? "" : "none";
+    marker.getElement().style.display = gbActive && hvdc ? "" : "none";
   }
   for (const marker of boundaryMarkers) {
-    marker.getElement().style.display = boundaries ? "" : "none";
+    marker.getElement().style.display = gbActive && boundaries ? "" : "none";
   }
 }
 

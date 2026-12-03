@@ -43,6 +43,11 @@ jobs:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: python scripts/fetch_grid.py
 
+      - name: Fetch live European electricity telemetry (keyless)
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: python scripts/fetch_europe.py
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

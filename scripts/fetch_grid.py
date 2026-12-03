@@ -42,6 +42,7 @@ from scripts.utils.settlement import (
 
 ELEXON_BASE = "https://data.elexon.co.uk/bmrs/api/v1"
 ELEXON_OUTTURN_URL = f"{ELEXON_BASE}/generation/outturn/current"
+PVLIVE_BASE = "https://api.pvlive.uk/pvlive/api/v4"
 CARBON_REGIONAL_URL = "https://api.carbonintensity.org.uk/regional"
 NESO_CKAN_BASE = "https://api.neso.energy/api/3/action"
 NESO_CONSTRAINTS_RESOURCE_ID = "38a18ec1-9e40-465d-93fb-301e80fd1352"
@@ -75,6 +76,24 @@ GSP_GROUP_TO_REGION_ID: dict[str, int] = {
     "_H": 12,
     "_C": 13,
     "_J": 14,
+}
+
+# Sheffield Solar PV_Live PES ID (10-23) -> Carbon Intensity / NESO DNO Region ID (1-14)
+PVLIVE_PES_TO_REGION_ID: dict[int, int] = {
+    10: 10,  # _A East England (UKPN)
+    11: 9,   # _B East Midlands (NGED)
+    12: 13,  # _C London (UKPN)
+    13: 6,   # _D North Wales & Merseyside (SPEN)
+    14: 8,   # _E West Midlands (NGED)
+    15: 4,   # _F North East England (NPG)
+    16: 3,   # _G North West England (ENWL)
+    17: 1,   # _P North Scotland (SSEN)
+    18: 2,   # _N South Scotland (SPEN)
+    19: 14,  # _J South East England (UKPN)
+    20: 12,  # _H South England (SSEN)
+    21: 7,   # _K South Wales (NGED)
+    22: 11,  # _L South West England (NGED)
+    23: 5,   # _M Yorkshire (NPG)
 }
 
 REMIT_CAUSE_LABELS: dict[str, str] = {
@@ -388,13 +407,19 @@ def extract_latest_fuelinst(raw_payload: Any) -> dict[str, float]:
 
 
 def build_fuel_mix(
-    raw_payload: Any, signed_overrides: dict[str, float] | None = None
+    raw_payload: Any,
+    signed_overrides: dict[str, float] | None = None,
+    embedded_solar_mw: float | None = None,
+    solar_source_label: str = "Solar (PV_Live)",
 ) -> dict[str, Any]:
     """Normalize Elexon current outturn payload into live.json `fuel_mix` section.
 
     When `signed_overrides` (from `/datasets/FUELINST/stream`) is provided, true
     signed MW values are applied for interconnectors (`INT*`) and pumped storage
     (`PS`) so exports and pumping preserve negative signs instead of clamping to 0.
+    When `embedded_solar_mw` is provided (from Sheffield Solar PV_Live or NESO),
+    embedded GB solar PV is folded directly into the domestic generation mix so
+    total supply, renewables %, and low-carbon % reflect true GB solar output.
     """
     records = _extract_records(raw_payload)
     if not records:
@@ -403,6 +428,7 @@ def build_fuel_mix(
     signed = signed_overrides or {}
     generation: list[dict[str, Any]] = []
     interconnectors: list[dict[str, Any]] = []
+    has_solar = False
 
     for item in records:
         fuel_type = str(item.get("fuelType") or "").strip().upper()
@@ -415,6 +441,11 @@ def build_fuel_mix(
         label, category = _classify_fuel(fuel_type)
         if fuel_type in signed and (category == "interconnector" or fuel_type == "PS"):
             current_mw = signed[fuel_type]
+        if fuel_type == "SOLAR":
+            has_solar = True
+            if embedded_solar_mw is not None and embedded_solar_mw >= 0:
+                current_mw = round(float(embedded_solar_mw), 1)
+                label = solar_source_label
 
         entry: dict[str, Any] = {
             "fuel_type": fuel_type,
@@ -432,6 +463,20 @@ def build_fuel_mix(
             interconnectors.append(entry)
         else:
             generation.append(entry)
+
+    if not has_solar and embedded_solar_mw is not None and embedded_solar_mw >= 0:
+        generation.append(
+            {
+                "fuel_type": "SOLAR",
+                "label": solar_source_label,
+                "category": "renewable",
+                "mw": round(float(embedded_solar_mw), 1),
+                "pct": None,
+                "half_hour_mw": None,
+                "twenty_four_hour_mw": None,
+                "embedded": True,
+            }
+        )
 
     if not generation and not interconnectors:
         raise ValueError("No valid fuel records with currentUsage found in payload.")
@@ -1203,6 +1248,143 @@ def fetch_dno_carbon() -> tuple[dict[str, dict[str, Any]], dict[str, Any], str]:
         return {}, {}, f"error: {exc}"
 
 
+def fetch_pvlive_solar(
+    now_utc: datetime,
+) -> tuple[float | None, float | None, dict[str, float], dict[str, float], str]:
+    """Fetch live GB national + 14-DNO embedded solar PV from Sheffield Solar PV_Live v4 (keyless).
+
+    Returns `(national_mw, capacity_mwp, solar_24h_by_iso, dno_solar_by_rid, status)`.
+    """
+    start_24h = (now_utc - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    start_2h = (now_utc - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    end_now = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    nat_url = (
+        f"{PVLIVE_BASE}/gsp/0?start={urllib.parse.quote(start_24h)}"
+        f"&end={urllib.parse.quote(end_now)}&extra_fields=capacity_mwp"
+    )
+    national_mw: float | None = None
+    capacity_mwp: float | None = None
+    solar_24h: dict[str, float] = {}
+    dno_solar: dict[str, float] = {}
+
+    try:
+        payload = fetch_json(nat_url)
+        rows = payload.get("data") if isinstance(payload, dict) else []
+        for row in rows or []:
+            if not isinstance(row, list) or len(row) < 3:
+                continue
+            ts = str(row[1] or "").strip()
+            gen = _to_float(row[2], 1)
+            cap = _to_float(row[3], 1) if len(row) > 3 else None
+            if ts and gen is not None:
+                solar_24h[ts] = max(0.0, gen)
+                if national_mw is None:
+                    national_mw = max(0.0, gen)
+                    capacity_mwp = cap
+    except Exception as exc:
+        print(f"Warning: PV_Live national solar fetch failed ({exc}).", file=sys.stderr)
+        return None, None, {}, {}, f"error: {exc}"
+
+    def _fetch_pes(pes_id: int) -> tuple[int, float | None]:
+        url = (
+            f"{PVLIVE_BASE}/pes/{pes_id}?start={urllib.parse.quote(start_2h)}"
+            f"&end={urllib.parse.quote(end_now)}"
+        )
+        try:
+            res = fetch_json(url)
+            rows = res.get("data") if isinstance(res, dict) else []
+            for row in rows or []:
+                if isinstance(row, list) and len(row) >= 3:
+                    val = _to_float(row[2], 1)
+                    if val is not None:
+                        return pes_id, max(0.0, val)
+        except Exception:
+            pass
+        return pes_id, None
+
+    with ThreadPoolExecutor(max_workers=7) as pes_pool:
+        for pes_id, val in pes_pool.map(_fetch_pes, PVLIVE_PES_TO_REGION_ID.keys()):
+            if val is not None:
+                rid = PVLIVE_PES_TO_REGION_ID[pes_id]
+                dno_solar[str(rid)] = val
+
+    return national_mw, capacity_mwp, solar_24h, dno_solar, "ok" if national_mw is not None else "empty"
+
+
+def fetch_24h_demand_and_fuelhh(
+    now_utc: datetime,
+) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]], float | None, str]:
+    """Fetch trailing 24h half-hourly GB demand (`INDO`/`ITSDO`) and generation (`FUELHH`)
+    from Elexon BMRS so the 24h daily demand & generation graph is populated immediately.
+    """
+    date_from = (now_utc - timedelta(days=1)).strftime("%Y-%m-%d")
+    date_to = now_utc.strftime("%Y-%m-%d")
+    t0 = (now_utc - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    t1 = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    demand_url = (
+        f"{ELEXON_BASE}/demand/outturn?"
+        f"settlementDateFrom={date_from}&settlementDateTo={date_to}"
+    )
+    fuelhh_url = (
+        f"{ELEXON_BASE}/datasets/FUELHH/stream?"
+        f"publishDateTimeFrom={urllib.parse.quote(t0)}"
+        f"&publishDateTimeTo={urllib.parse.quote(t1)}"
+    )
+
+    demand_24h: dict[str, dict[str, float]] = {}
+    fuelhh_24h: dict[str, dict[str, float]] = {}
+    latest_indo_mw: float | None = None
+    latest_indo_dt: datetime | None = None
+    cutoff = now_utc - timedelta(hours=HISTORY_WINDOW_HOURS)
+
+    try:
+        dem_payload = fetch_json(demand_url)
+        for rec in _extract_records(dem_payload):
+            ts = str(rec.get("startTime") or "").strip()
+            dt = _parse_iso_utc(ts)
+            if dt is None or dt < cutoff:
+                continue
+            indo = _to_float(rec.get("initialDemandOutturn"), 1)
+            itsdo = _to_float(rec.get("initialTransmissionSystemDemandOutturn"), 1)
+            if indo is None:
+                continue
+            iso_key = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            demand_24h[iso_key] = {
+                "indo_mw": indo,
+                "itsdo_mw": itsdo if itsdo is not None else indo,
+                "sp": _to_int(rec.get("settlementPeriod")) or 0,
+            }
+            if latest_indo_dt is None or dt > latest_indo_dt:
+                latest_indo_dt = dt
+                latest_indo_mw = indo
+    except Exception as exc:
+        print(f"Warning: 24h Elexon demand/outturn fetch failed ({exc}).", file=sys.stderr)
+        return {}, {}, None, f"error: {exc}"
+
+    try:
+        fh_payload = fetch_json(fuelhh_url)
+        for rec in _extract_records(fh_payload):
+            ts = str(rec.get("startTime") or "").strip()
+            dt = _parse_iso_utc(ts)
+            if dt is None or dt < cutoff:
+                continue
+            ft = str(rec.get("fuelType") or "").strip().upper()
+            mw = _to_float(rec.get("generation"), 1)
+            if not ft or mw is None:
+                continue
+            iso_key = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            bucket = fuelhh_24h.setdefault(iso_key, {"supply_mw": 0.0, "wind_mw": 0.0})
+            bucket["supply_mw"] = round(bucket["supply_mw"] + mw, 1)
+            if ft == "WIND":
+                bucket["wind_mw"] = round(bucket["wind_mw"] + max(0.0, mw), 1)
+    except Exception as exc:
+        print(f"Warning: 24h Elexon FUELHH fetch failed ({exc}).", file=sys.stderr)
+
+    return demand_24h, fuelhh_24h, latest_indo_mw, "ok" if demand_24h else "empty"
+
+
 def load_published_json(
     pages_base_url: str | None, relative_path: str, local_path: Path
 ) -> dict[str, Any] | None:
@@ -1285,10 +1467,13 @@ def build_history_point(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {
         "t": snapshot.get("updated_utc"),
         "sp": snapshot.get("settlement_period"),
+        "demand_mw": sys_data.get("gb_demand_mw"),
+        "tx_demand_mw": sys_data.get("indo_demand_mw"),
         "supply_mw": summary.get("total_supply_mw"),
         "gen_mw": summary.get("total_generation_mw"),
         "net_ic_mw": summary.get("net_interconnector_mw"),
         "wind_mw": gen_by_type.get("WIND", 0.0),
+        "solar_mw": gen_by_type.get("SOLAR", sys_data.get("embedded_solar_mw") or 0.0),
         "gas_mw": round(
             float(gen_by_type.get("CCGT", 0.0) or 0.0)
             + float(gen_by_type.get("OCGT", 0.0) or 0.0),
@@ -1311,8 +1496,14 @@ def update_rolling_history(
     prev_history: dict[str, Any] | None,
     snapshot: dict[str, Any],
     now_utc: datetime,
+    demand_24h: dict[str, dict[str, float]] | None = None,
+    fuelhh_24h: dict[str, dict[str, float]] | None = None,
+    solar_24h: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Append the latest snapshot to the rolling 24-hour history and prune older points."""
+    """Append the latest snapshot to rolling 24h history, optionally backfilling
+    trailing 24h half-hourly GB demand (`INDO` + solar), supply, wind, and solar
+    so the daily demand graph is populated immediately on first deployment.
+    """
     cutoff = now_utc - timedelta(hours=HISTORY_WINDOW_HOURS)
     existing_points = (
         prev_history.get("points", [])
@@ -1320,27 +1511,85 @@ def update_rolling_history(
         else []
     )
 
-    kept: list[tuple[datetime, dict[str, Any]]] = []
+    by_ts: dict[datetime, dict[str, Any]] = {}
+
+    # 1. Seed with backfilled 24h half-hourly demand + FUELHH + PV_Live solar points.
+    if demand_24h or fuelhh_24h or solar_24h:
+        all_keys = sorted(
+            set((demand_24h or {}).keys())
+            | set((fuelhh_24h or {}).keys())
+            | set((solar_24h or {}).keys())
+        )
+        for iso_key in all_keys:
+            dt = _parse_iso_utc(iso_key)
+            if dt is None or dt < cutoff:
+                continue
+            d_row = (demand_24h or {}).get(iso_key) or {}
+            f_row = (fuelhh_24h or {}).get(iso_key) or {}
+            sol_mw = (solar_24h or {}).get(iso_key)
+            indo_mw = d_row.get("indo_mw")
+            tx_sup = f_row.get("supply_mw")
+            sol_val = round(float(sol_mw), 1) if sol_mw is not None else 0.0
+            if indo_mw is None and tx_sup is None:
+                continue
+            true_dem = round(indo_mw + sol_val, 1) if indo_mw is not None else None
+            true_sup = round(tx_sup + sol_val, 1) if tx_sup is not None else true_dem
+            by_ts[dt] = {
+                "t": iso_key,
+                "sp": d_row.get("sp") or None,
+                "demand_mw": true_dem,
+                "tx_demand_mw": indo_mw,
+                "supply_mw": true_sup,
+                "wind_mw": f_row.get("wind_mw", 0.0),
+                "solar_mw": sol_val,
+                "backfilled": True,
+            }
+
+    # 2. Overlay any higher-resolution rolling snapshots (merging demand/solar if missing).
     for pt in existing_points:
         if not isinstance(pt, dict):
             continue
         dt = _parse_iso_utc(pt.get("t"))
-        if dt is not None and dt >= cutoff:
-            kept.append((dt, pt))
+        if dt is None or dt < cutoff:
+            continue
+        if pt.get("backfilled") and dt in by_ts:
+            continue
+        existing = by_ts.get(dt)
+        if existing:
+            merged = dict(existing)
+            merged.update({k: v for k, v in pt.items() if v is not None})
+            merged.pop("backfilled", None)
+            by_ts[dt] = merged
+        else:
+            by_ts[dt] = pt
 
-    kept.sort(key=lambda pair: pair[0])
+    kept = sorted(by_ts.items(), key=lambda pair: pair[0])
+
+    # Deduplicate any points closer than HISTORY_MIN_GAP_SECONDS (preferring live snapshot).
+    deduped: list[tuple[datetime, dict[str, Any]]] = []
+    for dt, pt in kept:
+        if deduped and (dt - deduped[-1][0]).total_seconds() < HISTORY_MIN_GAP_SECONDS:
+            if deduped[-1][1].get("backfilled") and not pt.get("backfilled"):
+                merged = dict(deduped[-1][1])
+                merged.update({k: v for k, v in pt.items() if v is not None})
+                merged.pop("backfilled", None)
+                deduped[-1] = (dt, merged)
+            elif not pt.get("backfilled"):
+                deduped[-1] = (dt, pt)
+        else:
+            deduped.append((dt, pt))
 
     new_pt = build_history_point(snapshot)
     new_dt = _parse_iso_utc(new_pt.get("t")) or now_utc
-    if kept and (new_dt - kept[-1][0]).total_seconds() < HISTORY_MIN_GAP_SECONDS:
-        kept[-1] = (new_dt, new_pt)
+    if deduped and (new_dt - deduped[-1][0]).total_seconds() < HISTORY_MIN_GAP_SECONDS:
+        deduped[-1] = (new_dt, new_pt)
     else:
-        kept.append((new_dt, new_pt))
+        deduped.append((new_dt, new_pt))
 
     return {
         "updated_utc": snapshot.get("updated_utc"),
         "window_hours": HISTORY_WINDOW_HOURS,
-        "points": [pt for _, pt in kept],
+        "points": [pt for _, pt in deduped],
     }
 
 
@@ -1350,10 +1599,12 @@ def enrich_dso_regions(
     bmu_to_gsp: dict[str, str],
     stations: list[dict[str, Any]],
     total_gb_supply_mw: float,
+    dno_solar_mw: dict[str, float] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Enrich the 14 DNO/DSO regions with live BM supplier demand, estimated total
-    demand, embedded/VLP exports, in-area transmission generation, and net balance.
+    demand, PV_Live embedded solar, embedded/VLP exports, in-area tx gen, and net balance.
     """
+    solar_by_rid = dno_solar_mw or {}
     enriched: dict[str, dict[str, Any]] = {}
     for rid in range(1, 15):
         key = str(rid)
@@ -1362,6 +1613,7 @@ def enrich_dso_regions(
             {
                 "bm_demand_mw": 0.0,
                 "est_total_demand_mw": 0.0,
+                "solar_mw": round(float(solar_by_rid.get(key) or 0.0), 1),
                 "embedded_export_mw": 0.0,
                 "tx_generation_mw": 0.0,
                 "net_balance_mw": 0.0,
@@ -1428,6 +1680,7 @@ def enrich_dso_regions(
         reg["net_balance_mw"] = round(
             reg["tx_generation_mw"]
             + reg["embedded_export_mw"]
+            + reg["solar_mw"]
             - reg["est_total_demand_mw"],
             1,
         )
@@ -1647,7 +1900,7 @@ def main(argv: list[str] | None = None) -> int:
             prev_live_loaded = True
         return prev_live
 
-    with ThreadPoolExecutor(max_workers=10) as pool:
+    with ThreadPoolExecutor(max_workers=12) as pool:
         fut_outturn = pool.submit(fetch_json, ELEXON_OUTTURN_URL)
         fut_fuelinst = pool.submit(fetch_signed_fuelinst, now_utc)
         fut_remit = pool.submit(fetch_remit_stream, now_utc)
@@ -1655,6 +1908,8 @@ def main(argv: list[str] | None = None) -> int:
             fetch_neso_boundaries, settlement_date, settlement_period
         )
         fut_embed = pool.submit(fetch_neso_embedded, settlement_date, settlement_period)
+        fut_pvlive = pool.submit(fetch_pvlive_solar, now_utc)
+        fut_hist24 = pool.submit(fetch_24h_demand_and_fuelhh, now_utc)
         fut_freq = pool.submit(fetch_frequency, now_utc)
         fut_drm = pool.submit(
             fetch_derated_margin, now_utc, settlement_date, settlement_period
@@ -1675,16 +1930,30 @@ def main(argv: list[str] | None = None) -> int:
         remit_records, remit_status = fut_remit.result()
         boundaries, bounds_status = fut_bounds.result()
         embedded, embed_status = fut_embed.result()
+        pv_nat_mw, pv_cap_mwp, solar_24h, dno_solar_mw, pvlive_status = fut_pvlive.result()
+        demand_24h, fuelhh_24h, latest_indo_mw, hist24_status = fut_hist24.result()
         freq_data, freq_status = fut_freq.result()
         drm_data, drm_status = fut_drm.result()
         warn_data, warn_status = fut_warn.result()
         price_data, price_status = fut_price.result()
         dno_carbon, national_carbon, carbon_status = fut_carbon.result()
 
+    # Prefer Sheffield Solar PV_Live for live GB solar; fall back to NESO embedded solar.
+    live_solar_mw: float | None = pv_nat_mw
+    solar_label = "Solar (PV_Live)"
+    if live_solar_mw is None and embedded.get("embedded_solar_mw") is not None:
+        live_solar_mw = float(embedded["embedded_solar_mw"])
+        solar_label = "Solar (NESO est.)"
+
     fuel_mix: dict[str, Any] = {}
     if outturn_status == "ok" and raw_outturn is not None:
         try:
-            fuel_mix = build_fuel_mix(raw_outturn, signed_overrides=signed_fuelinst)
+            fuel_mix = build_fuel_mix(
+                raw_outturn,
+                signed_overrides=signed_fuelinst,
+                embedded_solar_mw=live_solar_mw,
+                solar_source_label=solar_label,
+            )
         except Exception as exc:
             outturn_status = f"error: {exc}"
             print(f"Warning: build_fuel_mix failed ({exc}).", file=sys.stderr)
@@ -1815,6 +2084,8 @@ def main(argv: list[str] | None = None) -> int:
     source_status["elexon_remit"] = remit_status
     source_status["neso_boundaries"] = bounds_status
     source_status["neso_embedded"] = embed_status
+    source_status["pvlive_solar"] = pvlive_status
+    source_status["elexon_demand_24h"] = hist24_status
     source_status["elexon_frequency"] = freq_status
     source_status["elexon_lolpdrm"] = drm_status
     source_status["elexon_warnings"] = warn_status
@@ -1865,6 +2136,7 @@ def main(argv: list[str] | None = None) -> int:
             bmu_to_gsp,
             stations,
             float(fuel_mix.get("summary", {}).get("total_supply_mw") or 0.0),
+            dno_solar_mw=dno_solar_mw,
         )
 
     gsp_demand: dict[str, float] = {}
@@ -1907,16 +2179,25 @@ def main(argv: list[str] | None = None) -> int:
     outage_station_count = sum(1 for s in stations if s["outage_mw"] > 0.5)
     total_outage_mw = round(sum(s["outage_mw"] for s in stations), 1)
 
+    gb_demand_mw = (
+        round(latest_indo_mw + float(live_solar_mw or 0.0), 1)
+        if latest_indo_mw is not None
+        else None
+    )
     system_telemetry: dict[str, Any] = {
         **freq_data,
         **drm_data,
         **price_data,
         **warn_data,
         **national_carbon,
+        "indo_demand_mw": latest_indo_mw,
+        "gb_demand_mw": gb_demand_mw,
+        "pvlive_solar_mw": pv_nat_mw,
+        "pvlive_solar_capacity_mwp": pv_cap_mwp,
         "embedded_wind_mw": embedded.get("embedded_wind_mw"),
         "embedded_wind_capacity_mw": embedded.get("embedded_wind_capacity_mw"),
-        "embedded_solar_mw": embedded.get("embedded_solar_mw"),
-        "embedded_solar_capacity_mw": embedded.get("embedded_solar_capacity_mw"),
+        "embedded_solar_mw": live_solar_mw if live_solar_mw is not None else embedded.get("embedded_solar_mw"),
+        "embedded_solar_capacity_mw": pv_cap_mwp if pv_cap_mwp is not None else embedded.get("embedded_solar_capacity_mw"),
     }
 
     snapshot = {
@@ -1953,7 +2234,14 @@ def main(argv: list[str] | None = None) -> int:
         prev_hist = load_published_json(
             args.pages_base_url, "data/history.json", HISTORY_OUTPUT_PATH
         )
-        history_payload = update_rolling_history(prev_hist, snapshot, now_utc)
+        history_payload = update_rolling_history(
+            prev_hist,
+            snapshot,
+            now_utc,
+            demand_24h=demand_24h,
+            fuelhh_24h=fuelhh_24h,
+            solar_24h=solar_24h,
+        )
         write_snapshot(history_payload, HISTORY_OUTPUT_PATH)
         history_note = f" | history {len(history_payload['points'])} pts"
 

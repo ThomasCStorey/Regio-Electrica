@@ -1023,6 +1023,44 @@ body {
   background: linear-gradient(90deg, #ef4444 0%, #f97316 25%, #64748b 50%, #22c55e 75%, #10b981 100%);
 }
 
+.price-gradient {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22d3ee 0%, #10b981 24%, #eab308 50%, #f97316 74%, #ef4444 100%);
+}
+
+.region-switcher {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.region-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.region-btn:hover {
+  color: var(--text-primary);
+}
+
+.region-btn.active {
+  background: rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+}
+
 .dso-hint {
   font-size: 0.64rem;
   color: var(--text-muted);
@@ -1109,10 +1147,15 @@ body {
   font-weight: 600;
 }
 
+.hl-solar {
+  color: #facc15;
+  font-weight: 600;
+}
+
 .history-svg {
   display: block;
   width: 100%;
-  height: 44px;
+  height: 62px;
 }
 
 .history-range {

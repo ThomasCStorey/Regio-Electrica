@@ -27,10 +27,21 @@ import {
   updateStationData,
 } from "./layers.js";
 import {
+  getEuropeZoneCenter,
+  initEuropeLayers,
+  setEuropeLayerState,
+  setSelectedEuropeZoneOnMap,
+  setStaticEuropeAssets,
+  updateEuropeLiveData,
+} from "./europe_layers.js";
+import {
   closeStationDrawer,
   formatRelativeTime,
   formatUtcStamp,
   renderDsoDrawer,
+  renderEuropeLeftPanel,
+  renderEuropeStatusStrip,
+  renderEuropeZoneDrawer,
   renderGspDrawer,
   renderLeftPanel,
   renderPrimarySubDrawer,
@@ -40,25 +51,34 @@ import {
 
 const LIVE_DATA_URL = "./data/live.json";
 const HISTORY_DATA_URL = "./data/history.json";
+const EUROPE_LIVE_URL = "./data/europe_live.json";
 const GRID_LINES_URL = "./static/grid_lines.geojson";
 const SUBTX_132KV_URL = "./static/subtransmission_132kv.geojson";
 const BOUNDARIES_URL = "./static/boundaries.geojson";
 const GSPS_URL = "./static/gsps.json";
 const PRIMARY_SUBS_URL = "./static/primary_substations.json";
 const FLOW_MODEL_URL = "./static/flow_model.json";
+const EU_ZONES_URL = "./static/europe_zones.geojson";
+const EU_BORDERS_URL = "./static/europe_borders.geojson";
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 const GB_CENTER = [-2.5, 54.8];
 const GB_ZOOM = 5.3;
+const EU_CENTER = [9.5, 51.2];
+const EU_ZOOM = 3.85;
 
 const state = {
+  viewMode: "gb", // "gb" | "europe"
   liveData: null,
   historyData: null,
+  europeLiveData: null,
   gridGeoJson: null,
   subtx132GeoJson: null,
   boundariesGeoJson: null,
   gspsData: null,
   primarySubsData: null,
   flowModelData: null,
+  euZonesGeoJson: null,
+  euBordersGeoJson: null,
   stationsById: new Map(),
   gspsById: new Map(),
   primarySubsById: new Map(),
@@ -78,15 +98,22 @@ const state = {
     dsoMode: "off", // "off" | "carbon" | "demand" | "balance"
     animateFlows: true,
   },
+  euLayers: {
+    mode: "price", // "price" | "carbon" | "balance"
+    showBorders: true,
+    animateFlows: true,
+  },
   selectedStationId: null,
   selectedDsoRegionId: null,
   selectedGspId: null,
   selectedPrimarySubId: null,
+  selectedEuropeZoneId: null,
   mapLoaded: false,
 };
 
 const statusStripContentEl = document.getElementById("status-strip-content");
 const panelEl = document.getElementById("panel");
+const panelTitleEl = document.getElementById("panel-title");
 const panelBodyEl = document.getElementById("panel-body");
 const updatedLabelEl = document.getElementById("updated-label");
 const settlementStampEl = document.getElementById("settlement-stamp");
@@ -95,6 +122,8 @@ const liveDotEl = document.getElementById("live-dot");
 const refreshBtn = document.getElementById("refresh-btn");
 const toggleBtn = document.getElementById("toggle-btn");
 const toggleIcon = document.getElementById("toggle-icon");
+const modeGbBtn = document.getElementById("mode-gb-btn");
+const modeEuBtn = document.getElementById("mode-eu-btn");
 const drawerEl = document.getElementById("station-drawer");
 const drawerContentEl = document.getElementById("station-drawer-content");
 
@@ -103,7 +132,7 @@ const map = new maplibregl.Map({
   style: "https://tiles.openfreemap.org/styles/dark",
   center: GB_CENTER,
   zoom: GB_ZOOM,
-  minZoom: 4,
+  minZoom: 3,
   maxZoom: 14,
   attributionControl: true,
 });
@@ -254,6 +283,83 @@ function selectDsoRegion(regionId) {
   });
 }
 
+function selectEuropeZone(zoneId) {
+  state.selectedEuropeZoneId = zoneId;
+  setSelectedEuropeZoneOnMap(map, zoneId);
+  if (!zoneId || !state.europeLiveData) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+  const zone = state.europeLiveData.zones?.[zoneId] || null;
+  renderEuropeZoneDrawer(drawerEl, drawerContentEl, zone, {
+    onClose: () => selectEuropeZone(null),
+    onSwitchToGb: () => setViewMode("gb"),
+  });
+}
+
+function setViewMode(mode) {
+  if (mode !== "gb" && mode !== "europe") return;
+  if (state.viewMode === mode) return;
+  state.viewMode = mode;
+
+  // Clear active drawer selection on view switch
+  state.selectedStationId = null;
+  state.selectedDsoRegionId = null;
+  state.selectedGspId = null;
+  state.selectedPrimarySubId = null;
+  state.selectedEuropeZoneId = null;
+  setSelectedStationOnMap(map, null);
+  setSelectedDsoRegionOnMap(map, null);
+  setSelectedGspOnMap(map, null);
+  setSelectedPrimarySubOnMap(map, null, null);
+  setSelectedEuropeZoneOnMap(map, null);
+  closeStationDrawer(drawerEl);
+
+  modeGbBtn?.classList.toggle("active", mode === "gb");
+  modeEuBtn?.classList.toggle("active", mode === "europe");
+  if (panelTitleEl) {
+    panelTitleEl.textContent = mode === "europe" ? "European Grid" : "GB Electricity Grid";
+  }
+
+  if (state.mapLoaded) {
+    map.flyTo({
+      center: mode === "europe" ? EU_CENTER : GB_CENTER,
+      zoom: mode === "europe" ? EU_ZOOM : GB_ZOOM,
+      duration: 850,
+    });
+  }
+
+  syncHeaderSubtitle();
+  syncMapData();
+  syncUI();
+}
+
+function syncHeaderSubtitle() {
+  if (state.viewMode === "europe" && state.europeLiveData) {
+    const gw =
+      state.europeLiveData.summary?.total_generation_mw != null
+        ? `${(Number(state.europeLiveData.summary.total_generation_mw) / 1000).toFixed(0)} GW · `
+        : "";
+    updatedLabelEl.textContent = `${gw}${formatRelativeTime(state.europeLiveData.updated_utc)}`;
+    utcStampEl.textContent = formatUtcStamp(state.europeLiveData.updated_utc);
+    settlementStampEl.textContent = `${state.europeLiveData.summary?.countries_reporting || 0} EU countries · Keyless`;
+    return;
+  }
+  const data = state.liveData;
+  if (!data) return;
+  const supplyGw =
+    data.fuel_mix?.summary?.total_supply_mw != null
+      ? `${(Number(data.fuel_mix.summary.total_supply_mw) / 1000).toFixed(1)} GW · `
+      : "";
+  updatedLabelEl.textContent = `${supplyGw}${formatRelativeTime(data.updated_utc)}`;
+  utcStampEl.textContent = formatUtcStamp(data.updated_utc);
+  if (data.settlement_date && data.settlement_period) {
+    settlementStampEl.textContent = `${data.settlement_date} · SP ${data.settlement_period}`;
+  } else {
+    settlementStampEl.textContent = "Auto-refresh: 5 min";
+  }
+}
+
 function syncMapData() {
   if (!state.mapLoaded) return;
 
@@ -275,6 +381,9 @@ function syncMapData() {
   if (state.flowModelData) {
     setStaticFlowModel(state.flowModelData);
   }
+  if (state.euZonesGeoJson && state.euBordersGeoJson) {
+    setStaticEuropeAssets(state.euZonesGeoJson, state.euBordersGeoJson);
+  }
   if (state.liveData) {
     updateStationData(map, state.liveData.stations || []);
     updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || []);
@@ -283,7 +392,14 @@ function syncMapData() {
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
   }
-  setGridLayerVisibility(map, state.gridLayers);
+  if (state.europeLiveData) {
+    updateEuropeLiveData(map, state.europeLiveData, state.euLayers.mode);
+  }
+
+  const isGb = state.viewMode === "gb";
+  setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
+  setEuropeLayerState(map, { ...state.euLayers, active: !isGb });
+
   setStationFilters(map, {
     activeFuel: state.activeFuel,
     specialFilter: state.specialFilter,
@@ -292,9 +408,56 @@ function syncMapData() {
   setSelectedStationOnMap(map, state.selectedStationId);
   setSelectedDsoRegionOnMap(map, state.selectedDsoRegionId);
   setSelectedGspOnMap(map, state.selectedGspId);
+  setSelectedEuropeZoneOnMap(map, state.selectedEuropeZoneId);
 }
 
 function syncUI() {
+  if (state.viewMode === "europe") {
+    if (state.europeLiveData) {
+      renderEuropeStatusStrip(statusStripContentEl, state.europeLiveData);
+    }
+    renderEuropeLeftPanel(panelBodyEl, state.europeLiveData, {
+      euState: state.euLayers,
+      onChangeEuMode: (mode) => {
+        state.euLayers.mode = mode;
+        if (state.mapLoaded && state.europeLiveData) {
+          updateEuropeLiveData(map, state.europeLiveData, mode);
+          setEuropeLayerState(map, { ...state.euLayers, active: true });
+        }
+        syncUI();
+      },
+      onToggleEuBorders: (checked) => {
+        state.euLayers.showBorders = checked;
+        if (state.mapLoaded) {
+          setEuropeLayerState(map, { ...state.euLayers, active: true });
+        }
+      },
+      onToggleAnimateFlows: (checked) => {
+        state.euLayers.animateFlows = checked;
+        if (state.mapLoaded) {
+          setEuropeLayerState(map, { ...state.euLayers, active: true });
+        }
+      },
+      onSelectZone: (zoneId) => {
+        const c = getEuropeZoneCenter(zoneId);
+        if (c) {
+          map.flyTo({ center: c, zoom: Math.max(map.getZoom(), 4.8), duration: 650 });
+        }
+        selectEuropeZone(zoneId);
+      },
+      onSwitchToGb: () => setViewMode("gb"),
+    });
+    if (state.mapLoaded && state.europeLiveData) {
+      updateEuropeLiveData(map, state.europeLiveData, state.euLayers.mode);
+      setEuropeLayerState(map, { ...state.euLayers, active: true });
+      setGridLayerVisibility(map, { ...state.gridLayers, gbActive: false });
+    }
+    if (state.selectedEuropeZoneId) {
+      selectEuropeZone(state.selectedEuropeZoneId);
+    }
+    return;
+  }
+
   if (!state.liveData) return;
 
   renderStatusStrip(statusStripContentEl, state.liveData);
@@ -340,7 +503,7 @@ function syncUI() {
     onToggleGridLayer: (key, checked) => {
       if (key in state.gridLayers) {
         state.gridLayers[key] = checked;
-        setGridLayerVisibility(map, state.gridLayers);
+        setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
       }
     },
     onChangeDsoMode: (mode) => {
@@ -348,7 +511,7 @@ function syncUI() {
       if (mode === "off" && state.selectedDsoRegionId != null) {
         selectDsoRegion(null);
       }
-      setGridLayerVisibility(map, state.gridLayers);
+      setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
       syncUI();
     },
     onFocusInterconnector: (code) => {
@@ -372,7 +535,8 @@ function syncUI() {
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
-    setGridLayerVisibility(map, state.gridLayers);
+    setGridLayerVisibility(map, { ...state.gridLayers, gbActive: true });
+    setEuropeLayerState(map, { ...state.euLayers, active: false });
     setStationFilters(map, {
       activeFuel: state.activeFuel,
       specialFilter: state.specialFilter,
@@ -416,14 +580,17 @@ function renderError(err) {
 }
 
 async function loadStaticAssets() {
-  const [gridRes, subtxRes, boundRes, gspsRes, primRes, flowRes] = await Promise.allSettled([
-    fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
-    fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
-    fetch(BOUNDARIES_URL).then((r) => (r.ok ? r.json() : null)),
-    fetch(GSPS_URL).then((r) => (r.ok ? r.json() : null)),
-    fetch(PRIMARY_SUBS_URL).then((r) => (r.ok ? r.json() : null)),
-    fetch(FLOW_MODEL_URL).then((r) => (r.ok ? r.json() : null)),
-  ]);
+  const [gridRes, subtxRes, boundRes, gspsRes, primRes, flowRes, euZonesRes, euBordersRes] =
+    await Promise.allSettled([
+      fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(BOUNDARIES_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(GSPS_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(PRIMARY_SUBS_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(FLOW_MODEL_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(EU_ZONES_URL).then((r) => (r.ok ? r.json() : null)),
+      fetch(EU_BORDERS_URL).then((r) => (r.ok ? r.json() : null)),
+    ]);
 
   if (gridRes.status === "fulfilled" && gridRes.value) {
     state.gridGeoJson = gridRes.value;
@@ -469,6 +636,12 @@ async function loadStaticAssets() {
   if (flowRes.status === "fulfilled" && flowRes.value) {
     state.flowModelData = flowRes.value;
   }
+  if (euZonesRes.status === "fulfilled" && euZonesRes.value) {
+    state.euZonesGeoJson = euZonesRes.value;
+  }
+  if (euBordersRes.status === "fulfilled" && euBordersRes.value) {
+    state.euBordersGeoJson = euBordersRes.value;
+  }
   syncMapData();
 }
 
@@ -476,9 +649,12 @@ async function loadLiveData() {
   refreshBtn.classList.add("spinning");
   try {
     const cacheBust = Date.now();
-    const [liveResp, histRes] = await Promise.all([
+    const [liveResp, histRes, euRes] = await Promise.all([
       fetch(`${LIVE_DATA_URL}?t=${cacheBust}`, { cache: "no-store" }),
       fetch(`${HISTORY_DATA_URL}?t=${cacheBust}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`${EUROPE_LIVE_URL}?t=${cacheBust}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     ]);
@@ -489,6 +665,9 @@ async function loadLiveData() {
     state.liveData = data;
     if (histRes && Array.isArray(histRes.points)) {
       state.historyData = histRes;
+    }
+    if (euRes && euRes.zones) {
+      state.europeLiveData = euRes;
     }
     state.stationsById = new Map(
       (Array.isArray(data.stations) ? data.stations : []).map((s) => [s.id, s])
@@ -505,22 +684,7 @@ async function loadLiveData() {
       liveDotEl.title = "All live feeds healthy";
     }
 
-    const supplyGw =
-      data.fuel_mix?.summary?.total_supply_mw != null
-        ? `${(Number(data.fuel_mix.summary.total_supply_mw) / 1000).toFixed(1)} GW · `
-        : "";
-    updatedLabelEl.textContent = `${supplyGw}${formatRelativeTime(data.updated_utc)}`;
-    updatedLabelEl.title = data.updated_utc
-      ? `Snapshot time: ${new Date(data.updated_utc).toLocaleString()}`
-      : "";
-    utcStampEl.textContent = formatUtcStamp(data.updated_utc);
-
-    if (data.settlement_date && data.settlement_period) {
-      settlementStampEl.textContent = `${data.settlement_date} · SP ${data.settlement_period}`;
-    } else {
-      settlementStampEl.textContent = "Auto-refresh: 5 min";
-    }
-
+    syncHeaderSubtitle();
     syncUI();
   } catch (err) {
     renderError(err);
@@ -537,14 +701,22 @@ map.on("load", () => {
     onSelectGsp: (gspId) => selectGsp(gspId),
     onSelectPrimarySub: (subId) => selectPrimarySub(subId),
     onClearSelection: () => {
+      if (state.viewMode !== "gb") return;
       selectStation(null);
       selectDsoRegion(null);
       selectGsp(null);
       selectPrimarySub(null);
     },
   });
+  initEuropeLayers(map, {
+    onSelectZone: (zoneId) => selectEuropeZone(zoneId),
+    onClearSelection: () => selectEuropeZone(null),
+  });
   syncMapData();
 });
+
+modeGbBtn?.addEventListener("click", () => setViewMode("gb"));
+modeEuBtn?.addEventListener("click", () => setViewMode("europe"));
 
 refreshBtn.addEventListener("click", loadLiveData);
 
@@ -572,12 +744,14 @@ window.addEventListener("keydown", (e) => {
     (state.selectedStationId ||
       state.selectedDsoRegionId != null ||
       state.selectedGspId ||
-      state.selectedPrimarySubId != null)
+      state.selectedPrimarySubId != null ||
+      state.selectedEuropeZoneId)
   ) {
     selectStation(null);
     selectDsoRegion(null);
     selectGsp(null);
     selectPrimarySub(null);
+    selectEuropeZone(null);
   }
 });
 

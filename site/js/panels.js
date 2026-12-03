@@ -208,48 +208,65 @@ function buildHistorySparklineHtml(historyData) {
   const pts = Array.isArray(historyData?.points) ? historyData.points : [];
   if (pts.length < 2) return "";
 
-  const valid = pts.filter((p) => p.supply_mw != null);
+  const valid = pts.filter((p) => p.demand_mw != null || p.supply_mw != null);
   if (valid.length < 2) return "";
 
   const w = 310;
-  const h = 44;
-  const padY = 4;
-  const supplyVals = valid.map((p) => Number(p.supply_mw) || 0);
+  const h = 62;
+  const padY = 5;
+  const demandVals = valid.map((p) => Number(p.demand_mw ?? p.supply_mw) || 0);
   const windVals = valid.map((p) => Number(p.wind_mw) || 0);
-  const maxMw = Math.max(1000, ...supplyVals);
-  const minMw = Math.min(0, ...windVals);
+  const solarVals = valid.map((p) => Number(p.solar_mw) || 0);
+  const maxMw = Math.max(1000, ...demandVals, ...windVals, ...solarVals);
+  const minMw = 0;
   const span = maxMw - minMw || 1;
 
   const xStep = w / (valid.length - 1);
   const yFor = (mw) => padY + ((maxMw - mw) / span) * (h - padY * 2);
 
-  const supplyLine = supplyVals
+  const demandLine = demandVals
     .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
     .join(" ");
+  const demandArea = `0,${h} ${demandLine} ${w},${h}`;
   const windLine = windVals
     .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
     .join(" ");
   const windArea = `0,${h} ${windLine} ${w},${h}`;
+  const solarLine = solarVals
+    .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
+    .join(" ");
+  const solarArea = `0,${h} ${solarLine} ${w},${h}`;
 
-  const peakGw = (Math.max(...supplyVals) / 1000).toFixed(1);
-  const minGw = (Math.min(...supplyVals) / 1000).toFixed(1);
+  const peakDemGw = (Math.max(...demandVals) / 1000).toFixed(1);
+  const minDemGw = (Math.min(...demandVals) / 1000).toFixed(1);
+  const peakSolarGw = Math.max(...solarVals) / 1000;
+  const solarNote = peakSolarGw >= 0.05 ? ` · Solar peak ${peakSolarGw.toFixed(1)} GW` : "";
+
+  const startLabel = valid[0]?.t ? valid[0].t.slice(11, 16) + "Z" : "−24h";
+  const endLabel = valid[valid.length - 1]?.t
+    ? valid[valid.length - 1].t.slice(11, 16) + "Z"
+    : "Now";
 
   return `
-    <section class="history-card" aria-label="Rolling 24-hour GB supply and wind trend">
+    <section class="history-card" aria-label="24-hour GB daily demand, wind, and solar graph">
       <div class="section-header" style="margin-bottom:5px;">
-        <span>24h Trend (${valid.length} pts)</span>
+        <span>24h Daily Demand</span>
         <span class="history-legend">
-          <span class="hl-supply">Supply</span> · <span class="hl-wind">Wind</span>
+          <span class="hl-supply">Demand</span> · <span class="hl-wind">Wind</span> · <span class="hl-solar">Solar</span>
         </span>
       </div>
       <svg class="history-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="100%" height="${h}">
-        <polygon points="${windArea}" fill="rgba(34, 197, 94, 0.16)" />
+        <line x1="0" y1="${yFor(maxMw * 0.5).toFixed(1)}" x2="${w}" y2="${yFor(maxMw * 0.5).toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-dasharray="2 3" stroke-width="1" />
+        <polygon points="${demandArea}" fill="rgba(56, 189, 248, 0.1)" />
+        <polygon points="${windArea}" fill="rgba(34, 197, 94, 0.14)" />
+        <polygon points="${solarArea}" fill="rgba(250, 204, 21, 0.22)" />
+        <polyline fill="none" stroke="#facc15" stroke-width="1.4" points="${solarLine}" />
         <polyline fill="none" stroke="#22c55e" stroke-width="1.5" points="${windLine}" />
-        <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" points="${supplyLine}" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="1.9" points="${demandLine}" />
       </svg>
       <div class="history-range">
-        <span>Range: ${minGw}–${peakGw} GW</span>
-        <span>Last 24h</span>
+        <span>${minDemGw}–${peakDemGw} GW${solarNote}</span>
+        <span>${startLabel} → ${endLabel}</span>
       </div>
     </section>
   `;
@@ -901,6 +918,441 @@ export function renderStationDrawer(
   drawerEl.setAttribute("aria-hidden", "false");
 }
 
+
+const EU_FUEL_COLORS = {
+  NUCLEAR: "#a855f7",
+  WIND: "#22c55e",
+  SOLAR: "#facc15",
+  HYDRO: "#06b6d4",
+  GEOTHERMAL: "#ec4899",
+  BIOMASS: "#84cc16",
+  GAS: "#f97316",
+  COAL: "#64748b",
+  LIGNITE: "#78716c",
+  OIL: "#94a3b8",
+  OTHER: "#cbd5e1",
+};
+
+const EU_FUEL_LABELS = {
+  NUCLEAR: "Nuclear",
+  WIND: "Wind",
+  SOLAR: "Solar",
+  HYDRO: "Hydro",
+  GEOTHERMAL: "Geothermal",
+  BIOMASS: "Biomass",
+  GAS: "Gas",
+  COAL: "Hard Coal",
+  LIGNITE: "Lignite",
+  OIL: "Oil",
+  OTHER: "Other",
+};
+
+export function renderEuropeStatusStrip(containerEl, euData) {
+  if (!containerEl || !euData) return;
+  const freqs = euData.frequencies || {};
+  const summary = euData.summary || {};
+
+  const freqChip = (key, fallbackLabel) => {
+    const f = freqs[key];
+    const hz = f?.hz != null ? Number(f.hz) : null;
+    let cls = "neutral";
+    if (hz != null) {
+      const dev = Math.abs(hz - 50.0);
+      cls = dev >= 0.15 ? "crit" : dev >= 0.08 ? "warn" : "ok";
+    }
+    return `
+      <div class="strip-item" title="${escapeHtml(f?.name || fallbackLabel)} synchronous frequency (${escapeHtml(f?.source || "—")})">
+        <div class="strip-text">
+          <span class="strip-label">${escapeHtml(f?.short || fallbackLabel)}</span>
+          <span class="strip-value ${cls}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
+        </div>
+      </div>
+    `;
+  };
+
+  const avgP = summary.avg_price_eur_mwh;
+  const minP = summary.min_price;
+  const maxP = summary.max_price;
+  const spreadSub =
+    minP && maxP
+      ? `${minP.zone} €${Math.round(minP.eur_mwh)} → ${maxP.zone} €${Math.round(maxP.eur_mwh)}`
+      : "Day-Ahead EUR/MWh";
+  const carbon = summary.carbon_gco2_kwh;
+  const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
+
+  containerEl.innerHTML = `
+    ${freqChip("CE", "Cont. EU")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("Nordic", "Nordic")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("GB", "GB")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
+      <div class="strip-text">
+        <span class="strip-label">EU Avg Price</span>
+        <span class="strip-value neutral">${avgP != null ? `€${Number(avgP).toFixed(0)}` : "—"}</span>
+      </div>
+      <span class="strip-sub">${escapeHtml(spreadSub)}</span>
+    </div>
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Generation-weighted European carbon intensity">
+      <div class="strip-text">
+        <span class="strip-label">EU Carbon</span>
+        <span class="strip-value ${carbonCls}">${carbon != null ? `${carbon} g` : "—"}</span>
+      </div>
+      <span class="strip-sub">gCO₂/kWh</span>
+    </div>
+  `;
+}
+
+export function renderEuropeLeftPanel(
+  panelBodyEl,
+  euData,
+  {
+    euState,
+    onChangeEuMode,
+    onToggleEuBorders,
+    onToggleAnimateFlows,
+    onSelectZone,
+    onSwitchToGb,
+  }
+) {
+  if (!euData) {
+    panelBodyEl.innerHTML = `
+      <div class="status-box">
+        European live telemetry (<code>./data/europe_live.json</code>) is loading or not yet generated. Run <code>python scripts/fetch_europe.py</code>.
+      </div>
+    `;
+    return;
+  }
+
+  const summary = euData.summary || {};
+  const mix = Array.isArray(euData.generation_mix) ? euData.generation_mix : [];
+  const zones = Object.values(euData.zones || {});
+  const totalGenMw = Number(summary.total_generation_mw || 0) || 1;
+  const maxFuelMw = Math.max(1, ...mix.map((m) => Number(m.mw) || 0));
+
+  const mixSegmentsHtml = mix
+    .map((m) => {
+      const share = (Number(m.mw) / totalGenMw) * 100;
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      return `<div class="mix-segment" style="width:${share.toFixed(2)}%;background:${color}" title="${escapeHtml(`${label}: ${formatGW(m.mw)} (${share.toFixed(1)}%)`)}"></div>`;
+    })
+    .join("");
+
+  const mixRowsHtml = mix
+    .map((m) => {
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      const barWidth = Math.min(100, (Number(m.mw) / maxFuelMw) * 100);
+      return `
+        <div class="fuel-row">
+          <div class="fuel-row-top">
+            <div class="fuel-name">
+              <span class="fuel-swatch" style="background:${color}"></span>
+              <span>${escapeHtml(label)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${formatGW(m.mw)}</span>
+              <span class="fuel-pct">${Number(m.pct || 0).toFixed(1)}%</span>
+            </div>
+          </div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barWidth.toFixed(1)}%;background:${color}"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pricedZones = zones
+    .filter((z) => z.price_eur_mwh != null && z.zone_id !== "GB")
+    .sort((a, b) => b.price_eur_mwh - a.price_eur_mwh);
+  const topHigh = pricedZones.slice(0, 4);
+  const topLow = pricedZones.slice(-4).reverse();
+
+  const zonePillRow = (z) => `
+    <div class="fuel-row clickable" data-eu-zone="${escapeHtml(z.zone_id)}" role="button" tabindex="0">
+      <div class="fuel-row-top">
+        <div class="fuel-name">
+          <span class="fuel-swatch" style="background:${z.price_eur_mwh < 35 ? "#10b981" : z.price_eur_mwh > 120 ? "#f97316" : "#eab308"}"></span>
+          <span>${escapeHtml(z.name)} (${escapeHtml(z.zone_id)})</span>
+        </div>
+        <div class="fuel-metrics">
+          <span class="fuel-mw">€${Number(z.price_eur_mwh).toFixed(0)}</span>
+          <span class="fuel-pct">/MWh</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let legendHtml = "";
+  if (euState.mode === "price") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="price-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>−€10</span>
+          <span>€25</span>
+          <span>€75</span>
+          <span>€130</span>
+          <span>€210+/MWh</span>
+        </div>
+        <div class="dso-hint">Current-hour Day-Ahead spot price · Click any bidding zone</div>
+      </div>
+    `;
+  } else if (euState.mode === "carbon") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="carbon-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>15</span>
+          <span>120</span>
+          <span>260</span>
+          <span>520+ gCO₂/kWh</span>
+        </div>
+        <div class="dso-hint">Estimated from live generation mix · Click any bidding zone</div>
+      </div>
+    `;
+  } else {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="balance-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Importer (−5 GW)</span>
+          <span>0</span>
+          <span>Exporter (+6 GW)</span>
+        </div>
+        <div class="dso-hint">Net country balance · Click any bidding zone</div>
+      </div>
+    `;
+  }
+
+  panelBodyEl.innerHTML = `
+    <section class="kpi-grid" aria-label="European grid summary">
+      <div class="kpi-card">
+        <span class="kpi-label">EU Generation</span>
+        <span class="kpi-value">${(totalGenMw / 1000).toFixed(0)} GW</span>
+        <span class="kpi-sub">${summary.countries_reporting || 0} countries</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Low Carbon</span>
+        <span class="kpi-value">${Number(summary.low_carbon_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.low_carbon_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Renewables</span>
+        <span class="kpi-value">${Number(summary.renewable_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.renewable_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+    </section>
+
+    <section class="mix-bar-wrapper" aria-label="European generation share bar">
+      <div class="mix-bar">${mixSegmentsHtml}</div>
+    </section>
+
+    <section class="layer-toggles-card" aria-label="European map layers">
+      <div class="dso-mode-bar" style="margin-top:0;padding-top:0;border-top:none;">
+        <span class="dso-mode-label">Bidding Zones</span>
+        <div class="dso-mode-pills">
+          <button type="button" class="dso-pill ${euState.mode === "price" ? "active" : ""}" data-eu-mode="price">Price €</button>
+          <button type="button" class="dso-pill ${euState.mode === "carbon" ? "active" : ""}" data-eu-mode="carbon">Carbon</button>
+          <button type="button" class="dso-pill ${euState.mode === "balance" ? "active" : ""}" data-eu-mode="balance">Net Flow</button>
+        </div>
+      </div>
+      ${legendHtml}
+      <div class="layer-toggles-grid" style="margin-top:8px;">
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:#38bdf8"></span>
+          <span>Border flows (${summary.active_borders || 0})</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-animate-toggle" ${euState.animateFlows ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:linear-gradient(90deg,#38bdf8,#e0f2fe,#38bdf8)"></span>
+          <span>Animate flows</span>
+        </label>
+      </div>
+    </section>
+
+    <section aria-label="European generation by fuel type">
+      <div class="section-header">
+        <span>European Generation</span>
+        <span class="badge neutral">${(totalGenMw / 1000).toFixed(1)} GW</span>
+      </div>
+      <div class="fuel-list">${mixRowsHtml}</div>
+    </section>
+
+    ${
+      pricedZones.length > 0
+        ? `
+      <section aria-label="European price spread">
+        <div class="section-header">
+          <span>Price Spread (Highest / Lowest)</span>
+          <span class="badge neutral">${summary.zones_with_price || 0} zones</span>
+        </div>
+        <div class="fuel-list">
+          ${topHigh.map(zonePillRow).join("")}
+          ${topLow.map(zonePillRow).join("")}
+        </div>
+      </section>
+    `
+        : ""
+    }
+
+    <button type="button" class="b6-strip clickable" id="eu-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+      <div class="b6-top">
+        <span class="b6-title">Inspect High-Res Great Britain Grid →</span>
+        <span class="b6-val normal">264 plants · 338 GSPs</span>
+      </div>
+    </button>
+  `;
+
+  panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
+  });
+  panelBodyEl.querySelector("#eu-borders-toggle")?.addEventListener("change", (e) => {
+    onToggleEuBorders?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelector("#eu-animate-toggle")?.addEventListener("change", (e) => {
+    onToggleAnimateFlows?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelectorAll("[data-eu-zone]").forEach((row) => {
+    row.addEventListener("click", () => onSelectZone?.(row.getAttribute("data-eu-zone")));
+  });
+  panelBodyEl.querySelector("#eu-jump-gb-btn")?.addEventListener("click", () => {
+    onSwitchToGb?.();
+  });
+}
+
+export function renderEuropeZoneDrawer(
+  drawerEl,
+  drawerContentEl,
+  zone,
+  { onClose, onSwitchToGb }
+) {
+  if (!zone) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const priceStr =
+    zone.price_eur_mwh != null
+      ? `€${Number(zone.price_eur_mwh).toFixed(2)}`
+      : "—";
+  const priceSub = zone.price_gbp_mwh != null
+    ? `£${Number(zone.price_gbp_mwh).toFixed(2)}/MWh imbalance`
+    : "Day-Ahead EUR/MWh";
+  const genMw = Number(zone.generation_mw || 0);
+  const loadMw = Number(zone.load_mw || 0);
+  const balMw = Number(zone.net_balance_mw || 0);
+  const balLabel = balMw >= 0 ? "Net Exporter" : "Net Importer";
+  const balCls = balMw >= 0 ? "generating" : "outage-pill";
+
+  const fuels = Array.isArray(zone.fuels) ? zone.fuels : [];
+  const maxMw = Math.max(1, ...fuels.map((f) => Number(f.mw) || 0));
+  const fuelsHtml = fuels.length
+    ? fuels
+        .map((f) => {
+          const color = EU_FUEL_COLORS[f.fuel] || "#94a3b8";
+          const label = EU_FUEL_LABELS[f.fuel] || f.fuel;
+          const w = Math.min(100, (Number(f.mw) / maxMw) * 100);
+          return `
+            <div class="fuel-row">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="fuel-swatch" style="background:${color}"></span>
+                  <span>${escapeHtml(label)}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-mw">${formatMW(f.mw)}</span>
+                  <span class="fuel-pct">${Number(f.pct || 0).toFixed(1)}%</span>
+                </div>
+              </div>
+              <div class="fuel-track">
+                <div class="fuel-fill" style="width:${w.toFixed(1)}%;background:${color}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="status-box">No generation breakdown reported for this bidding zone.</div>`;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(zone.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">${escapeHtml(zone.zone_id)}</span>
+          <span class="pill">${escapeHtml(zone.sync_area || "EU")} Grid</span>
+          <span class="pill ${balCls}">${balLabel}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close zone inspector" aria-label="Close zone inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Spot Price</span>
+          <span class="kpi-value">${priceStr}</span>
+          <span class="kpi-sub">${escapeHtml(priceSub)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Carbon Intensity</span>
+          <span class="kpi-value">${zone.carbon_gco2_kwh != null ? `${zone.carbon_gco2_kwh} g` : "—"}</span>
+          <span class="kpi-sub">Low carbon ${zone.low_carbon_pct != null ? `${zone.low_carbon_pct}%` : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Generation</span>
+          <span class="kpi-value">${genMw > 0 ? formatGW(genMw) : "—"}</span>
+          <span class="kpi-sub">Load ${loadMw > 0 ? formatGW(loadMw) : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Net Exchange</span>
+          <span class="kpi-value">${balMw >= 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}</span>
+          <span class="kpi-sub">${balLabel}</span>
+        </div>
+      </div>
+
+      ${
+        zone.zone_id === "GB"
+          ? `<button type="button" class="b6-strip clickable" id="drawer-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+               <div class="b6-top">
+                 <span class="b6-title">Open Deep GB Transmission &amp; DSO View →</span>
+                 <span class="b6-val normal">Live BMUs &amp; GSPs</span>
+               </div>
+             </button>`
+          : ""
+      }
+
+      <section aria-label="Bidding zone fuel mix">
+        <div class="section-header">
+          <span>Country Fuel Mix</span>
+          <span class="badge neutral">${zone.renewable_pct != null ? `${zone.renewable_pct}% ren` : ""}</span>
+        </div>
+        <div class="fuel-list">${fuelsHtml}</div>
+      </section>
+
+      <div class="drawer-coords">
+        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${formatUtcStamp(zone.timestamp_utc)}` : ""}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#drawer-jump-gb-btn")?.addEventListener("click", () => onSwitchToGb?.());
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
 export function closeStationDrawer(drawerEl) {
   drawerEl.classList.remove("open");
   drawerEl.setAttribute("aria-hidden", "true");
@@ -1037,9 +1489,9 @@ export function renderDsoDrawer(
           <span class="kpi-sub">${dsoData.active_stations || 0} active stations</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Embedded / VLP</span>
-          <span class="kpi-value">${formatMW(embExp)}</span>
-          <span class="kpi-sub">${carbon != null ? `${carbon} gCO₂/kWh (${carbonIdx})` : "Carbon n/a"}</span>
+          <span class="kpi-label">Solar &amp; Embedded</span>
+          <span class="kpi-value">${formatMW(Number(dsoData.solar_mw || 0) + embExp)}</span>
+          <span class="kpi-sub">PV ${formatMW(dsoData.solar_mw || 0)} · VLP ${formatMW(embExp)}</span>
         </div>
       </div>
 
@@ -1102,6 +1554,441 @@ export function renderDsoDrawer(
       if (gid) onSelectGsp?.(gid);
     });
   });
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
+
+const EU_FUEL_COLORS = {
+  NUCLEAR: "#a855f7",
+  WIND: "#22c55e",
+  SOLAR: "#facc15",
+  HYDRO: "#06b6d4",
+  GEOTHERMAL: "#ec4899",
+  BIOMASS: "#84cc16",
+  GAS: "#f97316",
+  COAL: "#64748b",
+  LIGNITE: "#78716c",
+  OIL: "#94a3b8",
+  OTHER: "#cbd5e1",
+};
+
+const EU_FUEL_LABELS = {
+  NUCLEAR: "Nuclear",
+  WIND: "Wind",
+  SOLAR: "Solar",
+  HYDRO: "Hydro",
+  GEOTHERMAL: "Geothermal",
+  BIOMASS: "Biomass",
+  GAS: "Gas",
+  COAL: "Hard Coal",
+  LIGNITE: "Lignite",
+  OIL: "Oil",
+  OTHER: "Other",
+};
+
+export function renderEuropeStatusStrip(containerEl, euData) {
+  if (!containerEl || !euData) return;
+  const freqs = euData.frequencies || {};
+  const summary = euData.summary || {};
+
+  const freqChip = (key, fallbackLabel) => {
+    const f = freqs[key];
+    const hz = f?.hz != null ? Number(f.hz) : null;
+    let cls = "neutral";
+    if (hz != null) {
+      const dev = Math.abs(hz - 50.0);
+      cls = dev >= 0.15 ? "crit" : dev >= 0.08 ? "warn" : "ok";
+    }
+    return `
+      <div class="strip-item" title="${escapeHtml(f?.name || fallbackLabel)} synchronous frequency (${escapeHtml(f?.source || "—")})">
+        <div class="strip-text">
+          <span class="strip-label">${escapeHtml(f?.short || fallbackLabel)}</span>
+          <span class="strip-value ${cls}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
+        </div>
+      </div>
+    `;
+  };
+
+  const avgP = summary.avg_price_eur_mwh;
+  const minP = summary.min_price;
+  const maxP = summary.max_price;
+  const spreadSub =
+    minP && maxP
+      ? `${minP.zone} €${Math.round(minP.eur_mwh)} → ${maxP.zone} €${Math.round(maxP.eur_mwh)}`
+      : "Day-Ahead EUR/MWh";
+  const carbon = summary.carbon_gco2_kwh;
+  const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
+
+  containerEl.innerHTML = `
+    ${freqChip("CE", "Cont. EU")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("Nordic", "Nordic")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("GB", "GB")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
+      <div class="strip-text">
+        <span class="strip-label">EU Avg Price</span>
+        <span class="strip-value neutral">${avgP != null ? `€${Number(avgP).toFixed(0)}` : "—"}</span>
+      </div>
+      <span class="strip-sub">${escapeHtml(spreadSub)}</span>
+    </div>
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Generation-weighted European carbon intensity">
+      <div class="strip-text">
+        <span class="strip-label">EU Carbon</span>
+        <span class="strip-value ${carbonCls}">${carbon != null ? `${carbon} g` : "—"}</span>
+      </div>
+      <span class="strip-sub">gCO₂/kWh</span>
+    </div>
+  `;
+}
+
+export function renderEuropeLeftPanel(
+  panelBodyEl,
+  euData,
+  {
+    euState,
+    onChangeEuMode,
+    onToggleEuBorders,
+    onToggleAnimateFlows,
+    onSelectZone,
+    onSwitchToGb,
+  }
+) {
+  if (!euData) {
+    panelBodyEl.innerHTML = `
+      <div class="status-box">
+        European live telemetry (<code>./data/europe_live.json</code>) is loading or not yet generated. Run <code>python scripts/fetch_europe.py</code>.
+      </div>
+    `;
+    return;
+  }
+
+  const summary = euData.summary || {};
+  const mix = Array.isArray(euData.generation_mix) ? euData.generation_mix : [];
+  const zones = Object.values(euData.zones || {});
+  const totalGenMw = Number(summary.total_generation_mw || 0) || 1;
+  const maxFuelMw = Math.max(1, ...mix.map((m) => Number(m.mw) || 0));
+
+  const mixSegmentsHtml = mix
+    .map((m) => {
+      const share = (Number(m.mw) / totalGenMw) * 100;
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      return `<div class="mix-segment" style="width:${share.toFixed(2)}%;background:${color}" title="${escapeHtml(`${label}: ${formatGW(m.mw)} (${share.toFixed(1)}%)`)}"></div>`;
+    })
+    .join("");
+
+  const mixRowsHtml = mix
+    .map((m) => {
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      const barWidth = Math.min(100, (Number(m.mw) / maxFuelMw) * 100);
+      return `
+        <div class="fuel-row">
+          <div class="fuel-row-top">
+            <div class="fuel-name">
+              <span class="fuel-swatch" style="background:${color}"></span>
+              <span>${escapeHtml(label)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${formatGW(m.mw)}</span>
+              <span class="fuel-pct">${Number(m.pct || 0).toFixed(1)}%</span>
+            </div>
+          </div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barWidth.toFixed(1)}%;background:${color}"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pricedZones = zones
+    .filter((z) => z.price_eur_mwh != null && z.zone_id !== "GB")
+    .sort((a, b) => b.price_eur_mwh - a.price_eur_mwh);
+  const topHigh = pricedZones.slice(0, 4);
+  const topLow = pricedZones.slice(-4).reverse();
+
+  const zonePillRow = (z) => `
+    <div class="fuel-row clickable" data-eu-zone="${escapeHtml(z.zone_id)}" role="button" tabindex="0">
+      <div class="fuel-row-top">
+        <div class="fuel-name">
+          <span class="fuel-swatch" style="background:${z.price_eur_mwh < 35 ? "#10b981" : z.price_eur_mwh > 120 ? "#f97316" : "#eab308"}"></span>
+          <span>${escapeHtml(z.name)} (${escapeHtml(z.zone_id)})</span>
+        </div>
+        <div class="fuel-metrics">
+          <span class="fuel-mw">€${Number(z.price_eur_mwh).toFixed(0)}</span>
+          <span class="fuel-pct">/MWh</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let legendHtml = "";
+  if (euState.mode === "price") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="price-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>−€10</span>
+          <span>€25</span>
+          <span>€75</span>
+          <span>€130</span>
+          <span>€210+/MWh</span>
+        </div>
+        <div class="dso-hint">Current-hour Day-Ahead spot price · Click any bidding zone</div>
+      </div>
+    `;
+  } else if (euState.mode === "carbon") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="carbon-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>15</span>
+          <span>120</span>
+          <span>260</span>
+          <span>520+ gCO₂/kWh</span>
+        </div>
+        <div class="dso-hint">Estimated from live generation mix · Click any bidding zone</div>
+      </div>
+    `;
+  } else {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="balance-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Importer (−5 GW)</span>
+          <span>0</span>
+          <span>Exporter (+6 GW)</span>
+        </div>
+        <div class="dso-hint">Net country balance · Click any bidding zone</div>
+      </div>
+    `;
+  }
+
+  panelBodyEl.innerHTML = `
+    <section class="kpi-grid" aria-label="European grid summary">
+      <div class="kpi-card">
+        <span class="kpi-label">EU Generation</span>
+        <span class="kpi-value">${(totalGenMw / 1000).toFixed(0)} GW</span>
+        <span class="kpi-sub">${summary.countries_reporting || 0} countries</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Low Carbon</span>
+        <span class="kpi-value">${Number(summary.low_carbon_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.low_carbon_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Renewables</span>
+        <span class="kpi-value">${Number(summary.renewable_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.renewable_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+    </section>
+
+    <section class="mix-bar-wrapper" aria-label="European generation share bar">
+      <div class="mix-bar">${mixSegmentsHtml}</div>
+    </section>
+
+    <section class="layer-toggles-card" aria-label="European map layers">
+      <div class="dso-mode-bar" style="margin-top:0;padding-top:0;border-top:none;">
+        <span class="dso-mode-label">Bidding Zones</span>
+        <div class="dso-mode-pills">
+          <button type="button" class="dso-pill ${euState.mode === "price" ? "active" : ""}" data-eu-mode="price">Price €</button>
+          <button type="button" class="dso-pill ${euState.mode === "carbon" ? "active" : ""}" data-eu-mode="carbon">Carbon</button>
+          <button type="button" class="dso-pill ${euState.mode === "balance" ? "active" : ""}" data-eu-mode="balance">Net Flow</button>
+        </div>
+      </div>
+      ${legendHtml}
+      <div class="layer-toggles-grid" style="margin-top:8px;">
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:#38bdf8"></span>
+          <span>Border flows (${summary.active_borders || 0})</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-animate-toggle" ${euState.animateFlows ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:linear-gradient(90deg,#38bdf8,#e0f2fe,#38bdf8)"></span>
+          <span>Animate flows</span>
+        </label>
+      </div>
+    </section>
+
+    <section aria-label="European generation by fuel type">
+      <div class="section-header">
+        <span>European Generation</span>
+        <span class="badge neutral">${(totalGenMw / 1000).toFixed(1)} GW</span>
+      </div>
+      <div class="fuel-list">${mixRowsHtml}</div>
+    </section>
+
+    ${
+      pricedZones.length > 0
+        ? `
+      <section aria-label="European price spread">
+        <div class="section-header">
+          <span>Price Spread (Highest / Lowest)</span>
+          <span class="badge neutral">${summary.zones_with_price || 0} zones</span>
+        </div>
+        <div class="fuel-list">
+          ${topHigh.map(zonePillRow).join("")}
+          ${topLow.map(zonePillRow).join("")}
+        </div>
+      </section>
+    `
+        : ""
+    }
+
+    <button type="button" class="b6-strip clickable" id="eu-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+      <div class="b6-top">
+        <span class="b6-title">Inspect High-Res Great Britain Grid →</span>
+        <span class="b6-val normal">264 plants · 338 GSPs</span>
+      </div>
+    </button>
+  `;
+
+  panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
+  });
+  panelBodyEl.querySelector("#eu-borders-toggle")?.addEventListener("change", (e) => {
+    onToggleEuBorders?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelector("#eu-animate-toggle")?.addEventListener("change", (e) => {
+    onToggleAnimateFlows?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelectorAll("[data-eu-zone]").forEach((row) => {
+    row.addEventListener("click", () => onSelectZone?.(row.getAttribute("data-eu-zone")));
+  });
+  panelBodyEl.querySelector("#eu-jump-gb-btn")?.addEventListener("click", () => {
+    onSwitchToGb?.();
+  });
+}
+
+export function renderEuropeZoneDrawer(
+  drawerEl,
+  drawerContentEl,
+  zone,
+  { onClose, onSwitchToGb }
+) {
+  if (!zone) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const priceStr =
+    zone.price_eur_mwh != null
+      ? `€${Number(zone.price_eur_mwh).toFixed(2)}`
+      : "—";
+  const priceSub = zone.price_gbp_mwh != null
+    ? `£${Number(zone.price_gbp_mwh).toFixed(2)}/MWh imbalance`
+    : "Day-Ahead EUR/MWh";
+  const genMw = Number(zone.generation_mw || 0);
+  const loadMw = Number(zone.load_mw || 0);
+  const balMw = Number(zone.net_balance_mw || 0);
+  const balLabel = balMw >= 0 ? "Net Exporter" : "Net Importer";
+  const balCls = balMw >= 0 ? "generating" : "outage-pill";
+
+  const fuels = Array.isArray(zone.fuels) ? zone.fuels : [];
+  const maxMw = Math.max(1, ...fuels.map((f) => Number(f.mw) || 0));
+  const fuelsHtml = fuels.length
+    ? fuels
+        .map((f) => {
+          const color = EU_FUEL_COLORS[f.fuel] || "#94a3b8";
+          const label = EU_FUEL_LABELS[f.fuel] || f.fuel;
+          const w = Math.min(100, (Number(f.mw) / maxMw) * 100);
+          return `
+            <div class="fuel-row">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="fuel-swatch" style="background:${color}"></span>
+                  <span>${escapeHtml(label)}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-mw">${formatMW(f.mw)}</span>
+                  <span class="fuel-pct">${Number(f.pct || 0).toFixed(1)}%</span>
+                </div>
+              </div>
+              <div class="fuel-track">
+                <div class="fuel-fill" style="width:${w.toFixed(1)}%;background:${color}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="status-box">No generation breakdown reported for this bidding zone.</div>`;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(zone.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">${escapeHtml(zone.zone_id)}</span>
+          <span class="pill">${escapeHtml(zone.sync_area || "EU")} Grid</span>
+          <span class="pill ${balCls}">${balLabel}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close zone inspector" aria-label="Close zone inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Spot Price</span>
+          <span class="kpi-value">${priceStr}</span>
+          <span class="kpi-sub">${escapeHtml(priceSub)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Carbon Intensity</span>
+          <span class="kpi-value">${zone.carbon_gco2_kwh != null ? `${zone.carbon_gco2_kwh} g` : "—"}</span>
+          <span class="kpi-sub">Low carbon ${zone.low_carbon_pct != null ? `${zone.low_carbon_pct}%` : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Generation</span>
+          <span class="kpi-value">${genMw > 0 ? formatGW(genMw) : "—"}</span>
+          <span class="kpi-sub">Load ${loadMw > 0 ? formatGW(loadMw) : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Net Exchange</span>
+          <span class="kpi-value">${balMw >= 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}</span>
+          <span class="kpi-sub">${balLabel}</span>
+        </div>
+      </div>
+
+      ${
+        zone.zone_id === "GB"
+          ? `<button type="button" class="b6-strip clickable" id="drawer-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+               <div class="b6-top">
+                 <span class="b6-title">Open Deep GB Transmission &amp; DSO View →</span>
+                 <span class="b6-val normal">Live BMUs &amp; GSPs</span>
+               </div>
+             </button>`
+          : ""
+      }
+
+      <section aria-label="Bidding zone fuel mix">
+        <div class="section-header">
+          <span>Country Fuel Mix</span>
+          <span class="badge neutral">${zone.renewable_pct != null ? `${zone.renewable_pct}% ren` : ""}</span>
+        </div>
+        <div class="fuel-list">${fuelsHtml}</div>
+      </section>
+
+      <div class="drawer-coords">
+        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${formatUtcStamp(zone.timestamp_utc)}` : ""}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#drawer-jump-gb-btn")?.addEventListener("click", () => onSwitchToGb?.());
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
@@ -1251,6 +2138,441 @@ export function renderGspDrawer(
   drawerEl.setAttribute("aria-hidden", "false");
 }
 
+
+const EU_FUEL_COLORS = {
+  NUCLEAR: "#a855f7",
+  WIND: "#22c55e",
+  SOLAR: "#facc15",
+  HYDRO: "#06b6d4",
+  GEOTHERMAL: "#ec4899",
+  BIOMASS: "#84cc16",
+  GAS: "#f97316",
+  COAL: "#64748b",
+  LIGNITE: "#78716c",
+  OIL: "#94a3b8",
+  OTHER: "#cbd5e1",
+};
+
+const EU_FUEL_LABELS = {
+  NUCLEAR: "Nuclear",
+  WIND: "Wind",
+  SOLAR: "Solar",
+  HYDRO: "Hydro",
+  GEOTHERMAL: "Geothermal",
+  BIOMASS: "Biomass",
+  GAS: "Gas",
+  COAL: "Hard Coal",
+  LIGNITE: "Lignite",
+  OIL: "Oil",
+  OTHER: "Other",
+};
+
+export function renderEuropeStatusStrip(containerEl, euData) {
+  if (!containerEl || !euData) return;
+  const freqs = euData.frequencies || {};
+  const summary = euData.summary || {};
+
+  const freqChip = (key, fallbackLabel) => {
+    const f = freqs[key];
+    const hz = f?.hz != null ? Number(f.hz) : null;
+    let cls = "neutral";
+    if (hz != null) {
+      const dev = Math.abs(hz - 50.0);
+      cls = dev >= 0.15 ? "crit" : dev >= 0.08 ? "warn" : "ok";
+    }
+    return `
+      <div class="strip-item" title="${escapeHtml(f?.name || fallbackLabel)} synchronous frequency (${escapeHtml(f?.source || "—")})">
+        <div class="strip-text">
+          <span class="strip-label">${escapeHtml(f?.short || fallbackLabel)}</span>
+          <span class="strip-value ${cls}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
+        </div>
+      </div>
+    `;
+  };
+
+  const avgP = summary.avg_price_eur_mwh;
+  const minP = summary.min_price;
+  const maxP = summary.max_price;
+  const spreadSub =
+    minP && maxP
+      ? `${minP.zone} €${Math.round(minP.eur_mwh)} → ${maxP.zone} €${Math.round(maxP.eur_mwh)}`
+      : "Day-Ahead EUR/MWh";
+  const carbon = summary.carbon_gco2_kwh;
+  const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
+
+  containerEl.innerHTML = `
+    ${freqChip("CE", "Cont. EU")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("Nordic", "Nordic")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("GB", "GB")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
+      <div class="strip-text">
+        <span class="strip-label">EU Avg Price</span>
+        <span class="strip-value neutral">${avgP != null ? `€${Number(avgP).toFixed(0)}` : "—"}</span>
+      </div>
+      <span class="strip-sub">${escapeHtml(spreadSub)}</span>
+    </div>
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Generation-weighted European carbon intensity">
+      <div class="strip-text">
+        <span class="strip-label">EU Carbon</span>
+        <span class="strip-value ${carbonCls}">${carbon != null ? `${carbon} g` : "—"}</span>
+      </div>
+      <span class="strip-sub">gCO₂/kWh</span>
+    </div>
+  `;
+}
+
+export function renderEuropeLeftPanel(
+  panelBodyEl,
+  euData,
+  {
+    euState,
+    onChangeEuMode,
+    onToggleEuBorders,
+    onToggleAnimateFlows,
+    onSelectZone,
+    onSwitchToGb,
+  }
+) {
+  if (!euData) {
+    panelBodyEl.innerHTML = `
+      <div class="status-box">
+        European live telemetry (<code>./data/europe_live.json</code>) is loading or not yet generated. Run <code>python scripts/fetch_europe.py</code>.
+      </div>
+    `;
+    return;
+  }
+
+  const summary = euData.summary || {};
+  const mix = Array.isArray(euData.generation_mix) ? euData.generation_mix : [];
+  const zones = Object.values(euData.zones || {});
+  const totalGenMw = Number(summary.total_generation_mw || 0) || 1;
+  const maxFuelMw = Math.max(1, ...mix.map((m) => Number(m.mw) || 0));
+
+  const mixSegmentsHtml = mix
+    .map((m) => {
+      const share = (Number(m.mw) / totalGenMw) * 100;
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      return `<div class="mix-segment" style="width:${share.toFixed(2)}%;background:${color}" title="${escapeHtml(`${label}: ${formatGW(m.mw)} (${share.toFixed(1)}%)`)}"></div>`;
+    })
+    .join("");
+
+  const mixRowsHtml = mix
+    .map((m) => {
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      const barWidth = Math.min(100, (Number(m.mw) / maxFuelMw) * 100);
+      return `
+        <div class="fuel-row">
+          <div class="fuel-row-top">
+            <div class="fuel-name">
+              <span class="fuel-swatch" style="background:${color}"></span>
+              <span>${escapeHtml(label)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${formatGW(m.mw)}</span>
+              <span class="fuel-pct">${Number(m.pct || 0).toFixed(1)}%</span>
+            </div>
+          </div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barWidth.toFixed(1)}%;background:${color}"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pricedZones = zones
+    .filter((z) => z.price_eur_mwh != null && z.zone_id !== "GB")
+    .sort((a, b) => b.price_eur_mwh - a.price_eur_mwh);
+  const topHigh = pricedZones.slice(0, 4);
+  const topLow = pricedZones.slice(-4).reverse();
+
+  const zonePillRow = (z) => `
+    <div class="fuel-row clickable" data-eu-zone="${escapeHtml(z.zone_id)}" role="button" tabindex="0">
+      <div class="fuel-row-top">
+        <div class="fuel-name">
+          <span class="fuel-swatch" style="background:${z.price_eur_mwh < 35 ? "#10b981" : z.price_eur_mwh > 120 ? "#f97316" : "#eab308"}"></span>
+          <span>${escapeHtml(z.name)} (${escapeHtml(z.zone_id)})</span>
+        </div>
+        <div class="fuel-metrics">
+          <span class="fuel-mw">€${Number(z.price_eur_mwh).toFixed(0)}</span>
+          <span class="fuel-pct">/MWh</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let legendHtml = "";
+  if (euState.mode === "price") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="price-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>−€10</span>
+          <span>€25</span>
+          <span>€75</span>
+          <span>€130</span>
+          <span>€210+/MWh</span>
+        </div>
+        <div class="dso-hint">Current-hour Day-Ahead spot price · Click any bidding zone</div>
+      </div>
+    `;
+  } else if (euState.mode === "carbon") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="carbon-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>15</span>
+          <span>120</span>
+          <span>260</span>
+          <span>520+ gCO₂/kWh</span>
+        </div>
+        <div class="dso-hint">Estimated from live generation mix · Click any bidding zone</div>
+      </div>
+    `;
+  } else {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="balance-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Importer (−5 GW)</span>
+          <span>0</span>
+          <span>Exporter (+6 GW)</span>
+        </div>
+        <div class="dso-hint">Net country balance · Click any bidding zone</div>
+      </div>
+    `;
+  }
+
+  panelBodyEl.innerHTML = `
+    <section class="kpi-grid" aria-label="European grid summary">
+      <div class="kpi-card">
+        <span class="kpi-label">EU Generation</span>
+        <span class="kpi-value">${(totalGenMw / 1000).toFixed(0)} GW</span>
+        <span class="kpi-sub">${summary.countries_reporting || 0} countries</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Low Carbon</span>
+        <span class="kpi-value">${Number(summary.low_carbon_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.low_carbon_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Renewables</span>
+        <span class="kpi-value">${Number(summary.renewable_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.renewable_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+    </section>
+
+    <section class="mix-bar-wrapper" aria-label="European generation share bar">
+      <div class="mix-bar">${mixSegmentsHtml}</div>
+    </section>
+
+    <section class="layer-toggles-card" aria-label="European map layers">
+      <div class="dso-mode-bar" style="margin-top:0;padding-top:0;border-top:none;">
+        <span class="dso-mode-label">Bidding Zones</span>
+        <div class="dso-mode-pills">
+          <button type="button" class="dso-pill ${euState.mode === "price" ? "active" : ""}" data-eu-mode="price">Price €</button>
+          <button type="button" class="dso-pill ${euState.mode === "carbon" ? "active" : ""}" data-eu-mode="carbon">Carbon</button>
+          <button type="button" class="dso-pill ${euState.mode === "balance" ? "active" : ""}" data-eu-mode="balance">Net Flow</button>
+        </div>
+      </div>
+      ${legendHtml}
+      <div class="layer-toggles-grid" style="margin-top:8px;">
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:#38bdf8"></span>
+          <span>Border flows (${summary.active_borders || 0})</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-animate-toggle" ${euState.animateFlows ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:linear-gradient(90deg,#38bdf8,#e0f2fe,#38bdf8)"></span>
+          <span>Animate flows</span>
+        </label>
+      </div>
+    </section>
+
+    <section aria-label="European generation by fuel type">
+      <div class="section-header">
+        <span>European Generation</span>
+        <span class="badge neutral">${(totalGenMw / 1000).toFixed(1)} GW</span>
+      </div>
+      <div class="fuel-list">${mixRowsHtml}</div>
+    </section>
+
+    ${
+      pricedZones.length > 0
+        ? `
+      <section aria-label="European price spread">
+        <div class="section-header">
+          <span>Price Spread (Highest / Lowest)</span>
+          <span class="badge neutral">${summary.zones_with_price || 0} zones</span>
+        </div>
+        <div class="fuel-list">
+          ${topHigh.map(zonePillRow).join("")}
+          ${topLow.map(zonePillRow).join("")}
+        </div>
+      </section>
+    `
+        : ""
+    }
+
+    <button type="button" class="b6-strip clickable" id="eu-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+      <div class="b6-top">
+        <span class="b6-title">Inspect High-Res Great Britain Grid →</span>
+        <span class="b6-val normal">264 plants · 338 GSPs</span>
+      </div>
+    </button>
+  `;
+
+  panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
+  });
+  panelBodyEl.querySelector("#eu-borders-toggle")?.addEventListener("change", (e) => {
+    onToggleEuBorders?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelector("#eu-animate-toggle")?.addEventListener("change", (e) => {
+    onToggleAnimateFlows?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelectorAll("[data-eu-zone]").forEach((row) => {
+    row.addEventListener("click", () => onSelectZone?.(row.getAttribute("data-eu-zone")));
+  });
+  panelBodyEl.querySelector("#eu-jump-gb-btn")?.addEventListener("click", () => {
+    onSwitchToGb?.();
+  });
+}
+
+export function renderEuropeZoneDrawer(
+  drawerEl,
+  drawerContentEl,
+  zone,
+  { onClose, onSwitchToGb }
+) {
+  if (!zone) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const priceStr =
+    zone.price_eur_mwh != null
+      ? `€${Number(zone.price_eur_mwh).toFixed(2)}`
+      : "—";
+  const priceSub = zone.price_gbp_mwh != null
+    ? `£${Number(zone.price_gbp_mwh).toFixed(2)}/MWh imbalance`
+    : "Day-Ahead EUR/MWh";
+  const genMw = Number(zone.generation_mw || 0);
+  const loadMw = Number(zone.load_mw || 0);
+  const balMw = Number(zone.net_balance_mw || 0);
+  const balLabel = balMw >= 0 ? "Net Exporter" : "Net Importer";
+  const balCls = balMw >= 0 ? "generating" : "outage-pill";
+
+  const fuels = Array.isArray(zone.fuels) ? zone.fuels : [];
+  const maxMw = Math.max(1, ...fuels.map((f) => Number(f.mw) || 0));
+  const fuelsHtml = fuels.length
+    ? fuels
+        .map((f) => {
+          const color = EU_FUEL_COLORS[f.fuel] || "#94a3b8";
+          const label = EU_FUEL_LABELS[f.fuel] || f.fuel;
+          const w = Math.min(100, (Number(f.mw) / maxMw) * 100);
+          return `
+            <div class="fuel-row">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="fuel-swatch" style="background:${color}"></span>
+                  <span>${escapeHtml(label)}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-mw">${formatMW(f.mw)}</span>
+                  <span class="fuel-pct">${Number(f.pct || 0).toFixed(1)}%</span>
+                </div>
+              </div>
+              <div class="fuel-track">
+                <div class="fuel-fill" style="width:${w.toFixed(1)}%;background:${color}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="status-box">No generation breakdown reported for this bidding zone.</div>`;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(zone.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">${escapeHtml(zone.zone_id)}</span>
+          <span class="pill">${escapeHtml(zone.sync_area || "EU")} Grid</span>
+          <span class="pill ${balCls}">${balLabel}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close zone inspector" aria-label="Close zone inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Spot Price</span>
+          <span class="kpi-value">${priceStr}</span>
+          <span class="kpi-sub">${escapeHtml(priceSub)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Carbon Intensity</span>
+          <span class="kpi-value">${zone.carbon_gco2_kwh != null ? `${zone.carbon_gco2_kwh} g` : "—"}</span>
+          <span class="kpi-sub">Low carbon ${zone.low_carbon_pct != null ? `${zone.low_carbon_pct}%` : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Generation</span>
+          <span class="kpi-value">${genMw > 0 ? formatGW(genMw) : "—"}</span>
+          <span class="kpi-sub">Load ${loadMw > 0 ? formatGW(loadMw) : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Net Exchange</span>
+          <span class="kpi-value">${balMw >= 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}</span>
+          <span class="kpi-sub">${balLabel}</span>
+        </div>
+      </div>
+
+      ${
+        zone.zone_id === "GB"
+          ? `<button type="button" class="b6-strip clickable" id="drawer-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+               <div class="b6-top">
+                 <span class="b6-title">Open Deep GB Transmission &amp; DSO View →</span>
+                 <span class="b6-val normal">Live BMUs &amp; GSPs</span>
+               </div>
+             </button>`
+          : ""
+      }
+
+      <section aria-label="Bidding zone fuel mix">
+        <div class="section-header">
+          <span>Country Fuel Mix</span>
+          <span class="badge neutral">${zone.renewable_pct != null ? `${zone.renewable_pct}% ren` : ""}</span>
+        </div>
+        <div class="fuel-list">${fuelsHtml}</div>
+      </section>
+
+      <div class="drawer-coords">
+        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${formatUtcStamp(zone.timestamp_utc)}` : ""}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#drawer-jump-gb-btn")?.addEventListener("click", () => onSwitchToGb?.());
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
 export function renderPrimarySubDrawer(
   drawerEl,
   drawerContentEl,
@@ -1388,6 +2710,440 @@ export function renderPrimarySubDrawer(
     ?.addEventListener("click", () => {
       if (sub.dno_id) onSelectDsoRegion?.(Number(sub.dno_id));
     });
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
+const EU_FUEL_COLORS = {
+  NUCLEAR: "#a855f7",
+  WIND: "#22c55e",
+  SOLAR: "#facc15",
+  HYDRO: "#06b6d4",
+  GEOTHERMAL: "#ec4899",
+  BIOMASS: "#84cc16",
+  GAS: "#f97316",
+  COAL: "#64748b",
+  LIGNITE: "#78716c",
+  OIL: "#94a3b8",
+  OTHER: "#cbd5e1",
+};
+
+const EU_FUEL_LABELS = {
+  NUCLEAR: "Nuclear",
+  WIND: "Wind",
+  SOLAR: "Solar",
+  HYDRO: "Hydro",
+  GEOTHERMAL: "Geothermal",
+  BIOMASS: "Biomass",
+  GAS: "Gas",
+  COAL: "Hard Coal",
+  LIGNITE: "Lignite",
+  OIL: "Oil",
+  OTHER: "Other",
+};
+
+export function renderEuropeStatusStrip(containerEl, euData) {
+  if (!containerEl || !euData) return;
+  const freqs = euData.frequencies || {};
+  const summary = euData.summary || {};
+
+  const freqChip = (key, fallbackLabel) => {
+    const f = freqs[key];
+    const hz = f?.hz != null ? Number(f.hz) : null;
+    let cls = "neutral";
+    if (hz != null) {
+      const dev = Math.abs(hz - 50.0);
+      cls = dev >= 0.15 ? "crit" : dev >= 0.08 ? "warn" : "ok";
+    }
+    return `
+      <div class="strip-item" title="${escapeHtml(f?.name || fallbackLabel)} synchronous frequency (${escapeHtml(f?.source || "—")})">
+        <div class="strip-text">
+          <span class="strip-label">${escapeHtml(f?.short || fallbackLabel)}</span>
+          <span class="strip-value ${cls}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
+        </div>
+      </div>
+    `;
+  };
+
+  const avgP = summary.avg_price_eur_mwh;
+  const minP = summary.min_price;
+  const maxP = summary.max_price;
+  const spreadSub =
+    minP && maxP
+      ? `${minP.zone} €${Math.round(minP.eur_mwh)} → ${maxP.zone} €${Math.round(maxP.eur_mwh)}`
+      : "Day-Ahead EUR/MWh";
+  const carbon = summary.carbon_gco2_kwh;
+  const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
+
+  containerEl.innerHTML = `
+    ${freqChip("CE", "Cont. EU")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("Nordic", "Nordic")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    ${freqChip("GB", "GB")}
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
+      <div class="strip-text">
+        <span class="strip-label">EU Avg Price</span>
+        <span class="strip-value neutral">${avgP != null ? `€${Number(avgP).toFixed(0)}` : "—"}</span>
+      </div>
+      <span class="strip-sub">${escapeHtml(spreadSub)}</span>
+    </div>
+    <div class="strip-divider" aria-hidden="true"></div>
+    <div class="strip-item" title="Generation-weighted European carbon intensity">
+      <div class="strip-text">
+        <span class="strip-label">EU Carbon</span>
+        <span class="strip-value ${carbonCls}">${carbon != null ? `${carbon} g` : "—"}</span>
+      </div>
+      <span class="strip-sub">gCO₂/kWh</span>
+    </div>
+  `;
+}
+
+export function renderEuropeLeftPanel(
+  panelBodyEl,
+  euData,
+  {
+    euState,
+    onChangeEuMode,
+    onToggleEuBorders,
+    onToggleAnimateFlows,
+    onSelectZone,
+    onSwitchToGb,
+  }
+) {
+  if (!euData) {
+    panelBodyEl.innerHTML = `
+      <div class="status-box">
+        European live telemetry (<code>./data/europe_live.json</code>) is loading or not yet generated. Run <code>python scripts/fetch_europe.py</code>.
+      </div>
+    `;
+    return;
+  }
+
+  const summary = euData.summary || {};
+  const mix = Array.isArray(euData.generation_mix) ? euData.generation_mix : [];
+  const zones = Object.values(euData.zones || {});
+  const totalGenMw = Number(summary.total_generation_mw || 0) || 1;
+  const maxFuelMw = Math.max(1, ...mix.map((m) => Number(m.mw) || 0));
+
+  const mixSegmentsHtml = mix
+    .map((m) => {
+      const share = (Number(m.mw) / totalGenMw) * 100;
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      return `<div class="mix-segment" style="width:${share.toFixed(2)}%;background:${color}" title="${escapeHtml(`${label}: ${formatGW(m.mw)} (${share.toFixed(1)}%)`)}"></div>`;
+    })
+    .join("");
+
+  const mixRowsHtml = mix
+    .map((m) => {
+      const color = EU_FUEL_COLORS[m.fuel] || "#94a3b8";
+      const label = EU_FUEL_LABELS[m.fuel] || m.fuel;
+      const barWidth = Math.min(100, (Number(m.mw) / maxFuelMw) * 100);
+      return `
+        <div class="fuel-row">
+          <div class="fuel-row-top">
+            <div class="fuel-name">
+              <span class="fuel-swatch" style="background:${color}"></span>
+              <span>${escapeHtml(label)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${formatGW(m.mw)}</span>
+              <span class="fuel-pct">${Number(m.pct || 0).toFixed(1)}%</span>
+            </div>
+          </div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barWidth.toFixed(1)}%;background:${color}"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const pricedZones = zones
+    .filter((z) => z.price_eur_mwh != null && z.zone_id !== "GB")
+    .sort((a, b) => b.price_eur_mwh - a.price_eur_mwh);
+  const topHigh = pricedZones.slice(0, 4);
+  const topLow = pricedZones.slice(-4).reverse();
+
+  const zonePillRow = (z) => `
+    <div class="fuel-row clickable" data-eu-zone="${escapeHtml(z.zone_id)}" role="button" tabindex="0">
+      <div class="fuel-row-top">
+        <div class="fuel-name">
+          <span class="fuel-swatch" style="background:${z.price_eur_mwh < 35 ? "#10b981" : z.price_eur_mwh > 120 ? "#f97316" : "#eab308"}"></span>
+          <span>${escapeHtml(z.name)} (${escapeHtml(z.zone_id)})</span>
+        </div>
+        <div class="fuel-metrics">
+          <span class="fuel-mw">€${Number(z.price_eur_mwh).toFixed(0)}</span>
+          <span class="fuel-pct">/MWh</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let legendHtml = "";
+  if (euState.mode === "price") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="price-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>−€10</span>
+          <span>€25</span>
+          <span>€75</span>
+          <span>€130</span>
+          <span>€210+/MWh</span>
+        </div>
+        <div class="dso-hint">Current-hour Day-Ahead spot price · Click any bidding zone</div>
+      </div>
+    `;
+  } else if (euState.mode === "carbon") {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="carbon-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>15</span>
+          <span>120</span>
+          <span>260</span>
+          <span>520+ gCO₂/kWh</span>
+        </div>
+        <div class="dso-hint">Estimated from live generation mix · Click any bidding zone</div>
+      </div>
+    `;
+  } else {
+    legendHtml = `
+      <div class="carbon-legend">
+        <div class="balance-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Importer (−5 GW)</span>
+          <span>0</span>
+          <span>Exporter (+6 GW)</span>
+        </div>
+        <div class="dso-hint">Net country balance · Click any bidding zone</div>
+      </div>
+    `;
+  }
+
+  panelBodyEl.innerHTML = `
+    <section class="kpi-grid" aria-label="European grid summary">
+      <div class="kpi-card">
+        <span class="kpi-label">EU Generation</span>
+        <span class="kpi-value">${(totalGenMw / 1000).toFixed(0)} GW</span>
+        <span class="kpi-sub">${summary.countries_reporting || 0} countries</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Low Carbon</span>
+        <span class="kpi-value">${Number(summary.low_carbon_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.low_carbon_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Renewables</span>
+        <span class="kpi-value">${Number(summary.renewable_pct || 0).toFixed(1)}%</span>
+        <span class="kpi-sub">${((Number(summary.renewable_mw || 0)) / 1000).toFixed(0)} GW</span>
+      </div>
+    </section>
+
+    <section class="mix-bar-wrapper" aria-label="European generation share bar">
+      <div class="mix-bar">${mixSegmentsHtml}</div>
+    </section>
+
+    <section class="layer-toggles-card" aria-label="European map layers">
+      <div class="dso-mode-bar" style="margin-top:0;padding-top:0;border-top:none;">
+        <span class="dso-mode-label">Bidding Zones</span>
+        <div class="dso-mode-pills">
+          <button type="button" class="dso-pill ${euState.mode === "price" ? "active" : ""}" data-eu-mode="price">Price €</button>
+          <button type="button" class="dso-pill ${euState.mode === "carbon" ? "active" : ""}" data-eu-mode="carbon">Carbon</button>
+          <button type="button" class="dso-pill ${euState.mode === "balance" ? "active" : ""}" data-eu-mode="balance">Net Flow</button>
+        </div>
+      </div>
+      ${legendHtml}
+      <div class="layer-toggles-grid" style="margin-top:8px;">
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:#38bdf8"></span>
+          <span>Border flows (${summary.active_borders || 0})</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-animate-toggle" ${euState.animateFlows ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:linear-gradient(90deg,#38bdf8,#e0f2fe,#38bdf8)"></span>
+          <span>Animate flows</span>
+        </label>
+      </div>
+    </section>
+
+    <section aria-label="European generation by fuel type">
+      <div class="section-header">
+        <span>European Generation</span>
+        <span class="badge neutral">${(totalGenMw / 1000).toFixed(1)} GW</span>
+      </div>
+      <div class="fuel-list">${mixRowsHtml}</div>
+    </section>
+
+    ${
+      pricedZones.length > 0
+        ? `
+      <section aria-label="European price spread">
+        <div class="section-header">
+          <span>Price Spread (Highest / Lowest)</span>
+          <span class="badge neutral">${summary.zones_with_price || 0} zones</span>
+        </div>
+        <div class="fuel-list">
+          ${topHigh.map(zonePillRow).join("")}
+          ${topLow.map(zonePillRow).join("")}
+        </div>
+      </section>
+    `
+        : ""
+    }
+
+    <button type="button" class="b6-strip clickable" id="eu-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+      <div class="b6-top">
+        <span class="b6-title">Inspect High-Res Great Britain Grid →</span>
+        <span class="b6-val normal">264 plants · 338 GSPs</span>
+      </div>
+    </button>
+  `;
+
+  panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
+  });
+  panelBodyEl.querySelector("#eu-borders-toggle")?.addEventListener("change", (e) => {
+    onToggleEuBorders?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelector("#eu-animate-toggle")?.addEventListener("change", (e) => {
+    onToggleAnimateFlows?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelectorAll("[data-eu-zone]").forEach((row) => {
+    row.addEventListener("click", () => onSelectZone?.(row.getAttribute("data-eu-zone")));
+  });
+  panelBodyEl.querySelector("#eu-jump-gb-btn")?.addEventListener("click", () => {
+    onSwitchToGb?.();
+  });
+}
+
+export function renderEuropeZoneDrawer(
+  drawerEl,
+  drawerContentEl,
+  zone,
+  { onClose, onSwitchToGb }
+) {
+  if (!zone) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const priceStr =
+    zone.price_eur_mwh != null
+      ? `€${Number(zone.price_eur_mwh).toFixed(2)}`
+      : "—";
+  const priceSub = zone.price_gbp_mwh != null
+    ? `£${Number(zone.price_gbp_mwh).toFixed(2)}/MWh imbalance`
+    : "Day-Ahead EUR/MWh";
+  const genMw = Number(zone.generation_mw || 0);
+  const loadMw = Number(zone.load_mw || 0);
+  const balMw = Number(zone.net_balance_mw || 0);
+  const balLabel = balMw >= 0 ? "Net Exporter" : "Net Importer";
+  const balCls = balMw >= 0 ? "generating" : "outage-pill";
+
+  const fuels = Array.isArray(zone.fuels) ? zone.fuels : [];
+  const maxMw = Math.max(1, ...fuels.map((f) => Number(f.mw) || 0));
+  const fuelsHtml = fuels.length
+    ? fuels
+        .map((f) => {
+          const color = EU_FUEL_COLORS[f.fuel] || "#94a3b8";
+          const label = EU_FUEL_LABELS[f.fuel] || f.fuel;
+          const w = Math.min(100, (Number(f.mw) / maxMw) * 100);
+          return `
+            <div class="fuel-row">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="fuel-swatch" style="background:${color}"></span>
+                  <span>${escapeHtml(label)}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-mw">${formatMW(f.mw)}</span>
+                  <span class="fuel-pct">${Number(f.pct || 0).toFixed(1)}%</span>
+                </div>
+              </div>
+              <div class="fuel-track">
+                <div class="fuel-fill" style="width:${w.toFixed(1)}%;background:${color}"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="status-box">No generation breakdown reported for this bidding zone.</div>`;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(zone.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">${escapeHtml(zone.zone_id)}</span>
+          <span class="pill">${escapeHtml(zone.sync_area || "EU")} Grid</span>
+          <span class="pill ${balCls}">${balLabel}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close zone inspector" aria-label="Close zone inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Spot Price</span>
+          <span class="kpi-value">${priceStr}</span>
+          <span class="kpi-sub">${escapeHtml(priceSub)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Carbon Intensity</span>
+          <span class="kpi-value">${zone.carbon_gco2_kwh != null ? `${zone.carbon_gco2_kwh} g` : "—"}</span>
+          <span class="kpi-sub">Low carbon ${zone.low_carbon_pct != null ? `${zone.low_carbon_pct}%` : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Generation</span>
+          <span class="kpi-value">${genMw > 0 ? formatGW(genMw) : "—"}</span>
+          <span class="kpi-sub">Load ${loadMw > 0 ? formatGW(loadMw) : "—"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Net Exchange</span>
+          <span class="kpi-value">${balMw >= 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}</span>
+          <span class="kpi-sub">${balLabel}</span>
+        </div>
+      </div>
+
+      ${
+        zone.zone_id === "GB"
+          ? `<button type="button" class="b6-strip clickable" id="drawer-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
+               <div class="b6-top">
+                 <span class="b6-title">Open Deep GB Transmission &amp; DSO View →</span>
+                 <span class="b6-val normal">Live BMUs &amp; GSPs</span>
+               </div>
+             </button>`
+          : ""
+      }
+
+      <section aria-label="Bidding zone fuel mix">
+        <div class="section-header">
+          <span>Country Fuel Mix</span>
+          <span class="badge neutral">${zone.renewable_pct != null ? `${zone.renewable_pct}% ren` : ""}</span>
+        </div>
+        <div class="fuel-list">${fuelsHtml}</div>
+      </section>
+
+      <div class="drawer-coords">
+        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${formatUtcStamp(zone.timestamp_utc)}` : ""}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#drawer-jump-gb-btn")?.addEventListener("click", () => onSwitchToGb?.());
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
