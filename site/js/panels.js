@@ -2311,3 +2311,111 @@ export function renderEuropeStationDrawer(
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
 }
+
+export function renderBoundaryDrawer(
+  drawerEl,
+  drawerContentEl,
+  boundary,
+  { onClose }
+) {
+  if (!boundary) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const flowMw = boundary.flow_mw != null ? Number(boundary.flow_mw) : null;
+  const limitMw = boundary.limit_mw != null ? Number(boundary.limit_mw) : null;
+  const utilPct = boundary.utilization_pct != null ? Number(boundary.utilization_pct) : null;
+  const isOver = Boolean(boundary.is_over_limit);
+  const overMw = Number(boundary.over_limit_mw || 0);
+  const headroomMw = flowMw != null && limitMw != null ? Math.round(limitMw - flowMw) : null;
+
+  let statusLabel = "Normal";
+  let statusCls = "generating";
+  let barColor = "#22c55e";
+  if (isOver || (utilPct != null && utilPct >= 90)) {
+    statusLabel = isOver ? "Over Limit (BM Active)" : "Constrained";
+    statusCls = "outage-pill";
+    barColor = "#f43f5e";
+  } else if (utilPct != null && utilPct >= 75) {
+    statusLabel = "Elevated";
+    statusCls = "charging";
+    barColor = "#f59e0b";
+  }
+
+  const barW = utilPct != null ? Math.min(100, Math.max(2, utilPct)) : 0;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(boundary.name || boundary.id)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">${escapeHtml(boundary.id)}</span>
+          ${boundary.constraint_group ? `<span class="pill">${escapeHtml(boundary.constraint_group)}</span>` : ""}
+          <span class="pill ${statusCls}">${statusLabel}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close boundary inspector" aria-label="Close boundary inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Boundary Flow</span>
+          <span class="kpi-value">${flowMw != null ? formatMW(flowMw) : "—"}</span>
+          <span class="kpi-sub">${escapeHtml(boundary.flow_direction || "NESO forecast")}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Thermal Limit</span>
+          <span class="kpi-value">${limitMw != null ? formatMW(limitMw) : "—"}</span>
+          <span class="kpi-sub">NESO boundary capability</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Utilization</span>
+          <span class="kpi-value">${utilPct != null ? `${Math.round(utilPct)}%` : "—"}</span>
+          <span class="kpi-sub">${isOver ? "Exceeds pre-BM limit" : "Of thermal limit"}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">${isOver ? "Over Limit" : "Headroom"}</span>
+          <span class="kpi-value">${
+            isOver
+              ? `+${formatMW(overMw)}`
+              : headroomMw != null
+                ? formatMW(Math.max(0, headroomMw))
+                : "—"
+          }</span>
+          <span class="kpi-sub">${isOver ? "Requires BM curtailment" : "Available margin"}</span>
+        </div>
+      </div>
+
+      ${
+        utilPct != null
+          ? `
+        <div style="margin-top:2px;">
+          <div class="fuel-bar-track" style="height:8px;">
+            <div class="fuel-bar-fill" style="width:${barW.toFixed(1)}%;background:${barColor};"></div>
+          </div>
+        </div>
+      `
+          : ""
+      }
+
+      <div class="status-box">
+        NESO transmission constraint boundaries define the maximum safe power transfer across key GB pinch points (such as Scotland–England B6). When pre-BM forecast flows exceed the thermal limit, NESO instructs wind curtailment upstream and replacement generation downstream via the Balancing Mechanism.
+      </div>
+
+      <div class="drawer-coords">
+        Source: NESO Day-Ahead Constraint Flows &amp; Limits${boundary.timestamp_utc ? ` · ${formatUtcStamp(boundary.timestamp_utc)}` : ""}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}

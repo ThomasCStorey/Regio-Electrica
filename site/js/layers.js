@@ -160,8 +160,11 @@ let rawEtysSiteList = [];
 let currentGspsVisible = true;
 let interconnectorMidpoints = new Map();
 let boundaryLabelPoints = new Map();
+let boundaryPropsById = new Map();
 let interconnectorMarkers = [];
 let boundaryMarkers = [];
+let selectedBoundaryIdOnMap = null;
+let onSelectBoundaryCallback = null;
 
 let currentHvdcVisible = true;
 let currentBoundariesVisible = true;
@@ -186,6 +189,20 @@ export function getInterconnectorMidpoint(code) {
 
 export function getBoundaryFocusPoint(boundaryId) {
   return boundaryLabelPoints.get(boundaryId) || null;
+}
+
+export function getBoundaryMetadata(boundaryId) {
+  return boundaryPropsById.get(boundaryId) || null;
+}
+
+export function setSelectedBoundaryOnMap(boundaryId) {
+  selectedBoundaryIdOnMap = boundaryId || null;
+  for (const marker of boundaryMarkers) {
+    const el = marker.getElement();
+    if (el) {
+      el.classList.toggle("active", Boolean(selectedBoundaryIdOnMap && el.dataset.boundaryId === selectedBoundaryIdOnMap));
+    }
+  }
 }
 
 function escapeHtml(text) {
@@ -545,9 +562,11 @@ export function initGridAndStationLayers(
     onSelectGsp,
     onSelectEtysSub,
     onSelectPrimarySub,
+    onSelectBoundary,
     onClearSelection,
   }
 ) {
+  onSelectBoundaryCallback = onSelectBoundary || null;
   if (layersInitialized) return;
 
   if (!map.hasImage("flow-arrow-import")) {
@@ -1636,9 +1655,31 @@ export function initGridAndStationLayers(
     });
   }
 
+  for (const bLayerId of [LAYER_BOUNDARIES_PRIMARY, LAYER_BOUNDARIES_SECONDARY]) {
+    map.on("click", bLayerId, (e) => {
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+      });
+      if (higherHits.length) return;
+      const feat = e.features && e.features[0];
+      if (!feat || !feat.properties?.id) return;
+      e.originalEvent.stopPropagation();
+      if (hoverPopup) hoverPopup.remove();
+      onSelectBoundary?.(feat.properties.id);
+    });
+  }
+
   map.on("click", (e) => {
     const pointHits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+      layers: [
+        LAYER_CIRCLES,
+        LAYER_GSPS,
+        ...etysLayers,
+        LAYER_BSP_SUBS,
+        LAYER_PRIMARY_SUBS,
+        LAYER_BOUNDARIES_PRIMARY,
+        LAYER_BOUNDARIES_SECONDARY,
+      ],
     });
     if (pointHits.length) return;
 
@@ -1829,7 +1870,7 @@ function showLineHoverPopup(map, lngLat, feature) {
            <span>${escapeHtml(props.flow_direction || "Boundary")}</span>
            <span class="popup-mw">${flowStr} / ${limitStr}</span>
          </div>
-         ${statusText ? `<div class="popup-sub ${isOver ? "popup-alert curtail" : ""}">${escapeHtml(statusText)}</div>` : ""}`
+         ${statusText ? `<div class="popup-sub ${isOver ? "popup-alert curtail" : ""}">${escapeHtml(statusText)} · Click to inspect</div>` : `<div class="popup-sub">Click to inspect boundary</div>`}`
       )
       .addTo(map);
     return;
@@ -2429,9 +2470,13 @@ export function setStaticBoundaries(map, geojson) {
   );
 
   boundaryLabelPoints = new Map();
+  boundaryPropsById = new Map();
   for (const feat of rawBoundaryFeatures) {
     const id = feat.properties?.id;
     const pt = feat.properties?.label_point;
+    if (id) {
+      boundaryPropsById.set(id, feat.properties);
+    }
     if (id && Array.isArray(pt) && pt.length === 2) {
       boundaryLabelPoints.set(id, pt);
     }
@@ -2510,9 +2555,26 @@ export function updateBoundaryFlows(map, liveBoundaries) {
       severity = "normal";
     }
 
+    const enrichedProps = {
+      ...props,
+      kind: "constraint_boundary",
+      flow_mw: flowMw,
+      limit_mw: limitMw,
+      utilization_pct: utilPct,
+      is_over_limit: isOver,
+      over_limit_mw: overMw,
+      severity,
+      timestamp_utc: live?.timestamp_utc ?? null,
+    };
+    if (props.id) {
+      boundaryPropsById.set(props.id, enrichedProps);
+    }
+
     if (Array.isArray(props.label_point) && props.label_point.length === 2 && live) {
-      const el = document.createElement("div");
-      el.className = `boundary-pill ${severity} secondary`;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.dataset.boundaryId = props.id || "";
+      el.className = `boundary-pill ${severity} secondary${selectedBoundaryIdOnMap === props.id ? " active" : ""}`;
       const flowText = flowMw != null ? `${Math.round(flowMw).toLocaleString("en-GB")}` : "—";
       const limitText = limitMw != null ? `${Math.round(limitMw).toLocaleString("en-GB")}` : "—";
 
@@ -2523,13 +2585,27 @@ export function updateBoundaryFlows(map, liveBoundaries) {
           : "";
       el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span>${compactPct ? `<span class="boundary-pill-pct">${compactPct}</span>` : ""}`;
 
-      const tooltipNote = isOver
-        ? `Pre-BM forecast ${flowText} MW exceeds ${limitText} MW limit by +${Math.round(overMw).toLocaleString("en-GB")} MW (BM curtailment active)`
+      const ariaNote = isOver
+        ? `Pre-BM forecast ${flowText} MW exceeds ${limitText} MW limit by +${Math.round(overMw).toLocaleString("en-GB")} MW`
         : `${flowText} / ${limitText} MW (${utilPct != null ? Math.round(utilPct) + "%" : "—"})`;
-      el.title = `${props.name}: ${tooltipNote}`;
+      el.setAttribute("aria-label", `${props.name || props.id}: ${ariaNote}. Click to inspect.`);
       if (!currentBoundariesVisible) {
         el.style.display = "none";
       }
+
+      const hoverFeat = { properties: enrichedProps };
+      el.addEventListener("mouseenter", () => {
+        if (!currentGbActive || !currentBoundariesVisible) return;
+        showLineHoverPopup(map, props.label_point, hoverFeat);
+      });
+      el.addEventListener("mouseleave", () => {
+        if (hoverPopup) hoverPopup.remove();
+      });
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (hoverPopup) hoverPopup.remove();
+        onSelectBoundaryCallback?.(props.id);
+      });
 
       const marker = new maplibregl.Marker({ element: el, anchor: "center" })
         .setLngLat(props.label_point)
@@ -2539,15 +2615,7 @@ export function updateBoundaryFlows(map, liveBoundaries) {
 
     return {
       ...feat,
-      properties: {
-        ...props,
-        flow_mw: flowMw,
-        limit_mw: limitMw,
-        utilization_pct: utilPct,
-        is_over_limit: isOver,
-        over_limit_mw: overMw,
-        severity,
-      },
+      properties: enrichedProps,
     };
   });
 
