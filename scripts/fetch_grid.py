@@ -1708,42 +1708,52 @@ def allocate_gsp_demand(
     return result
 
 
-def solve_dc_power_flow(
+def solve_dc_power_flow_detailed(
     flow_model: dict[str, Any],
     stations: list[dict[str, Any]],
     interconnectors: list[dict[str, Any]],
     gsp_demand: dict[str, float],
-) -> dict[str, float]:
-    """Solve lossless DC power flow (B * theta = P) on the pre-baked GB Supergrid graph
-    using pure-stdlib Jacobi-preconditioned Conjugate Gradient.
+) -> dict[str, Any]:
+    """Solve lossless DC power flow (B * theta = P) on the pre-baked GB ETYS Supergrid
+    graph using pure-stdlib Jacobi-preconditioned Conjugate Gradient.
 
-    Returns `{str(edge_id): flow_mw}` for all non-virtual edges where positive flow_mw
-    means power flows from edge `u -> v` (matching `coords[0] -> coords[-1]`).
+    Returns a dict with:
+      - `corridor_flows`: `{str(edge_id): flow_mw}` for all non-virtual corridors
+      - `etys_site_flows`: `{site_id: [gen_mw, load_mw, net_mw, angle_deg]}`
+      - `flop_transfers`: top active inter-FLOP net MW transfers
+      - `pinch_points`: top highest-loaded transmission corridors (% thermal proxy)
     """
     buses = flow_model.get("buses") or []
     edges = flow_model.get("edges") or []
     n = len(buses)
+    empty_res: dict[str, Any] = {
+        "corridor_flows": {},
+        "etys_site_flows": {},
+        "flop_transfers": [],
+        "pinch_points": [],
+    }
     if n < 2 or not edges:
-        return {}
+        return empty_res
 
     station_bus: dict[str, int] = flow_model.get("station_bus") or {}
     gsp_bus: dict[str, int] = flow_model.get("gsp_bus") or {}
     ic_bus: dict[str, int] = flow_model.get("ic_bus") or {}
+    site_buses: dict[str, list[int]] = flow_model.get("site_buses") or {}
     slack_bus = int(flow_model.get("slack_bus") or 0)
     if not (0 <= slack_bus < n):
         slack_bus = 0
 
     # 1. Assemble nodal generation/interconnector injections and GSP demand sinks.
-    p = [0.0] * n
+    gen_bus = [0.0] * n
     for st in stations:
         b_idx = station_bus.get(st.get("id", ""))
         if b_idx is not None and 0 <= b_idx < n:
-            p[b_idx] += float(st.get("mw") or 0.0)
+            gen_bus[b_idx] += float(st.get("mw") or 0.0)
 
     for ic in interconnectors:
         b_idx = ic_bus.get(ic.get("fuel_type", ""))
         if b_idx is not None and 0 <= b_idx < n:
-            p[b_idx] += float(ic.get("mw") or 0.0)
+            gen_bus[b_idx] += float(ic.get("mw") or 0.0)
 
     load_bus = [0.0] * n
     for gsp_id, dem_mw in gsp_demand.items():
@@ -1753,15 +1763,15 @@ def solve_dc_power_flow(
 
     # Balance net transmission supply against aggregate GSP demand so unmapped/embedded
     # generation does not accumulate artificially at the single slack bus.
-    total_gen_ic = sum(p)
+    total_gen_ic = sum(gen_bus)
     total_gsp_load = sum(load_bus)
     if total_gsp_load > 1e-6 and total_gen_ic > 1e-6:
         load_scale = total_gen_ic / total_gsp_load
     else:
         load_scale = 1.0
 
-    for i in range(n):
-        p[i] -= load_bus[i] * load_scale
+    scaled_load = [load_bus[i] * load_scale for i in range(n)]
+    p = [gen_bus[i] - scaled_load[i] for i in range(n)]
 
     # 2. Build sparse weighted Laplacian B (adjacency + diagonal).
     adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
@@ -1813,7 +1823,7 @@ def solve_dc_power_flow(
         d = list(z)
         rz = sum(r[i] * z[i] for i in range(n))
         tol = 1e-6 * max(1.0, norm_b)
-        max_iter = max(250, n * 4)
+        max_iter = max(400, n * 5)
 
         for _ in range(max_iter):
             if rz <= 1e-24:
@@ -1852,8 +1862,12 @@ def solve_dc_power_flow(
                     d[i] = z[i] + beta * d[i]
             rz = rz_new
 
-    # 4. Compute branch active power flows f_uv = b_uv * (theta_u - theta_v).
+    # 4. Compute branch active power flows f_uv = b_uv * (theta_u - theta_v),
+    #    FLOP-to-FLOP net transfers, and thermal pinch points.
     corridor_flows: dict[str, float] = {}
+    flop_agg: dict[str, dict[str, Any]] = {}
+    pinch_candidates: list[dict[str, Any]] = []
+
     for e in edges:
         if e.get("virtual"):
             continue
@@ -1863,7 +1877,135 @@ def solve_dc_power_flow(
         flow_mw = round(b_val * (theta[u] - theta[v]), 1)
         corridor_flows[str(e["id"])] = flow_mw
 
-    return corridor_flows
+        bu = buses[u]
+        bv = buses[v]
+        mid_lon = round((float(bu[0]) + float(bv[0])) * 0.5, 4)
+        mid_lat = round((float(bu[1]) + float(bv[1])) * 0.5, 4)
+
+        cap_mw = float(e.get("cap_mw") or 0.0)
+        kv = int(e.get("kv") or 0)
+        abs_mw = abs(flow_mw)
+        u_site = str(e.get("u_site") or "")
+        v_site = str(e.get("v_site") or "")
+        if cap_mw > 0 and u_site != v_site and kv >= 275 and abs_mw >= 100.0:
+            load_pct = round(100.0 * abs_mw / cap_mw, 1)
+            pinch_candidates.append(
+                {
+                    "edge_id": int(e["id"]),
+                    "name": str(e.get("name") or f"Corridor {e['id']}"),
+                    "u_site": e.get("u_site", ""),
+                    "v_site": e.get("v_site", ""),
+                    "kv": kv,
+                    "circuits": int(e.get("circuits") or 1),
+                    "flow_mw": flow_mw,
+                    "cap_mw": int(cap_mw),
+                    "load_pct": load_pct,
+                    "hvdc": bool(e.get("hvdc", False)),
+                    "flop_pair": str(e.get("flop_pair") or ""),
+                    "lat": mid_lat,
+                    "lon": mid_lon,
+                }
+            )
+
+        if e.get("inter_flop") and e.get("flop_pair"):
+            fp_raw = str(e["flop_pair"])
+            parts = [s.strip() for s in fp_raw.replace(",", "–").split("–") if s.strip()]
+            if len(parts) == 2 and parts[0] != parts[1]:
+                fa, fb = parts[0], parts[1]
+                # Canonical alphabetical key for aggregation; sign keeps consistent direction
+                if fa < fb:
+                    canon_key = f"{fa}–{fb}"
+                    dir_mw = flow_mw
+                    f1, f2 = fa, fb
+                else:
+                    canon_key = f"{fb}–{fa}"
+                    dir_mw = -flow_mw
+                    f1, f2 = fb, fa
+                agg = flop_agg.get(canon_key)
+                if agg is None:
+                    flop_agg[canon_key] = {
+                        "f1": f1,
+                        "f2": f2,
+                        "mw": dir_mw,
+                        "circuits": int(e.get("circuits") or 1),
+                        "lat_sum": mid_lat,
+                        "lon_sum": mid_lon,
+                        "cnt": 1,
+                    }
+                else:
+                    agg["mw"] += dir_mw
+                    agg["circuits"] += int(e.get("circuits") or 1)
+                    agg["lat_sum"] += mid_lat
+                    agg["lon_sum"] += mid_lon
+                    agg["cnt"] += 1
+
+    # Top 15 congested corridors ranked by loading % (tie-broken by |MW|)
+    pinch_candidates.sort(key=lambda x: (-x["load_pct"], -abs(x["flow_mw"])))
+    pinch_points = pinch_candidates[:15]
+
+    # Top 16 active inter-FLOP transfers oriented positive (from_flop -> to_flop)
+    flop_transfers: list[dict[str, Any]] = []
+    for agg in flop_agg.values():
+        net = round(agg["mw"], 1)
+        if abs(net) < 15.0:
+            continue
+        if net >= 0:
+            from_f, to_f, mw = agg["f1"], agg["f2"], net
+        else:
+            from_f, to_f, mw = agg["f2"], agg["f1"], abs(net)
+        flop_transfers.append(
+            {
+                "pair": f"{from_f} → {to_f}",
+                "from_flop": from_f,
+                "to_flop": to_f,
+                "mw": round(mw, 1),
+                "circuits": agg["circuits"],
+                "lat": round(agg["lat_sum"] / agg["cnt"], 4),
+                "lon": round(agg["lon_sum"] / agg["cnt"], 4),
+            }
+        )
+    flop_transfers.sort(key=lambda x: -x["mw"])
+    flop_transfers = flop_transfers[:16]
+
+    # Compact per-site live summary `[gen_mw, load_mw, net_mw, angle_deg]`
+    # Scale dimensionless solver angle to approximate physical degrees (0° at slack bus)
+    max_abs_theta = max((abs(t) for t in theta), default=1.0)
+    deg_scale = (35.0 / max_abs_theta) if max_abs_theta > 1e-6 else 0.0
+    etys_site_flows: dict[str, list[float]] = {}
+    for site_id, b_list in site_buses.items():
+        if not b_list:
+            continue
+        s_gen = sum(gen_bus[i] for i in b_list if 0 <= i < n)
+        s_load = sum(load_bus[i] for i in b_list if 0 <= i < n)
+        s_net = sum(p[i] for i in b_list if 0 <= i < n)
+        # Primary bus (index 0 in b_list) holds the highest-voltage busbar angle
+        prim_i = b_list[0]
+        s_ang = theta[prim_i] * deg_scale if 0 <= prim_i < n else 0.0
+        etys_site_flows[site_id] = [
+            round(s_gen, 1),
+            round(s_load, 1),
+            round(s_net, 1),
+            round(s_ang, 1),
+        ]
+
+    return {
+        "corridor_flows": corridor_flows,
+        "etys_site_flows": etys_site_flows,
+        "flop_transfers": flop_transfers,
+        "pinch_points": pinch_points,
+    }
+
+
+def solve_dc_power_flow(
+    flow_model: dict[str, Any],
+    stations: list[dict[str, Any]],
+    interconnectors: list[dict[str, Any]],
+    gsp_demand: dict[str, float],
+) -> dict[str, float]:
+    """Backwards-compatible wrapper returning `{str(edge_id): flow_mw}`."""
+    return solve_dc_power_flow_detailed(
+        flow_model, stations, interconnectors, gsp_demand
+    )["corridor_flows"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2154,15 +2296,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Warning: GSP demand allocation failed ({exc}).", file=sys.stderr)
 
     corridor_flows: dict[str, float] = {}
+    etys_site_flows: dict[str, list[float]] = {}
+    flop_transfers: list[dict[str, Any]] = []
+    pinch_points: list[dict[str, Any]] = []
     if FLOW_MODEL_STATIC_PATH.exists() and stations:
         try:
             flow_model = json.loads(FLOW_MODEL_STATIC_PATH.read_text(encoding="utf-8"))
-            corridor_flows = solve_dc_power_flow(
+            dc_res = solve_dc_power_flow_detailed(
                 flow_model,
                 stations,
                 fuel_mix.get("interconnectors") or [],
                 gsp_demand,
             )
+            corridor_flows = dc_res["corridor_flows"]
+            etys_site_flows = dc_res["etys_site_flows"]
+            flop_transfers = dc_res["flop_transfers"]
+            pinch_points = dc_res["pinch_points"]
             if not corridor_flows:
                 corridor_flows, _, fb_cf = apply_section_fallback(
                     {}, "empty", get_prev_live(), ("corridor_flows",)
@@ -2210,6 +2359,9 @@ def main(argv: list[str] | None = None) -> int:
         "dno_carbon": dno_carbon,
         "gsp_demand": gsp_demand,
         "corridor_flows": corridor_flows,
+        "etys_site_flows": etys_site_flows,
+        "flop_transfers": flop_transfers,
+        "pinch_points": pinch_points,
         "stations": stations,
         "meta": {
             "source_status": source_status,

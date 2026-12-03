@@ -1,0 +1,23 @@
+{
+  "notes": "Audit overrides reconciling MASCOPF/FES-2022 coordinates with verified GB substation locations.",
+  "overrides": {
+    "DUNH1": {
+      "lat": 55.3313,
+      "lon": -4.2615,
+      "name": "Dunhill",
+      "reason": "Missing coordinates in source CSV; interpolated on 132 kV corridor between New Cumnock (NECU1) and Blackhill (BLAH1)."
+    },
+    "SANX": {
+      "lat": 55.844,
+      "lon": -4.2605,
+      "name": "St Andrews Cross",
+      "reason": "FES-2022 placed St Andrews Cross (Glasgow GSP) in St Andrews, Fife (106 km error); preserved verified Glasgow coordinates."
+    },
+    "LINM": {
+      "lat": 55.6716,
+      "lon": -3.8266,
+      "name": "Linnmill",
+      "reason": "FES-2022 placed Linnmill (FLOP S6, directly connected to Coalburn) 37 km NW in Clydebank; preserved verified South Lanarkshire coordinates."
+    }
+  }
+}

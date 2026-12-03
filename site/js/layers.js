@@ -42,9 +42,13 @@ export const FUEL_LABELS = {
 const STATIONS_SOURCE = "stations";
 const GRID_STATIC_SOURCE = "grid-lines-static";
 const SUBTX_132KV_SOURCE = "subtx-132kv-static";
+const SUBTX_132KV_FLOW_SOURCE = "subtx-132kv-flows-live";
+const SUBTX_INFERRED_SOURCE = "subtx-inferred-static";
 const CORRIDOR_FLOWS_SOURCE = "corridor-flows-live";
 const GSPS_SOURCE = "gsps-live";
+const ETYS_SUBS_SOURCE = "etys-subs-live";
 const PRIMARY_SUBS_SOURCE = "primary-subs-static";
+const PRIMARY_FEEDERS_SOURCE = "primary-feeders-static";
 const PRIMARY_LINK_SOURCE = "primary-parent-link";
 const IC_LIVE_SOURCE = "interconnectors-live";
 const BOUNDARIES_SOURCE = "boundaries-live";
@@ -55,7 +59,15 @@ const LAYER_DNO_OUTLINE = "dno-carbon-outline";
 const LAYER_DNO_SELECTED = "dno-selected-outline";
 
 const LAYER_132KV_DSO = "grid-132kv-dso";
+const LAYER_132KV_DSO_ANIM = "grid-132kv-dso-flow-anim";
 const LAYER_132KV_SCOTLAND = "grid-132kv-scotland";
+const LAYER_132KV_SCOTLAND_ANIM = "grid-132kv-scotland-flow-anim";
+const LAYER_132KV_BRIDGES = "grid-132kv-healed-bridges";
+const LAYER_132KV_BRIDGES_ANIM = "grid-132kv-healed-bridges-anim";
+const LAYER_UG_CONES = "grid-132kv-ug-cones";
+const LAYER_UG_PULSES = "grid-132kv-ug-pulses";
+const LAYER_PRIMARY_CONES = "grid-primary-cones";
+const LAYER_PRIMARY_PULSES = "grid-primary-pulses";
 const LAYER_275KV = "grid-275kv";
 const LAYER_400KV_GLOW = "grid-400kv-glow";
 const LAYER_400KV = "grid-400kv";
@@ -74,6 +86,10 @@ const LAYER_BOUNDARIES_PRIMARY = "boundaries-primary-line";
 
 const LAYER_GSPS_SELECTED = "gsps-selected-ring";
 const LAYER_GSPS = "gsps-symbols";
+const LAYER_ETYS_SELECTED = "etys-selected-ring";
+const LAYER_ETYS_400 = "etys-400kv-symbols";
+const LAYER_ETYS_275 = "etys-275kv-symbols";
+const LAYER_ETYS_132 = "etys-132kv-symbols";
 const LAYER_PRIMARY_LINK = "primary-parent-link-line";
 const LAYER_PRIMARY_SELECTED = "primary-selected-ring";
 const LAYER_PRIMARY_SUBS = "primary-subs-symbols";
@@ -131,12 +147,17 @@ const DASH_SEQUENCE_GRID = [
 let hoverPopup = null;
 let layersInitialized = false;
 let rawGridFeatures = [];
+let rawSubtx132Features = [];
 let rawInterconnectorFeatures = [];
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
 let rawFlowSegments = [];
+let rawSubtxSegments = [];
 let rawFlowEdgesById = new Map();
 let rawGspList = [];
+let rawGspById = new Map();
+let rawEtysSiteList = [];
+let currentGspsVisible = true;
 let interconnectorMidpoints = new Map();
 let boundaryLabelPoints = new Map();
 let interconnectorMarkers = [];
@@ -254,6 +275,40 @@ function createSubstationSquareImage(fillColor, size = 18, withCore = true) {
     ctx.fillStyle = "#0b0f17";
     ctx.fillRect(size / 2 - 2, size / 2 - 2, 4, 4);
   }
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
+}
+
+function createEtysHexImage(fillColor, size = 22) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2 - 2.4;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (Math.PI / 3) * i - Math.PI / 6;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = "#0b0f17";
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(1.8, size * 0.11), 0, Math.PI * 2);
+  ctx.fillStyle = "#0b0f17";
+  ctx.fill();
 
   const imgData = ctx.getImageData(0, 0, size, size);
   return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
@@ -439,6 +494,41 @@ function startFlowAnimationLoop(map) {
             DASH_SEQUENCE_GRID[gridStep]
           );
         }
+        if (map.getLayer(LAYER_132KV_SCOTLAND_ANIM)) {
+          map.setPaintProperty(
+            LAYER_132KV_SCOTLAND_ANIM,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
+        if (map.getLayer(LAYER_132KV_DSO_ANIM)) {
+          map.setPaintProperty(
+            LAYER_132KV_DSO_ANIM,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
+        if (map.getLayer(LAYER_132KV_BRIDGES_ANIM)) {
+          map.setPaintProperty(
+            LAYER_132KV_BRIDGES_ANIM,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
+        if (map.getLayer(LAYER_UG_PULSES)) {
+          map.setPaintProperty(
+            LAYER_UG_PULSES,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
+        if (map.getLayer(LAYER_PRIMARY_PULSES)) {
+          map.setPaintProperty(
+            LAYER_PRIMARY_PULSES,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
       }
     }
     animFrameId = requestAnimationFrame(tick);
@@ -449,7 +539,14 @@ function startFlowAnimationLoop(map) {
 
 export function initGridAndStationLayers(
   map,
-  { onSelectStation, onSelectDsoRegion, onSelectGsp, onSelectPrimarySub, onClearSelection }
+  {
+    onSelectStation,
+    onSelectDsoRegion,
+    onSelectGsp,
+    onSelectEtysSub,
+    onSelectPrimarySub,
+    onClearSelection,
+  }
 ) {
   if (layersInitialized) return;
 
@@ -465,6 +562,15 @@ export function initGridAndStationLayers(
   if (!map.hasImage("gsp-diamond")) {
     map.addImage("gsp-diamond", createGspDiamondImage("#e879f9", "#0b0f17"));
   }
+  if (!map.hasImage("etys-hex-400")) {
+    map.addImage("etys-hex-400", createEtysHexImage("#38bdf8", 22));
+  }
+  if (!map.hasImage("etys-hex-275")) {
+    map.addImage("etys-hex-275", createEtysHexImage("#a78bfa", 20));
+  }
+  if (!map.hasImage("etys-hex-132")) {
+    map.addImage("etys-hex-132", createEtysHexImage("#2dd4bf", 18));
+  }
   if (!map.hasImage("sub-bsp-square")) {
     map.addImage("sub-bsp-square", createSubstationSquareImage("#14b8a6", 18, true));
   }
@@ -477,6 +583,14 @@ export function initGridAndStationLayers(
     data: { type: "FeatureCollection", features: [] },
   });
   map.addSource(SUBTX_132KV_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(SUBTX_132KV_FLOW_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(SUBTX_INFERRED_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -504,7 +618,15 @@ export function initGridAndStationLayers(
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
+  map.addSource(PRIMARY_FEEDERS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
   map.addSource(GSPS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(ETYS_SUBS_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -550,7 +672,125 @@ export function initGridAndStationLayers(
     },
   });
 
-  // --- 132 kV Sub-Transmission (DSO England & Wales) & Scottish 132 kV Transmission ---
+  // --- 132 kV Sub-Transmission (DSO England & Wales), Healed Gaps & Underground Cones ---
+
+  // Nearly transparent tapered cones illustrating underground 132 kV cables in city centres
+  map.addLayer({
+    id: LAYER_UG_CONES,
+    type: "fill",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 7.4,
+    filter: ["==", ["get", "kind"], "underground_cone"],
+    paint: {
+      "fill-color": "#2dd4bf",
+      "fill-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        7.4, 0.0,
+        8.4, 0.12,
+        10.8, 0.18,
+      ],
+    },
+  });
+
+  // Soft blurred pulse gliding down each underground cone centreline (GSP -> unwired urban BSP)
+  map.addLayer({
+    id: LAYER_UG_PULSES,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 7.4,
+    filter: ["==", ["get", "kind"], "underground_pulse"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#5eead4",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7.4, 1.4, 10.5, 2.4],
+      "line-blur": 0.9,
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        7.4, 0.0,
+        8.4, 0.52,
+        10.8, 0.76,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  // Slender translucent 66/33 kV primary feeder cones & soft pulses (BSP/GSP -> Primary Substation, zoom 9.6+)
+  map.addLayer({
+    id: LAYER_PRIMARY_CONES,
+    type: "fill",
+    source: PRIMARY_FEEDERS_SOURCE,
+    minzoom: 9.4,
+    filter: ["==", ["get", "kind"], "primary_cone"],
+    paint: {
+      "fill-color": "#5eead4",
+      "fill-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        9.4, 0.0,
+        10.3, 0.08,
+        12.2, 0.13,
+      ],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_PRIMARY_PULSES,
+    type: "line",
+    source: PRIMARY_FEEDERS_SOURCE,
+    minzoom: 9.4,
+    filter: ["==", ["get", "kind"], "primary_pulse"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#99f6e4",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 9.4, 0.95, 12.0, 1.75],
+      "line-blur": 0.75,
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        9.4, 0.0,
+        10.3, 0.4,
+        12.2, 0.64,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  // Subtle dashed bridge snippets healing tiny OSM 132 kV recording gaps (<= 1.2 km)
+  map.addLayer({
+    id: LAYER_132KV_BRIDGES,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 7.0,
+    filter: ["==", ["get", "kind"], "healed_bridge"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#2dd4bf",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.55, 10, 1.05, 13, 1.7],
+      "line-dasharray": [2.5, 2.5],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.38, 10.5, 0.62],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_132KV_BRIDGES_ANIM,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 7.2,
+    filter: ["==", ["get", "kind"], "healed_bridge"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#99f6e4",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 0.85, 10.5, 1.45],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.48, 10.5, 0.72],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
 
   map.addLayer({
     id: LAYER_132KV_DSO,
@@ -566,6 +806,35 @@ export function initGridAndStationLayers(
   });
 
   map.addLayer({
+    id: LAYER_132KV_DSO_ANIM,
+    type: "line",
+    source: SUBTX_132KV_FLOW_SOURCE,
+    minzoom: 7.2,
+    filter: ["==", ["get", "role"], "dso_subtransmission"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#99f6e4",
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        5, 0.85,
+        35, 1.4,
+        120, 2.2,
+      ],
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        7.2, 0.0,
+        8.2, 0.58,
+        10.5, 0.82,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  map.addLayer({
     id: LAYER_132KV_SCOTLAND,
     type: "line",
     source: SUBTX_132KV_SOURCE,
@@ -575,6 +844,35 @@ export function initGridAndStationLayers(
       "line-color": "#67e8f9",
       "line-width": ["interpolate", ["linear"], ["zoom"], 5.5, 0.6, 8, 1.15, 11, 1.9],
       "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.0, 0.15, 6.2, 0.48, 8.5, 0.72],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_132KV_SCOTLAND_ANIM,
+    type: "line",
+    source: SUBTX_132KV_FLOW_SOURCE,
+    minzoom: 6.0,
+    filter: ["==", ["get", "role"], "transmission_scotland"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#cffafe",
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        10, 0.95,
+        60, 1.6,
+        160, 2.4,
+      ],
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6.0, 0.0,
+        7.0, 0.58,
+        9.5, 0.84,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
   });
 
@@ -919,6 +1217,72 @@ export function initGridAndStationLayers(
     },
   });
 
+  // --- ETYS 400/275/132 kV Transmission Substations (Zoom-Tiered Supergrid Hubs) ---
+
+  map.addLayer({
+    id: LAYER_ETYS_SELECTED,
+    type: "circle",
+    source: ETYS_SUBS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 11, 10, 16],
+      "circle-color": "rgba(56, 189, 248, 0.24)",
+      "circle-stroke-color": "#f8fafc",
+      "circle-stroke-width": 2.2,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ETYS_132,
+    type: "symbol",
+    source: ETYS_SUBS_SOURCE,
+    minzoom: 7.6,
+    filter: ["all", ["<", ["get", "max_kv"], 275], ["==", ["get", "is_gsp"], 0]],
+    layout: {
+      "icon-image": "etys-hex-132",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.6, 0.48, 10.5, 0.78, 13.0, 0.96],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.6, 0.0, 8.3, 0.78, 10.5, 0.94],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ETYS_275,
+    type: "symbol",
+    source: ETYS_SUBS_SOURCE,
+    minzoom: 6.5,
+    filter: ["all", ["==", ["get", "max_kv"], 275], ["==", ["get", "is_gsp"], 0]],
+    layout: {
+      "icon-image": "etys-hex-275",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.5, 9.5, 0.82, 12.5, 1.0],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.0, 7.2, 0.82, 9.5, 0.96],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ETYS_400,
+    type: "symbol",
+    source: ETYS_SUBS_SOURCE,
+    minzoom: 5.8,
+    filter: ["all", [">=", ["get", "max_kv"], 400], ["==", ["get", "is_gsp"], 0]],
+    layout: {
+      "icon-image": "etys-hex-400",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 5.8, 0.52, 8.5, 0.84, 12.0, 1.04],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 5.8, 0.0, 6.5, 0.85, 9.0, 0.98],
+    },
+  });
+
   // --- Grid Supply Point (GSP) Demand Sink Markers ---
 
   map.addLayer({
@@ -1139,11 +1503,30 @@ export function initGridAndStationLayers(
     if (hoverPopup) hoverPopup.remove();
   });
 
+  // ETYS Transmission Substation hover
+  const etysLayers = [LAYER_ETYS_400, LAYER_ETYS_275, LAYER_ETYS_132];
+  for (const etysLayerId of etysLayers) {
+    map.on("mousemove", etysLayerId, (e) => {
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS],
+      });
+      if (higherHits.length) return;
+      map.getCanvas().style.cursor = "pointer";
+      const feat = e.features && e.features[0];
+      if (feat) showEtysSubHoverPopup(map, feat);
+    });
+
+    map.on("mouseleave", etysLayerId, () => {
+      map.getCanvas().style.cursor = "";
+      if (hoverPopup) hoverPopup.remove();
+    });
+  }
+
   // BSP (132 kV) & Primary Substation (66/33 kV) hover
   for (const subLayerId of [LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS]) {
     map.on("mousemove", subLayerId, (e) => {
       const higherHits = map.queryRenderedFeatures(e.point, {
-        layers: [LAYER_CIRCLES, LAYER_GSPS],
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers],
       });
       if (higherHits.length) return;
       map.getCanvas().style.cursor = "pointer";
@@ -1166,14 +1549,19 @@ export function initGridAndStationLayers(
     LAYER_CONSTRUCTION,
     LAYER_400KV,
     LAYER_275KV,
+    LAYER_132KV_SCOTLAND_ANIM,
     LAYER_132KV_SCOTLAND,
+    LAYER_132KV_DSO_ANIM,
     LAYER_132KV_DSO,
+    LAYER_132KV_BRIDGES,
+    LAYER_UG_PULSES,
+    LAYER_PRIMARY_PULSES,
   ];
 
   for (const layerId of hoverableLineLayers) {
     map.on("mousemove", layerId, (e) => {
       const pointHits = map.queryRenderedFeatures(e.point, {
-        layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
       });
       if (pointHits.length) return;
       map.getCanvas().style.cursor = "pointer";
@@ -1191,7 +1579,7 @@ export function initGridAndStationLayers(
   map.on("mousemove", LAYER_DNO_FILL, (e) => {
     if (currentDsoMode === "off") return;
     const higherHits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...hoverableLineLayers],
+      layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...hoverableLineLayers],
     });
     if (higherHits.length) return;
     map.getCanvas().style.cursor = "pointer";
@@ -1222,10 +1610,23 @@ export function initGridAndStationLayers(
     onSelectGsp?.(feat.properties.id);
   });
 
+  for (const etysLayerId of etysLayers) {
+    map.on("click", etysLayerId, (e) => {
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS],
+      });
+      if (higherHits.length) return;
+      const feat = e.features && e.features[0];
+      if (!feat || !feat.properties?.id) return;
+      e.originalEvent.stopPropagation();
+      onSelectEtysSub?.(feat.properties.id);
+    });
+  }
+
   for (const subLayerId of [LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS]) {
     map.on("click", subLayerId, (e) => {
       const higherHits = map.queryRenderedFeatures(e.point, {
-        layers: [LAYER_CIRCLES, LAYER_GSPS],
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers],
       });
       if (higherHits.length) return;
       const feat = e.features && e.features[0];
@@ -1237,7 +1638,7 @@ export function initGridAndStationLayers(
 
   map.on("click", (e) => {
     const pointHits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_CIRCLES, LAYER_GSPS, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+      layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
     });
     if (pointHits.length) return;
 
@@ -1295,6 +1696,34 @@ function showStationHoverPopup(map, feature) {
          <span class="popup-mw">${escapeHtml(formatSignedMW(props.mw))}${statusTag}</span>
        </div>
        ${extras.join("")}`
+    )
+    .addTo(map);
+}
+
+function showEtysSubHoverPopup(map, feature) {
+  const props = feature.properties || {};
+  const coords = feature.geometry.coordinates.slice();
+  const maxKv = Number(props.max_kv || 132);
+  const swatch = maxKv >= 400 ? "#38bdf8" : maxKv >= 275 ? "#a78bfa" : "#2dd4bf";
+  const netMw = Number(props.net_mw || 0);
+  const netLabel =
+    Math.abs(netMw) >= 1
+      ? `${netMw > 0 ? "+" : "−"}${Math.round(Math.abs(netMw)).toLocaleString("en-GB")} MW net`
+      : "Transit hub";
+  const flopTag = props.minor_flop ? ` · FLOP ${escapeHtml(props.minor_flop)}` : "";
+
+  hoverPopup
+    .setLngLat(coords)
+    .setHTML(
+      `<div class="popup-name">${escapeHtml(props.name)} <span style="opacity:0.65;font-weight:500;">(${escapeHtml(props.id)})</span></div>
+       <div class="popup-meta">
+         <span class="fuel-swatch" style="background:${swatch}"></span>
+         <span>${maxKv} kV ETYS Substation${flopTag}</span>
+         <span class="popup-mw">${escapeHtml(netLabel)}</span>
+       </div>
+       <div class="popup-meta" style="margin-top:2px;font-size:11px;opacity:0.8;">
+         ${Number(props.circuit_count || 0)} connected corridor${Number(props.circuit_count || 0) === 1 ? "" : "s"} · Click to inspect flows
+       </div>`
     )
     .addTo(map);
 }
@@ -1446,6 +1875,90 @@ function showLineHoverPopup(map, lngLat, feature) {
     return;
   }
 
+  if (props.kind === "subtx_flow") {
+    const absMw = Math.round(Number(props.abs_mw || 0));
+    const isEtys = props.method === "etys";
+    const isTraced = props.method === "traced";
+    const isScot = props.role === "transmission_scotland";
+    const color = isScot ? "#67e8f9" : "#2dd4bf";
+    const roleLabel = isScot ? "132 kV Transmission (Scotland)" : "132 kV DSO Sub-Transmission";
+    const subNote = isEtys
+      ? "ETYS 688-bus DC power flow estimate"
+      : isTraced
+        ? `Wire-traced 132 kV feeder from ${escapeHtml(props.gsp_name || props.gsp_id || "parent")} GSP`
+        : `Illustrative radial step-down from ${escapeHtml(props.gsp_name || props.gsp_id || "nearest")} GSP → downstream BSPs`;
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.name || "132 kV Circuit")}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${roleLabel}</span>
+           <span class="popup-mw">~${absMw.toLocaleString("en-GB")} MW</span>
+         </div>
+         <div class="popup-sub">${subNote}</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.kind === "healed_bridge") {
+    const distM = Number(props.dist_m || 0);
+    const gspLabel = props.gsp_name || props.gsp_id || "";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">Stitched 132 kV Gap (${distM} m)</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:#2dd4bf"></span>
+           <span>Inferred short crossing / yard bridge</span>
+         </div>
+         <div class="popup-sub">${gspLabel ? `Connected to ${escapeHtml(gspLabel)} GSP feeder` : "Bridged tiny OSM recording gap"}</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.kind === "underground_pulse" || props.kind === "underground_cone") {
+    const gspName = props.gsp_name || props.gsp_id || "Parent";
+    const bspName = props.bsp_name || "BSP";
+    const distKm = props.dist_km != null ? `${Number(props.dist_km).toFixed(1)} km` : "";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">Underground 132 kV Corridor (Est.)</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:#5eead4"></span>
+           <span>${escapeHtml(gspName)} GSP → ${escapeHtml(bspName)}</span>
+           ${distKm ? `<span class="popup-mw">${escapeHtml(distKm)}</span>` : ""}
+         </div>
+         <div class="popup-sub">Illustrative buried urban cable direction (exact street route not in OSM)</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.kind === "primary_pulse" || props.kind === "primary_cone") {
+    const upName = props.upstream_name || "Upstream";
+    const upTag = props.upstream_kind === "bsp" ? "132 kV BSP" : "GSP";
+    const primName = props.primary_name || "Primary Substation";
+    const kvLabel = props.kv ? `${props.kv} kV` : "33/66 kV";
+    const distKm = props.dist_km != null ? `${Number(props.dist_km).toFixed(1)} km` : "";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">Inferred ${escapeHtml(kvLabel)} Primary Feeder</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:#99f6e4"></span>
+           <span>${escapeHtml(upName)} (${upTag}) → ${escapeHtml(primName)}</span>
+           ${distKm ? `<span class="popup-mw">${escapeHtml(distKm)}</span>` : ""}
+         </div>
+         <div class="popup-sub">Illustrative distribution feeder corridor (buried/local route not in OSM)</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
   let badge = "Transmission";
   let color = "#38bdf8";
   if (props.layer === "400kv") {
@@ -1509,7 +2022,16 @@ export function setStaticGridLines(map, geojson) {
 
 export function setStatic132kvLines(map, geojson) {
   if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  rawSubtx132Features = geojson.features;
   const src = map.getSource(SUBTX_132KV_SOURCE);
+  if (src) {
+    src.setData(geojson);
+  }
+}
+
+export function setStaticSubtxInferred(map, geojson) {
+  if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  const src = map.getSource(SUBTX_INFERRED_SOURCE);
   if (src) {
     src.setData(geojson);
   }
@@ -1517,6 +2039,7 @@ export function setStatic132kvLines(map, geojson) {
 
 export function setStaticFlowModel(flowModel) {
   rawFlowSegments = Array.isArray(flowModel?.segments) ? flowModel.segments : [];
+  rawSubtxSegments = Array.isArray(flowModel?.subtx_segments) ? flowModel.subtx_segments : [];
   rawFlowEdgesById = new Map(
     (Array.isArray(flowModel?.edges) ? flowModel.edges : []).map((e) => [e.id, e])
   );
@@ -1524,6 +2047,50 @@ export function setStaticFlowModel(flowModel) {
 
 export function setStaticGsps(gspsPayload) {
   rawGspList = Array.isArray(gspsPayload?.gsps) ? gspsPayload.gsps : [];
+  rawGspById = new Map(rawGspList.map((g) => [g.id, g]));
+}
+
+export function setStaticEtysSubs(etysPayload) {
+  rawEtysSiteList = Array.isArray(etysPayload?.sites) ? etysPayload.sites : [];
+}
+
+export function updateEtysSubsLayer(map, etysSiteFlowsMap) {
+  if (!layersInitialized || !rawEtysSiteList.length) return;
+  const flows = etysSiteFlowsMap || {};
+  const features = rawEtysSiteList
+    .filter((s) => typeof s.lat === "number" && typeof s.lon === "number")
+    .map((s) => {
+      const f = Array.isArray(flows[s.id]) ? flows[s.id] : [0, 0, 0, 0];
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [s.lon, s.lat],
+        },
+        properties: {
+          id: s.id,
+          name: s.name || s.id,
+          max_kv: Number(s.max_kv || 132),
+          minor_flop: s.minor_flop || "",
+          is_gsp: s.is_gsp ? 1 : 0,
+          circuit_count: Array.isArray(s.circuits) ? s.circuits.length : 0,
+          gen_mw: Number(f[0] || 0),
+          load_mw: Number(f[1] || 0),
+          net_mw: Number(f[2] || 0),
+          angle_deg: Number(f[3] || 0),
+        },
+      };
+    });
+
+  const src = map.getSource(ETYS_SUBS_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features });
+  }
+}
+
+export function setSelectedEtysSubOnMap(map, siteId) {
+  if (!layersInitialized) return;
+  map.setFilter(LAYER_ETYS_SELECTED, ["==", ["get", "id"], siteId || ""]);
 }
 
 function approxPolylineLenDeg(coords) {
@@ -1602,6 +2169,74 @@ export function updateCorridorFlows(map, corridorFlowsMap) {
   }
 }
 
+export function update132kvFlows(map, corridorFlowsMap, gspDemandMap) {
+  if (!layersInitialized || !rawSubtx132Features.length || !rawSubtxSegments.length) return;
+  const cFlows = corridorFlowsMap || {};
+  const gDem = gspDemandMap || {};
+  const features = [];
+
+  for (const seg of rawSubtxSegments) {
+    const [fi, pi, mode, refId, sign, share] = seg;
+    const subFeat = rawSubtx132Features[fi];
+    if (!subFeat || !subFeat.geometry) continue;
+    const geom = subFeat.geometry;
+    let rawCoords = null;
+    if (geom.type === "LineString" && pi === 0) {
+      rawCoords = geom.coordinates;
+    } else if (geom.type === "MultiLineString") {
+      rawCoords = geom.coordinates?.[pi] || null;
+    }
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue;
+
+    let flowMw = 0;
+    let directedSign = Number(sign || 1);
+    let gspName = "";
+    let gspId = "";
+    let method = "radial";
+    if (mode === "e") {
+      const edgeMw = Number(cFlows[String(refId)] ?? 0);
+      flowMw = edgeMw * Number(share || 1);
+      directedSign = edgeMw * Number(sign || 1);
+      method = "etys";
+    } else {
+      gspId = String(refId || "");
+      const gspMw = Number(gDem[gspId] ?? 0);
+      flowMw = gspMw * Number(share || 0.2);
+      directedSign = Number(sign || 1);
+      gspName = rawGspById.get(gspId)?.name || gspId;
+      method = mode === "t" ? "traced" : "radial";
+    }
+
+    const absMw = Math.abs(flowMw);
+    if (absMw < 3) continue;
+
+    const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
+    const props = subFeat.properties || {};
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+      properties: {
+        id: `132-${fi}-${pi}`,
+        kind: "subtx_flow",
+        role: props.role || "dso_subtransmission",
+        name: props.name && !/^\d+$/.test(String(props.name)) ? props.name : "132 kV Circuit",
+        method,
+        gsp_id: gspId,
+        gsp_name: gspName,
+        abs_mw: Math.round(absMw),
+      },
+    });
+  }
+
+  const src = map.getSource(SUBTX_132KV_FLOW_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features });
+  }
+}
+
 export function updateGspDemandLayer(map, gspDemandMap) {
   if (!layersInitialized || !rawGspList.length) return;
   const demandMap = gspDemandMap || {};
@@ -1632,29 +2267,123 @@ export function updateGspDemandLayer(map, gspDemandMap) {
   }
 }
 
+function buildTaperedConeRing(ux, uy, tx, ty, halfAngleDeg = 4.5, maxHalfWidthKm = 0.35) {
+  const cosLat = Math.max(0.35, Math.cos((((uy + ty) * 0.5) * Math.PI) / 180));
+  const dxKm = (tx - ux) * 111.32 * cosLat;
+  const dyKm = (ty - uy) * 111.32;
+  const distKm = Math.hypot(dxKm, dyKm);
+  if (distKm < 0.2) return null;
+
+  const baseAng = Math.atan2(dyKm, dxKm);
+  const spread = Math.min((halfAngleDeg * Math.PI) / 180, Math.atan2(maxHalfWidthKm, distKm));
+  const ring = [[ux, uy]];
+  const steps = 4;
+  for (let k = 0; k <= steps; k += 1) {
+    const ang = baseAng - spread + (2 * spread * k) / steps;
+    const px = ux + (distKm * Math.cos(ang)) / (111.32 * cosLat);
+    const py = uy + (distKm * Math.sin(ang)) / 111.32;
+    ring.push([Number(px.toFixed(5)), Number(py.toFixed(5))]);
+  }
+  ring.push([ux, uy]);
+  return { ring, distKm };
+}
+
 export function setStaticPrimarySubs(map, primaryPayload) {
   if (!layersInitialized || !primaryPayload || !Array.isArray(primaryPayload.items)) return;
-  const features = primaryPayload.items.map((row) => ({
-    type: "Feature",
-    geometry: {
-      type: "Point",
-      coordinates: [row[9], row[8]],
-    },
-    properties: {
-      id: row[0],
-      name: row[1],
-      tier: row[2],
-      kv: row[3],
-      v_label: row[4],
-      op: row[5],
-      gsp_id: row[6],
-      dno_id: row[7],
-    },
-  }));
+  const bspById = new Map();
+  const features = primaryPayload.items.map((row) => {
+    if (row[2] === "bsp") {
+      bspById.set(Number(row[0]), { name: row[1], lon: row[9], lat: row[8] });
+    }
+    return {
+      type: "Feature",
+      geometry: {
+        type: "Point",
+        coordinates: [row[9], row[8]],
+      },
+      properties: {
+        id: row[0],
+        name: row[1],
+        tier: row[2],
+        kv: row[3],
+        v_label: row[4],
+        op: row[5],
+        gsp_id: row[6],
+        dno_id: row[7],
+        traced: row[10] ? 1 : 0,
+        parent_bsp_id: row[11] ?? null,
+      },
+    };
+  });
 
   const src = map.getSource(PRIMARY_SUBS_SOURCE);
   if (src) {
     src.setData({ type: "FeatureCollection", features });
+  }
+
+  // Generate slender translucent 66/33 kV primary feeder cones + outward pulse lines
+  const feederFeatures = [];
+  for (const row of primaryPayload.items) {
+    if (row[2] !== "primary") continue;
+    const primId = row[0];
+    const primName = row[1];
+    const kv = row[3];
+    const gspId = row[6];
+    const plat = Number(row[8]);
+    const plon = Number(row[9]);
+    const parentBspId = row[11] != null ? Number(row[11]) : null;
+
+    let upLon = null;
+    let upLat = null;
+    let upName = "";
+    let upKind = "gsp";
+    if (parentBspId != null && bspById.has(parentBspId)) {
+      const b = bspById.get(parentBspId);
+      upLon = b.lon;
+      upLat = b.lat;
+      upName = b.name;
+      upKind = "bsp";
+    } else if (gspId && rawGspById.has(gspId)) {
+      const g = rawGspById.get(gspId);
+      upLon = Number(g.lon);
+      upLat = Number(g.lat);
+      upName = g.name || gspId;
+      upKind = "gsp";
+    }
+    if (upLon == null || upLat == null) continue;
+
+    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 4.5, 0.35);
+    if (!cone || cone.distKm > 18.0) continue;
+
+    const commonProps = {
+      primary_id: primId,
+      primary_name: primName,
+      kv,
+      upstream_name: upName,
+      upstream_kind: upKind,
+      dist_km: Number(cone.distKm.toFixed(1)),
+    };
+    feederFeatures.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [cone.ring] },
+      properties: { ...commonProps, kind: "primary_cone" },
+    });
+    feederFeatures.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [upLon, upLat],
+          [plon, plat],
+        ],
+      },
+      properties: { ...commonProps, kind: "primary_pulse" },
+    });
+  }
+
+  const feederSrc = map.getSource(PRIMARY_FEEDERS_SOURCE);
+  if (feederSrc) {
+    feederSrc.setData({ type: "FeatureCollection", features: feederFeatures });
   }
 }
 
@@ -1783,28 +2512,16 @@ export function updateBoundaryFlows(map, liveBoundaries) {
 
     if (Array.isArray(props.label_point) && props.label_point.length === 2 && live) {
       const el = document.createElement("div");
-      el.className = `boundary-pill ${severity} ${isPrimary ? "primary" : "secondary"}`;
+      el.className = `boundary-pill ${severity} secondary`;
       const flowText = flowMw != null ? `${Math.round(flowMw).toLocaleString("en-GB")}` : "—";
       const limitText = limitMw != null ? `${Math.round(limitMw).toLocaleString("en-GB")}` : "—";
 
-      let pctBadge = "";
-      if (isOver) {
-        pctBadge = `<span class="boundary-pill-pct">Over +${(overMw / 1000).toFixed(1)}GW</span>`;
-      } else if (utilPct != null) {
-        pctBadge = `<span class="boundary-pill-pct">${Math.round(utilPct)}%</span>`;
-      }
-
-      if (isPrimary) {
-        el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span><span class="boundary-pill-val">${flowText}/${limitText} MW</span>${pctBadge}`;
-      } else {
-        // Lighter compact micro-pill for secondary boundaries
-        const compactPct = isOver
-          ? "Over limit"
-          : utilPct != null
-            ? `${Math.round(utilPct)}%`
-            : "";
-        el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span>${compactPct ? `<span class="boundary-pill-pct">${compactPct}</span>` : ""}`;
-      }
+      const compactPct = isOver
+        ? "Over limit"
+        : utilPct != null
+          ? `${Math.round(utilPct)}%`
+          : "";
+      el.innerHTML = `<span class="boundary-pill-id">${escapeHtml(props.short_label || props.id)}</span>${compactPct ? `<span class="boundary-pill-pct">${compactPct}</span>` : ""}`;
 
       const tooltipNote = isOver
         ? `Pre-BM forecast ${flowText} MW exceeds ${limitText} MW limit by +${Math.round(overMw).toLocaleString("en-GB")} MW (BM curtailment active)`
@@ -1907,6 +2624,7 @@ export function setGridLayerVisibility(
     kv275 = true,
     kv132 = true,
     gsps = true,
+    etysSubs = true,
     primarySubs = true,
     hvdc = true,
     construction = true,
@@ -1922,6 +2640,7 @@ export function setGridLayerVisibility(
   currentBoundariesVisible = boundaries;
   currentDsoMode = dsoMode;
   currentAnimateFlows = animateFlows;
+  currentGspsVisible = gsps;
 
   if (!gbActive && hoverPopup) {
     hoverPopup.remove();
@@ -1942,11 +2661,38 @@ export function setGridLayerVisibility(
   }
 
   setVis(LAYER_132KV_SCOTLAND, kv132);
+  setVis(LAYER_132KV_SCOTLAND_ANIM, kv132 && animateFlows);
   setVis(LAYER_132KV_DSO, kv132);
+  setVis(LAYER_132KV_DSO_ANIM, kv132 && animateFlows);
+  setVis(LAYER_132KV_BRIDGES, kv132);
+  setVis(LAYER_132KV_BRIDGES_ANIM, kv132 && animateFlows);
+  setVis(LAYER_UG_CONES, kv132);
+  setVis(LAYER_UG_PULSES, kv132 && animateFlows);
   setVis(LAYER_GSPS, gsps);
   setVis(LAYER_GSPS_SELECTED, gsps);
+  setVis(LAYER_ETYS_400, etysSubs);
+  setVis(LAYER_ETYS_275, etysSubs);
+  setVis(LAYER_ETYS_132, etysSubs);
+  setVis(LAYER_ETYS_SELECTED, etysSubs || gsps);
+  if (gbActive && etysSubs) {
+    // When GSP diamonds are visible, hide ETYS markers at GSP sites so icons never stack
+    // (clicking the GSP diamond opens the unified GSP + ETYS drawer). When GSPs are OFF,
+    // display all 477 ETYS substations.
+    const gspClause = gsps ? ["==", ["get", "is_gsp"], 0] : ["==", 1, 1];
+    if (map.getLayer(LAYER_ETYS_400)) {
+      map.setFilter(LAYER_ETYS_400, ["all", [">=", ["get", "max_kv"], 400], gspClause]);
+    }
+    if (map.getLayer(LAYER_ETYS_275)) {
+      map.setFilter(LAYER_ETYS_275, ["all", ["==", ["get", "max_kv"], 275], gspClause]);
+    }
+    if (map.getLayer(LAYER_ETYS_132)) {
+      map.setFilter(LAYER_ETYS_132, ["all", ["<", ["get", "max_kv"], 275], gspClause]);
+    }
+  }
   setVis(LAYER_BSP_SUBS, primarySubs);
   setVis(LAYER_PRIMARY_SUBS, primarySubs);
+  setVis(LAYER_PRIMARY_CONES, primarySubs);
+  setVis(LAYER_PRIMARY_PULSES, primarySubs && animateFlows);
   setVis(LAYER_PRIMARY_SELECTED, primarySubs);
   setVis(LAYER_PRIMARY_LINK, primarySubs);
 

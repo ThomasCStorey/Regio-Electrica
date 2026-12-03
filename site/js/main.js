@@ -9,27 +9,34 @@ import {
   initGridAndStationLayers,
   setGridLayerVisibility,
   setSelectedDsoRegionOnMap,
+  setSelectedEtysSubOnMap,
   setSelectedGspOnMap,
   setSelectedPrimarySubOnMap,
   setSelectedStationOnMap,
   setStatic132kvLines,
   setStaticBoundaries,
+  setStaticEtysSubs,
   setStaticFlowModel,
   setStaticGridLines,
   setStaticGsps,
   setStaticPrimarySubs,
+  setStaticSubtxInferred,
   setStationFilters,
+  update132kvFlows,
   updateBoundaryFlows,
   updateCorridorFlows,
   updateDnoCarbonLayer,
+  updateEtysSubsLayer,
   updateGspDemandLayer,
   updateInterconnectorFlows,
   updateStationData,
 } from "./layers.js";
 import {
+  getEuropeStationById,
   getEuropeZoneCenter,
   initEuropeLayers,
   setEuropeLayerState,
+  setSelectedEuropeStationOnMap,
   setSelectedEuropeZoneOnMap,
   setStaticEuropeAssets,
   updateEuropeLiveData,
@@ -39,7 +46,9 @@ import {
   formatRelativeTime,
   formatUtcStamp,
   renderDsoDrawer,
+  renderEtysSubDrawer,
   renderEuropeLeftPanel,
+  renderEuropeStationDrawer,
   renderEuropeStatusStrip,
   renderEuropeZoneDrawer,
   renderGspDrawer,
@@ -54,12 +63,16 @@ const HISTORY_DATA_URL = "./data/history.json";
 const EUROPE_LIVE_URL = "./data/europe_live.json";
 const GRID_LINES_URL = "./static/grid_lines.geojson";
 const SUBTX_132KV_URL = "./static/subtransmission_132kv.geojson";
+const SUBTX_INFERRED_URL = "./static/subtx_inferred.geojson";
 const BOUNDARIES_URL = "./static/boundaries.geojson";
 const GSPS_URL = "./static/gsps.json";
+const ETYS_SUBS_URL = "./static/etys_substations.json";
 const PRIMARY_SUBS_URL = "./static/primary_substations.json";
 const FLOW_MODEL_URL = "./static/flow_model.json";
 const EU_ZONES_URL = "./static/europe_zones.geojson";
 const EU_BORDERS_URL = "./static/europe_borders.geojson";
+const EU_GRID_URL = "./static/europe_grid.geojson";
+const EU_STATIONS_URL = "./static/europe_stations.json";
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 const GB_CENTER = [-2.5, 54.8];
 const GB_ZOOM = 5.3;
@@ -73,14 +86,19 @@ const state = {
   europeLiveData: null,
   gridGeoJson: null,
   subtx132GeoJson: null,
+  subtxInferredGeoJson: null,
   boundariesGeoJson: null,
   gspsData: null,
+  etysSubsData: null,
   primarySubsData: null,
   flowModelData: null,
   euZonesGeoJson: null,
   euBordersGeoJson: null,
+  euGridGeoJson: null,
+  euStationsData: null,
   stationsById: new Map(),
   gspsById: new Map(),
+  etysSubsById: new Map(),
   primarySubsById: new Map(),
   primarySubsByGsp: new Map(),
   activeFuel: null,
@@ -91,6 +109,7 @@ const state = {
     kv275: true,
     kv132: true,
     gsps: true,
+    etysSubs: true,
     primarySubs: true,
     hvdc: true,
     construction: true,
@@ -101,13 +120,17 @@ const state = {
   euLayers: {
     mode: "price", // "price" | "carbon" | "balance"
     showBorders: true,
+    showGrid: true,
+    showStations: true,
     animateFlows: true,
   },
   selectedStationId: null,
   selectedDsoRegionId: null,
   selectedGspId: null,
+  selectedEtysSubId: null,
   selectedPrimarySubId: null,
   selectedEuropeZoneId: null,
+  selectedEuropeStationId: null,
   mapLoaded: false,
 };
 
@@ -159,7 +182,9 @@ function selectStation(stationId) {
   state.selectedPrimarySubId = null;
   setSelectedDsoRegionOnMap(map, null);
   setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
+  state.selectedEtysSubId = null;
   const station = stationId ? state.stationsById.get(stationId) || null : null;
   setSelectedStationOnMap(map, station ? station.id : null);
   renderStationDrawer(drawerEl, drawerContentEl, station, {
@@ -172,13 +197,17 @@ function selectPrimarySub(subId) {
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
   state.selectedGspId = null;
+  state.selectedEtysSubId = null;
   setSelectedStationOnMap(map, null);
   setSelectedDsoRegionOnMap(map, null);
   setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
 
   const sub = subId != null ? state.primarySubsById.get(Number(subId)) || null : null;
   const parentGsp = sub?.gsp_id ? state.gspsById.get(sub.gsp_id) || null : null;
-  setSelectedPrimarySubOnMap(map, sub, parentGsp);
+  const parentBsp =
+    sub?.parent_bsp_id != null ? state.primarySubsById.get(Number(sub.parent_bsp_id)) || null : null;
+  setSelectedPrimarySubOnMap(map, sub, parentBsp || parentGsp);
 
   if (!sub) {
     closeStationDrawer(drawerEl);
@@ -192,6 +221,14 @@ function selectPrimarySub(subId) {
 
   renderPrimarySubDrawer(drawerEl, drawerContentEl, sub, parentGsp, parentGspDemand, dsoData, {
     onClose: () => selectPrimarySub(null),
+    parentBsp,
+    onSelectBsp: (bid) => {
+      const b = state.primarySubsById.get(Number(bid));
+      if (b) {
+        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
+      }
+      selectPrimarySub(bid);
+    },
     onSelectGsp: (gid) => {
       const g = state.gspsById.get(gid);
       if (g) {
@@ -203,13 +240,61 @@ function selectPrimarySub(subId) {
   });
 }
 
+function flyToAndSelectEtysSite(siteId) {
+  const site = siteId ? state.etysSubsById.get(siteId) || null : null;
+  if (!site) return;
+  map.flyTo({
+    center: [site.lon, site.lat],
+    zoom: Math.max(map.getZoom(), site.max_kv >= 275 ? 7.4 : 8.4),
+    duration: 650,
+  });
+  if (site.is_gsp && Array.isArray(site.gsp_ids) && site.gsp_ids.length && state.gspsById.has(site.gsp_ids[0])) {
+    selectGsp(site.gsp_ids[0]);
+  } else {
+    selectEtysSub(site.id);
+  }
+}
+
+function selectEtysSub(siteId) {
+  state.selectedEtysSubId = siteId;
+  state.selectedStationId = null;
+  state.selectedDsoRegionId = null;
+  state.selectedGspId = null;
+  state.selectedPrimarySubId = null;
+  setSelectedStationOnMap(map, null);
+  setSelectedDsoRegionOnMap(map, null);
+  setSelectedGspOnMap(map, null);
+  setSelectedPrimarySubOnMap(map, null, null);
+
+  const site = siteId ? state.etysSubsById.get(siteId) || null : null;
+  setSelectedEtysSubOnMap(map, site ? site.id : null);
+
+  if (!site) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const siteFlow = state.liveData?.etys_site_flows?.[site.id] || null;
+  const corridorFlows = state.liveData?.corridor_flows || {};
+  const dsoMeta =
+    site.dno_region_id != null ? getDnoRegionMetadata(site.dno_region_id) : null;
+
+  renderEtysSubDrawer(drawerEl, drawerContentEl, site, siteFlow, corridorFlows, dsoMeta, {
+    onClose: () => selectEtysSub(null),
+    onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
+    onSelectDsoRegion: (rid) => selectDsoRegion(rid),
+  });
+}
+
 function selectGsp(gspId) {
   state.selectedGspId = gspId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
+  state.selectedEtysSubId = null;
   state.selectedPrimarySubId = null;
   setSelectedStationOnMap(map, null);
   setSelectedDsoRegionOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   const gsp = gspId ? state.gspsById.get(gspId) || null : null;
   setSelectedGspOnMap(map, gsp ? gsp.id : null);
@@ -225,11 +310,17 @@ function selectGsp(gspId) {
       ? state.liveData?.dno_carbon?.[String(gsp.dno_region_id)] || null
       : null;
   const childSubs = state.primarySubsByGsp.get(gsp.id) || [];
+  const etysSite = gsp.etys_site_id ? state.etysSubsById.get(gsp.etys_site_id) || null : null;
+  const etysSiteFlow = etysSite ? state.liveData?.etys_site_flows?.[etysSite.id] || null : null;
 
   renderGspDrawer(drawerEl, drawerContentEl, gsp, demandMw, dsoData, {
     onClose: () => selectGsp(null),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
     childSubs,
+    etysSite,
+    etysSiteFlow,
+    corridorFlows: state.liveData?.corridor_flows || {},
+    onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectPrimarySub: (sid) => {
       const sub = state.primarySubsById.get(Number(sid));
       if (sub) {
@@ -249,9 +340,11 @@ function selectDsoRegion(regionId) {
   state.selectedDsoRegionId = regionId;
   state.selectedStationId = null;
   state.selectedGspId = null;
+  state.selectedEtysSubId = null;
   state.selectedPrimarySubId = null;
   setSelectedStationOnMap(map, null);
   setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedDsoRegionOnMap(map, regionId);
 
@@ -285,6 +378,8 @@ function selectDsoRegion(regionId) {
 
 function selectEuropeZone(zoneId) {
   state.selectedEuropeZoneId = zoneId;
+  state.selectedEuropeStationId = null;
+  setSelectedEuropeStationOnMap(map, null);
   setSelectedEuropeZoneOnMap(map, zoneId);
   if (!zoneId || !state.europeLiveData) {
     closeStationDrawer(drawerEl);
@@ -297,6 +392,34 @@ function selectEuropeZone(zoneId) {
   });
 }
 
+function selectEuropeStation(stationId) {
+  state.selectedEuropeStationId = stationId;
+  state.selectedEuropeZoneId = null;
+  setSelectedEuropeZoneOnMap(map, null);
+  setSelectedEuropeStationOnMap(map, stationId);
+  if (!stationId) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+  const st = getEuropeStationById(stationId);
+  if (!st) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+  const zones = Object.values(state.europeLiveData?.zones || {});
+  const parentZone =
+    zones.find((z) => String(z.country_code || "").toUpperCase() === String(st.cc || "").toUpperCase()) ||
+    null;
+  renderEuropeStationDrawer(drawerEl, drawerContentEl, st, parentZone, {
+    onClose: () => selectEuropeStation(null),
+    onSelectZone: (zid) => {
+      const c = getEuropeZoneCenter(zid);
+      if (c) map.flyTo({ center: c, zoom: Math.max(map.getZoom(), 4.8), duration: 650 });
+      selectEuropeZone(zid);
+    },
+  });
+}
+
 function setViewMode(mode) {
   if (mode !== "gb" && mode !== "europe") return;
   if (state.viewMode === mode) return;
@@ -306,13 +429,17 @@ function setViewMode(mode) {
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
   state.selectedGspId = null;
+  state.selectedEtysSubId = null;
   state.selectedPrimarySubId = null;
   state.selectedEuropeZoneId = null;
+  state.selectedEuropeStationId = null;
   setSelectedStationOnMap(map, null);
   setSelectedDsoRegionOnMap(map, null);
   setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedEuropeZoneOnMap(map, null);
+  setSelectedEuropeStationOnMap(map, null);
   closeStationDrawer(drawerEl);
 
   modeGbBtn?.classList.toggle("active", mode === "gb");
@@ -369,11 +496,17 @@ function syncMapData() {
   if (state.subtx132GeoJson) {
     setStatic132kvLines(map, state.subtx132GeoJson);
   }
+  if (state.subtxInferredGeoJson) {
+    setStaticSubtxInferred(map, state.subtxInferredGeoJson);
+  }
   if (state.boundariesGeoJson) {
     setStaticBoundaries(map, state.boundariesGeoJson);
   }
   if (state.gspsData) {
     setStaticGsps(state.gspsData);
+  }
+  if (state.etysSubsData) {
+    setStaticEtysSubs(state.etysSubsData);
   }
   if (state.primarySubsData) {
     setStaticPrimarySubs(map, state.primarySubsData);
@@ -382,7 +515,12 @@ function syncMapData() {
     setStaticFlowModel(state.flowModelData);
   }
   if (state.euZonesGeoJson && state.euBordersGeoJson) {
-    setStaticEuropeAssets(state.euZonesGeoJson, state.euBordersGeoJson);
+    setStaticEuropeAssets(
+      state.euZonesGeoJson,
+      state.euBordersGeoJson,
+      state.euGridGeoJson,
+      state.euStationsData
+    );
   }
   if (state.liveData) {
     updateStationData(map, state.liveData.stations || []);
@@ -390,7 +528,9 @@ function syncMapData() {
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
+    updateEtysSubsLayer(map, state.liveData.etys_site_flows || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
+    update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
   }
   if (state.europeLiveData) {
     updateEuropeLiveData(map, state.europeLiveData, state.euLayers.mode);
@@ -408,7 +548,9 @@ function syncMapData() {
   setSelectedStationOnMap(map, state.selectedStationId);
   setSelectedDsoRegionOnMap(map, state.selectedDsoRegionId);
   setSelectedGspOnMap(map, state.selectedGspId);
+  setSelectedEtysSubOnMap(map, state.selectedEtysSubId);
   setSelectedEuropeZoneOnMap(map, state.selectedEuropeZoneId);
+  setSelectedEuropeStationOnMap(map, state.selectedEuropeStationId);
 }
 
 function syncUI() {
@@ -418,6 +560,7 @@ function syncUI() {
     }
     renderEuropeLeftPanel(panelBodyEl, state.europeLiveData, {
       euState: state.euLayers,
+      euStationCount: state.euStationsData?.count || 0,
       onChangeEuMode: (mode) => {
         state.euLayers.mode = mode;
         if (state.mapLoaded && state.europeLiveData) {
@@ -425,6 +568,18 @@ function syncUI() {
           setEuropeLayerState(map, { ...state.euLayers, active: true });
         }
         syncUI();
+      },
+      onToggleEuGrid: (checked) => {
+        state.euLayers.showGrid = checked;
+        if (state.mapLoaded) {
+          setEuropeLayerState(map, { ...state.euLayers, active: true });
+        }
+      },
+      onToggleEuStations: (checked) => {
+        state.euLayers.showStations = checked;
+        if (state.mapLoaded) {
+          setEuropeLayerState(map, { ...state.euLayers, active: true });
+        }
       },
       onToggleEuBorders: (checked) => {
         state.euLayers.showBorders = checked;
@@ -452,7 +607,9 @@ function syncUI() {
       setEuropeLayerState(map, { ...state.euLayers, active: true });
       setGridLayerVisibility(map, { ...state.gridLayers, gbActive: false });
     }
-    if (state.selectedEuropeZoneId) {
+    if (state.selectedEuropeStationId) {
+      selectEuropeStation(state.selectedEuropeStationId);
+    } else if (state.selectedEuropeZoneId) {
       selectEuropeZone(state.selectedEuropeZoneId);
     }
     return;
@@ -526,6 +683,17 @@ function syncUI() {
         map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 6.4), duration: 750 });
       }
     },
+    onFocusCorridor: ({ lat, lon, siteId }) => {
+      map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 7.5), duration: 750 });
+      if (siteId && state.etysSubsById.has(siteId)) {
+        const site = state.etysSubsById.get(siteId);
+        if (site.is_gsp && site.gsp_ids?.length && state.gspsById.has(site.gsp_ids[0])) {
+          selectGsp(site.gsp_ids[0]);
+        } else {
+          selectEtysSub(siteId);
+        }
+      }
+    },
   });
 
   if (state.mapLoaded) {
@@ -534,7 +702,9 @@ function syncUI() {
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
+    updateEtysSubsLayer(map, state.liveData.etys_site_flows || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
+    update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
     setGridLayerVisibility(map, { ...state.gridLayers, gbActive: true });
     setEuropeLayerState(map, { ...state.euLayers, active: false });
     setStationFilters(map, {
@@ -545,6 +715,7 @@ function syncUI() {
     setSelectedStationOnMap(map, state.selectedStationId);
     setSelectedDsoRegionOnMap(map, state.selectedDsoRegionId);
     setSelectedGspOnMap(map, state.selectedGspId);
+    setSelectedEtysSubOnMap(map, state.selectedEtysSubId);
   }
 
   if (state.selectedStationId) {
@@ -558,6 +729,8 @@ function syncUI() {
     }
   } else if (state.selectedGspId) {
     selectGsp(state.selectedGspId);
+  } else if (state.selectedEtysSubId) {
+    selectEtysSub(state.selectedEtysSubId);
   } else if (state.selectedPrimarySubId != null) {
     selectPrimarySub(state.selectedPrimarySubId);
   } else if (state.selectedDsoRegionId != null) {
@@ -580,23 +753,42 @@ function renderError(err) {
 }
 
 async function loadStaticAssets() {
-  const [gridRes, subtxRes, boundRes, gspsRes, primRes, flowRes, euZonesRes, euBordersRes] =
-    await Promise.allSettled([
-      fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(BOUNDARIES_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(GSPS_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(PRIMARY_SUBS_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(FLOW_MODEL_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(EU_ZONES_URL).then((r) => (r.ok ? r.json() : null)),
-      fetch(EU_BORDERS_URL).then((r) => (r.ok ? r.json() : null)),
-    ]);
+  const [
+    gridRes,
+    subtxRes,
+    subtxInfRes,
+    boundRes,
+    gspsRes,
+    etysRes,
+    primRes,
+    flowRes,
+    euZonesRes,
+    euBordersRes,
+    euGridRes,
+    euStationsRes,
+  ] = await Promise.allSettled([
+    fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(SUBTX_INFERRED_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(BOUNDARIES_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(GSPS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(ETYS_SUBS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(PRIMARY_SUBS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(FLOW_MODEL_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(EU_ZONES_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(EU_BORDERS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(EU_GRID_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(EU_STATIONS_URL).then((r) => (r.ok ? r.json() : null)),
+  ]);
 
   if (gridRes.status === "fulfilled" && gridRes.value) {
     state.gridGeoJson = gridRes.value;
   }
   if (subtxRes.status === "fulfilled" && subtxRes.value) {
     state.subtx132GeoJson = subtxRes.value;
+  }
+  if (subtxInfRes.status === "fulfilled" && subtxInfRes.value) {
+    state.subtxInferredGeoJson = subtxInfRes.value;
   }
   if (boundRes.status === "fulfilled" && boundRes.value) {
     state.boundariesGeoJson = boundRes.value;
@@ -605,6 +797,12 @@ async function loadStaticAssets() {
     state.gspsData = gspsRes.value;
     state.gspsById = new Map(
       (Array.isArray(gspsRes.value.gsps) ? gspsRes.value.gsps : []).map((g) => [g.id, g])
+    );
+  }
+  if (etysRes.status === "fulfilled" && etysRes.value) {
+    state.etysSubsData = etysRes.value;
+    state.etysSubsById = new Map(
+      (Array.isArray(etysRes.value.sites) ? etysRes.value.sites : []).map((s) => [s.id, s])
     );
   }
   if (primRes.status === "fulfilled" && primRes.value) {
@@ -623,6 +821,8 @@ async function loadStaticAssets() {
         dno_id: row[7],
         lat: row[8],
         lon: row[9],
+        traced: Boolean(row[10]),
+        parent_bsp_id: row[11] ?? null,
       };
       state.primarySubsById.set(sub.id, sub);
       if (sub.gsp_id) {
@@ -641,6 +841,12 @@ async function loadStaticAssets() {
   }
   if (euBordersRes.status === "fulfilled" && euBordersRes.value) {
     state.euBordersGeoJson = euBordersRes.value;
+  }
+  if (euGridRes.status === "fulfilled" && euGridRes.value) {
+    state.euGridGeoJson = euGridRes.value;
+  }
+  if (euStationsRes.status === "fulfilled" && euStationsRes.value) {
+    state.euStationsData = euStationsRes.value;
   }
   syncMapData();
 }
@@ -693,26 +899,40 @@ async function loadLiveData() {
   }
 }
 
+map.on("error", (e) => {
+  console.error("MapLibre error:", e?.error || e);
+});
+
 map.on("load", () => {
-  state.mapLoaded = true;
-  initGridAndStationLayers(map, {
-    onSelectStation: (stationId) => selectStation(stationId),
-    onSelectDsoRegion: (regionId) => selectDsoRegion(regionId),
-    onSelectGsp: (gspId) => selectGsp(gspId),
-    onSelectPrimarySub: (subId) => selectPrimarySub(subId),
-    onClearSelection: () => {
-      if (state.viewMode !== "gb") return;
-      selectStation(null);
-      selectDsoRegion(null);
-      selectGsp(null);
-      selectPrimarySub(null);
-    },
-  });
-  initEuropeLayers(map, {
-    onSelectZone: (zoneId) => selectEuropeZone(zoneId),
-    onClearSelection: () => selectEuropeZone(null),
-  });
-  syncMapData();
+  try {
+    state.mapLoaded = true;
+    initGridAndStationLayers(map, {
+      onSelectStation: (stationId) => selectStation(stationId),
+      onSelectDsoRegion: (regionId) => selectDsoRegion(regionId),
+      onSelectGsp: (gspId) => selectGsp(gspId),
+      onSelectEtysSub: (siteId) => selectEtysSub(siteId),
+      onSelectPrimarySub: (subId) => selectPrimarySub(subId),
+      onClearSelection: () => {
+        if (state.viewMode !== "gb") return;
+        selectStation(null);
+        selectDsoRegion(null);
+        selectGsp(null);
+        selectEtysSub(null);
+        selectPrimarySub(null);
+      },
+    });
+    initEuropeLayers(map, {
+      onSelectZone: (zoneId) => selectEuropeZone(zoneId),
+      onSelectStation: (stationId) => selectEuropeStation(stationId),
+      onClearSelection: () => {
+        selectEuropeZone(null);
+        selectEuropeStation(null);
+      },
+    });
+    syncMapData();
+  } catch (err) {
+    console.error("Map initialization failed:", err);
+  }
 });
 
 modeGbBtn?.addEventListener("click", () => setViewMode("gb"));
@@ -744,14 +964,18 @@ window.addEventListener("keydown", (e) => {
     (state.selectedStationId ||
       state.selectedDsoRegionId != null ||
       state.selectedGspId ||
+      state.selectedEtysSubId ||
       state.selectedPrimarySubId != null ||
-      state.selectedEuropeZoneId)
+      state.selectedEuropeZoneId ||
+      state.selectedEuropeStationId)
   ) {
     selectStation(null);
     selectDsoRegion(null);
     selectGsp(null);
+    selectEtysSub(null);
     selectPrimarySub(null);
     selectEuropeZone(null);
+    selectEuropeStation(null);
   }
 });
 

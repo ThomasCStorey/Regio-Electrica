@@ -9,15 +9,33 @@
 const EU_ZONES_SOURCE = "eu-zones-live";
 const EU_ZONE_LABELS_SOURCE = "eu-zone-labels-live";
 const EU_BORDERS_SOURCE = "eu-borders-live";
+const EU_GRID_SOURCE = "eu-grid-static";
+const EU_STATIONS_SOURCE = "eu-stations-live";
 
 const LAYER_EU_ZONES_FILL = "eu-zones-fill";
 const LAYER_EU_ZONES_OUTLINE = "eu-zones-outline";
 const LAYER_EU_ZONES_SELECTED = "eu-zones-selected";
+const LAYER_EU_GRID_400 = "eu-grid-400kv";
+const LAYER_EU_GRID_HVDC = "eu-grid-hvdc";
 const LAYER_EU_BORDERS_GLOW = "eu-borders-glow";
 const LAYER_EU_BORDERS_LINE = "eu-borders-line";
 const LAYER_EU_BORDERS_ANIM = "eu-borders-anim";
 const LAYER_EU_BORDERS_ARROWS = "eu-borders-arrows";
+const LAYER_EU_STATIONS_SELECTED = "eu-stations-selected";
+const LAYER_EU_STATIONS = "eu-stations-circles";
 const LAYER_EU_ZONE_LABELS = "eu-zone-labels";
+
+const EU_STATION_FUEL_COLORS = {
+  nuclear: "#a855f7",
+  wind: "#22c55e",
+  solar: "#facc15",
+  hydro: "#38bdf8",
+  gas: "#fb923c",
+  coal: "#78716c",
+  biomass: "#84cc16",
+  oil: "#f43f5e",
+  other: "#94a3b8",
+};
 
 const EU_DASH_SEQUENCE = [
   [2.5, 7.5],
@@ -46,6 +64,9 @@ let euInitialized = false;
 let euHoverPopup = null;
 let rawZoneFeatures = [];
 let rawBorderFeatures = [];
+let rawEuGridGeoJson = null;
+let rawEuStationsPayload = null;
+let euStationsById = new Map();
 let zoneCenters = new Map();
 let currentEuActive = false;
 let currentEuMode = "price"; // "price" | "carbon" | "balance"
@@ -135,10 +156,18 @@ export function getEuropeZoneCenter(zoneId) {
   return zoneCenters.get(zoneId) || null;
 }
 
-export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
+export function getEuropeStationById(stationId) {
+  return euStationsById.get(stationId) || null;
+}
+
+export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSelection }) {
   if (euInitialized) return;
 
   map.addSource(EU_ZONES_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(EU_GRID_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -147,6 +176,10 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
     data: { type: "FeatureCollection", features: [] },
   });
   map.addSource(EU_BORDERS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(EU_STATIONS_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -183,6 +216,34 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
       "line-color": "#f8fafc",
       "line-width": 2.6,
       "line-opacity": 0.96,
+    },
+  });
+
+  // European 380–750 kV AC supergrid backbone & subsea HVDC cables (PyPSA-Eur OSM, ODbL)
+  map.addLayer({
+    id: LAYER_EU_GRID_400,
+    type: "line",
+    source: EU_GRID_SOURCE,
+    filter: ["==", ["get", "kind"], "eu_400kv"],
+    layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#38bdf8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 3.2, 0.45, 5.5, 1.0, 8.0, 1.8],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 3.2, 0.22, 5.5, 0.42, 8.0, 0.65],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_EU_GRID_HVDC,
+    type: "line",
+    source: EU_GRID_SOURCE,
+    filter: ["==", ["get", "kind"], "eu_hvdc"],
+    layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#c084fc",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 3.2, 1.0, 6.0, 2.0, 8.5, 2.8],
+      "line-dasharray": [4, 2.5],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 3.2, 0.52, 6.0, 0.78],
     },
   });
 
@@ -259,6 +320,63 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
     },
   });
 
+  // Major European power stations (> 100 MW, WRI GPPD CC BY 4.0)
+  map.addLayer({
+    id: LAYER_EU_STATIONS_SELECTED,
+    type: "circle",
+    source: EU_STATIONS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    layout: { visibility: "none" },
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["sqrt", ["max", 50, ["get", "cap_mw"]]], 7, 8, 35, 14, 70, 20],
+      "circle-color": "rgba(248, 250, 252, 0.16)",
+      "circle-stroke-color": "#f8fafc",
+      "circle-stroke-width": 2.2,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_EU_STATIONS,
+    type: "circle",
+    source: EU_STATIONS_SOURCE,
+    layout: {
+      visibility: "none",
+      "circle-sort-key": ["get", "cap_mw"],
+    },
+    paint: {
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        3.2, ["interpolate", ["linear"], ["sqrt", ["max", 50, ["get", "cap_mw"]]], 7, 1.8, 35, 4.2, 75, 7.2],
+        6.5, ["interpolate", ["linear"], ["sqrt", ["max", 50, ["get", "cap_mw"]]], 7, 3.2, 35, 7.5, 75, 12.5],
+      ],
+      "circle-color": [
+        "match",
+        ["get", "fuel"],
+        "nuclear", EU_STATION_FUEL_COLORS.nuclear,
+        "wind", EU_STATION_FUEL_COLORS.wind,
+        "solar", EU_STATION_FUEL_COLORS.solar,
+        "hydro", EU_STATION_FUEL_COLORS.hydro,
+        "gas", EU_STATION_FUEL_COLORS.gas,
+        "coal", EU_STATION_FUEL_COLORS.coal,
+        "biomass", EU_STATION_FUEL_COLORS.biomass,
+        "oil", EU_STATION_FUEL_COLORS.oil,
+        EU_STATION_FUEL_COLORS.other,
+      ],
+      "circle-opacity": [
+        "interpolate",
+        ["linear"],
+        ["get", "cf_pct"],
+        0, 0.35,
+        25, 0.68,
+        70, 0.9,
+      ],
+      "circle-stroke-color": "#0b0f17",
+      "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 3.5, 0.6, 6.5, 1.3],
+    },
+  });
+
   map.addLayer({
     id: LAYER_EU_ZONE_LABELS,
     type: "symbol",
@@ -285,8 +403,43 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
     className: "station-hover-popup",
   });
 
+  map.on("mousemove", LAYER_EU_STATIONS, (e) => {
+    if (!currentEuActive) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (!feat) return;
+    const p = feat.properties || {};
+    const color = EU_STATION_FUEL_COLORS[p.fuel] || "#94a3b8";
+    const capMw = Math.round(Number(p.cap_mw || 0));
+    const estMw = p.est_mw != null ? Math.round(Number(p.est_mw)) : null;
+    const cfPct = p.cf_pct != null ? Math.round(Number(p.cf_pct)) : null;
+    const estText =
+      estMw != null && cfPct != null
+        ? `~${estMw.toLocaleString("en-GB")} MW (${cfPct}% country ${p.fuel} CF)`
+        : `${capMw.toLocaleString("en-GB")} MW capacity`;
+    euHoverPopup
+      .setLngLat(feat.geometry.coordinates.slice())
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(p.name)} <span style="opacity:0.65">(${escapeHtml(p.cc)})</span></div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span style="text-transform:capitalize;">${escapeHtml(p.fuel)} · ${capMw.toLocaleString("en-GB")} MW</span>
+           <span class="popup-mw">${escapeHtml(estText)}</span>
+         </div>
+         <div class="popup-sub">Est. from live country fuel mix · Click to inspect</div>`
+      )
+      .addTo(map);
+  });
+
+  map.on("mouseleave", LAYER_EU_STATIONS, () => {
+    map.getCanvas().style.cursor = "";
+    if (euHoverPopup) euHoverPopup.remove();
+  });
+
   map.on("mousemove", LAYER_EU_BORDERS_LINE, (e) => {
     if (!currentEuActive) return;
+    const stHits = map.queryRenderedFeatures(e.point, { layers: [LAYER_EU_STATIONS] });
+    if (stHits.length) return;
     map.getCanvas().style.cursor = "pointer";
     const feat = e.features && e.features[0];
     if (!feat) return;
@@ -316,10 +469,10 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
 
   map.on("mousemove", LAYER_EU_ZONES_FILL, (e) => {
     if (!currentEuActive) return;
-    const borderHits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_EU_BORDERS_LINE],
+    const higherHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_EU_STATIONS, LAYER_EU_BORDERS_LINE],
     });
-    if (borderHits.length) return;
+    if (higherHits.length) return;
     map.getCanvas().style.cursor = "pointer";
     const feat = e.features && e.features[0];
     if (!feat) return;
@@ -357,8 +510,18 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
     if (euHoverPopup) euHoverPopup.remove();
   });
 
+  map.on("click", LAYER_EU_STATIONS, (e) => {
+    if (!currentEuActive) return;
+    const feat = e.features && e.features[0];
+    if (!feat?.properties?.id) return;
+    e.originalEvent.stopPropagation();
+    onSelectStation?.(feat.properties.id);
+  });
+
   map.on("click", LAYER_EU_ZONES_FILL, (e) => {
     if (!currentEuActive) return;
+    const stHits = map.queryRenderedFeatures(e.point, { layers: [LAYER_EU_STATIONS] });
+    if (stHits.length) return;
     const feat = e.features && e.features[0];
     if (!feat?.properties?.zone_id) return;
     e.originalEvent.stopPropagation();
@@ -368,7 +531,7 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
   map.on("click", (e) => {
     if (!currentEuActive) return;
     const hits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_EU_ZONES_FILL],
+      layers: [LAYER_EU_STATIONS, LAYER_EU_ZONES_FILL],
     });
     if (!hits.length) {
       onClearSelection?.();
@@ -379,9 +542,15 @@ export function initEuropeLayers(map, { onSelectZone, onClearSelection }) {
   startEuAnimationLoop(map);
 }
 
-export function setStaticEuropeAssets(zonesGeo, bordersGeo) {
+export function setStaticEuropeAssets(zonesGeo, bordersGeo, gridGeo = null, stationsPayload = null) {
   rawZoneFeatures = Array.isArray(zonesGeo?.features) ? zonesGeo.features : [];
   rawBorderFeatures = Array.isArray(bordersGeo?.features) ? bordersGeo.features : [];
+  if (gridGeo && Array.isArray(gridGeo.features)) {
+    rawEuGridGeoJson = gridGeo;
+  }
+  if (stationsPayload && Array.isArray(stationsPayload.items)) {
+    rawEuStationsPayload = stationsPayload;
+  }
   zoneCenters = new Map();
   for (const f of rawZoneFeatures) {
     const zid = f.properties?.zone_id;
@@ -467,11 +636,83 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
   map.getSource(EU_ZONES_SOURCE)?.setData({ type: "FeatureCollection", features: enrichedZones });
   map.getSource(EU_ZONE_LABELS_SOURCE)?.setData({ type: "FeatureCollection", features: labelPoints });
   map.getSource(EU_BORDERS_SOURCE)?.setData({ type: "FeatureCollection", features: enrichedBorders });
+
+  if (rawEuGridGeoJson) {
+    map.getSource(EU_GRID_SOURCE)?.setData(rawEuGridGeoJson);
+  }
+
+  // Enrich major European power stations with live country-fuel capacity factor estimates
+  if (rawEuStationsPayload && Array.isArray(rawEuStationsPayload.items)) {
+    const countriesMap = europeLive?.countries || {};
+    const fleetCapMap = rawEuStationsPayload.fleet_capacity_mw || {};
+    const stationFeatures = [];
+    euStationsById = new Map();
+
+    // Compute live CF per (COUNTRY_ISO2, fuel) from Energy-Charts / Elexon country fuel mix
+    const cfLookup = new Map();
+    for (const [ccLower, cData] of Object.entries(countriesMap)) {
+      const cc = ccLower.toUpperCase();
+      const capByFuel = fleetCapMap[cc] || {};
+      const liveByFuel = {};
+      for (const f of cData.fuels || []) {
+        const fk = String(f.fuel || "").toLowerCase();
+        liveByFuel[fk] = (liveByFuel[fk] || 0) + Number(f.mw || 0);
+      }
+      for (const [fk, fleetMw] of Object.entries(capByFuel)) {
+        if (fleetMw > 0 && liveByFuel[fk] != null) {
+          const cf = Math.max(0, Math.min(1.0, liveByFuel[fk] / fleetMw));
+          cfLookup.set(`${cc}:${fk}`, cf);
+        }
+      }
+    }
+
+    for (const row of rawEuStationsPayload.items) {
+      const [id, name, cc, fuel, capMw, lat, lon, year, owner] = row;
+      const cf = cfLookup.has(`${cc}:${fuel}`) ? cfLookup.get(`${cc}:${fuel}`) : null;
+      const estMw = cf != null ? Math.round(Number(capMw) * cf * 10) / 10 : null;
+      const cfPct = cf != null ? Math.round(cf * 100) : 50;
+      const stObj = {
+        id,
+        name,
+        cc,
+        fuel,
+        cap_mw: Number(capMw),
+        lat: Number(lat),
+        lon: Number(lon),
+        year,
+        owner,
+        est_mw: estMw,
+        cf_pct: cf != null ? Math.round(cf * 100) : null,
+      };
+      euStationsById.set(id, stObj);
+      stationFeatures.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [Number(lon), Number(lat)] },
+        properties: {
+          id,
+          name,
+          cc,
+          fuel,
+          cap_mw: Number(capMw),
+          est_mw: estMw,
+          cf_pct: cfPct,
+        },
+      });
+    }
+    map.getSource(EU_STATIONS_SOURCE)?.setData({ type: "FeatureCollection", features: stationFeatures });
+  }
 }
 
 export function setEuropeLayerState(
   map,
-  { active = false, mode = "price", showBorders = true, animateFlows = true }
+  {
+    active = false,
+    mode = "price",
+    showBorders = true,
+    showGrid = true,
+    showStations = true,
+    animateFlows = true,
+  }
 ) {
   if (!euInitialized) return;
   currentEuActive = active;
@@ -491,11 +732,15 @@ export function setEuropeLayerState(
   setVis(LAYER_EU_ZONES_FILL, active);
   setVis(LAYER_EU_ZONES_OUTLINE, active);
   setVis(LAYER_EU_ZONES_SELECTED, active);
+  setVis(LAYER_EU_GRID_400, active && showGrid);
+  setVis(LAYER_EU_GRID_HVDC, active && showGrid);
   setVis(LAYER_EU_ZONE_LABELS, active);
   setVis(LAYER_EU_BORDERS_GLOW, active && showBorders);
   setVis(LAYER_EU_BORDERS_LINE, active && showBorders);
   setVis(LAYER_EU_BORDERS_ANIM, active && showBorders && animateFlows);
   setVis(LAYER_EU_BORDERS_ARROWS, active && showBorders);
+  setVis(LAYER_EU_STATIONS, active && showStations);
+  setVis(LAYER_EU_STATIONS_SELECTED, active && showStations);
 
   if (active && map.getLayer(LAYER_EU_ZONES_FILL)) {
     map.setPaintProperty(LAYER_EU_ZONES_FILL, "fill-color", getEuFillColorExpr(mode));
@@ -505,4 +750,9 @@ export function setEuropeLayerState(
 export function setSelectedEuropeZoneOnMap(map, zoneId) {
   if (!euInitialized) return;
   map.setFilter(LAYER_EU_ZONES_SELECTED, ["==", ["get", "zone_id"], zoneId || ""]);
+}
+
+export function setSelectedEuropeStationOnMap(map, stationId) {
+  if (!euInitialized) return;
+  map.setFilter(LAYER_EU_STATIONS_SELECTED, ["==", ["get", "id"], stationId || ""]);
 }

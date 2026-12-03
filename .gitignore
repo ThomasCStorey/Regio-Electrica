@@ -1,5 +1,6 @@
 # Generated live grid telemetry (built fresh in GitHub Actions)
 site/data/
+.cache_europe/
 
 # Python caches & virtual environments
 __pycache__/

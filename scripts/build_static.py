@@ -2428,13 +2428,18 @@ def main() -> int:
         )
 
     if do_flow_model:
-        flow_payload = build_flow_model()
-        _atomic_write_json(flow_payload, OUTPUT_FLOW_MODEL_PATH, compact=True)
-        size_kb = OUTPUT_FLOW_MODEL_PATH.stat().st_size / 1024
-        print(
-            f"Wrote {OUTPUT_FLOW_MODEL_PATH.relative_to(REPO_ROOT)} "
-            f"({len(flow_payload['buses'])} buses, {len(flow_payload['edges'])} corridors, {size_kb:.1f} KB)"
-        )
+        if (REPO_ROOT / "data" / "etys" / "coordinates.csv").exists():
+            from scripts.build_etys import build_etys_assets
+
+            build_etys_assets()
+        else:
+            flow_payload = build_flow_model()
+            _atomic_write_json(flow_payload, OUTPUT_FLOW_MODEL_PATH, compact=True)
+            size_kb = OUTPUT_FLOW_MODEL_PATH.stat().st_size / 1024
+            print(
+                f"Wrote {OUTPUT_FLOW_MODEL_PATH.relative_to(REPO_ROOT)} "
+                f"({len(flow_payload['buses'])} buses, {len(flow_payload['edges'])} corridors, {size_kb:.1f} KB)"
+            )
 
     return 0
 

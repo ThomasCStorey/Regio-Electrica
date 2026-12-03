@@ -288,6 +288,7 @@ export function renderLeftPanel(
     onChangeDsoMode,
     onFocusInterconnector,
     onFocusBoundary,
+    onFocusCorridor,
   }
 ) {
   const fuelMix = data.fuel_mix || {};
@@ -581,6 +582,11 @@ export function renderLeftPanel(
           <span class="gsp-diamond-swatch"></span>
           <span>GSPs (Demand)</span>
         </label>
+        <label class="layer-toggle" title="477 ETYS 400/275/132 kV transmission substations (688 electrical buses, 1,128 circuits)">
+          <input type="checkbox" data-grid-layer="etysSubs" ${layers.etysSubs !== false ? "checked" : ""} />
+          <span class="etys-hex-swatch"></span>
+          <span>ETYS subs</span>
+        </label>
         <label class="layer-toggle" title="132 kV Bulk Supply Points (zoom 8+) &amp; 66/33 kV Primary Substations (zoom 10+)">
           <input type="checkbox" data-grid-layer="primarySubs" ${layers.primarySubs ? "checked" : ""} />
           <span class="sub-bsp-swatch"></span>
@@ -652,6 +658,8 @@ export function renderLeftPanel(
     `
         : ""
     }
+
+    ${buildPinchAndFlopCardHtml(data.pinch_points, data.flop_transfers)}
   `;
 
   panelBodyEl.querySelectorAll("[data-fuel-filter]").forEach((rowEl) => {
@@ -683,6 +691,24 @@ export function renderLeftPanel(
     const trigger = () => {
       const code = rowEl.getAttribute("data-ic-focus");
       onFocusInterconnector?.(code);
+    };
+    rowEl.addEventListener("click", trigger);
+    rowEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        trigger();
+      }
+    });
+  });
+
+  panelBodyEl.querySelectorAll("[data-corridor-focus]").forEach((rowEl) => {
+    const trigger = () => {
+      const lat = Number(rowEl.getAttribute("data-lat"));
+      const lon = Number(rowEl.getAttribute("data-lon"));
+      const siteId = rowEl.getAttribute("data-site-id") || null;
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        onFocusCorridor?.({ lat, lon, siteId });
+      }
     };
     rowEl.addEventListener("click", trigger);
     rowEl.addEventListener("keydown", (e) => {
@@ -1130,7 +1156,16 @@ export function renderGspDrawer(
   gsp,
   demandMw,
   dsoData,
-  { onClose, onSelectDsoRegion, childSubs = [], onSelectPrimarySub }
+  {
+    onClose,
+    onSelectDsoRegion,
+    childSubs = [],
+    onSelectPrimarySub,
+    etysSite = null,
+    etysSiteFlow = null,
+    corridorFlows = null,
+    onSelectEtysSub = null,
+  }
 ) {
   if (!gsp) {
     closeStationDrawer(drawerEl);
@@ -1195,6 +1230,16 @@ export function renderGspDrawer(
           </span>
           <span class="pill">${escapeHtml(gsp.id)}</span>
           ${
+            gsp.minor_flop
+              ? `<span class="pill">FLOP ${escapeHtml(gsp.minor_flop)}</span>`
+              : ""
+          }
+          ${
+            etysSite?.voltages?.length
+              ? `<span class="pill etys-kv-pill">${etysSite.voltages.map((v) => `${v} kV`).join(" / ")}</span>`
+              : ""
+          }
+          ${
             gsp.dno_region_id != null
               ? `<button type="button" class="pill clickable-pill" id="gsp-open-dso-btn" title="Open parent DSO inspector">${escapeHtml(gsp.dno_name || `DSO ${gsp.dno_region_id}`)} (${escapeHtml(gsp.gsp_group || "")})</button>`
               : ""
@@ -1233,10 +1278,12 @@ export function renderGspDrawer(
         </div>
       </div>
 
+      ${buildEtysCircuitsSectionHtml(etysSite, corridorFlows, etysSiteFlow)}
+
       ${childSubsHtml}
 
       <div class="status-box">
-        Grid Supply Points (GSPs) are the 400/275 kV → 132/33 kV Supergrid transformers where transmission power steps down into the regional DSO distribution network. Animated Supergrid corridor flows are solved via DC power flow from live generators &amp; interconnectors to these 338 GSP demand sinks.
+        Grid Supply Points (GSPs) are the 400/275 kV → 132/33 kV Supergrid transformers where transmission power steps down into the regional DSO distribution network. Animated Supergrid corridor flows are solved on the 688-bus, 1,128-circuit ETYS DC network model from live generators &amp; interconnectors to these 338 GSP demand sinks.
       </div>
 
       <div class="drawer-coords">
@@ -1264,6 +1311,288 @@ export function renderGspDrawer(
     });
   });
 
+  drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const peerId = row.getAttribute("data-jump-etys");
+      if (peerId) onSelectEtysSub?.(peerId);
+    });
+  });
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
+function buildPinchAndFlopCardHtml(pinchPoints, flopTransfers) {
+  const pinches = Array.isArray(pinchPoints) ? pinchPoints.slice(0, 6) : [];
+  const flops = Array.isArray(flopTransfers) ? flopTransfers.slice(0, 6) : [];
+  if (!pinches.length && !flops.length) return "";
+
+  const topLoadPct = pinches.length ? Math.round(Number(pinches[0].load_pct || 0)) : 0;
+  const badgeClass = topLoadPct >= 80 ? "export" : topLoadPct >= 55 ? "neutral" : "import";
+
+  const pinchRowsHtml = pinches
+    .map((p) => {
+      const absMw = Math.round(Math.abs(Number(p.flow_mw || 0)));
+      const pct = Math.round(Number(p.load_pct || 0));
+      const barW = Math.min(100, Math.max(4, pct));
+      const barColor = pct >= 85 ? "#f43f5e" : pct >= 60 ? "#f59e0b" : "#38bdf8";
+      const cktTag = p.hvdc ? "HVDC" : `${p.kv}kV · ${p.circuits}×`;
+      return `
+        <div
+          class="fuel-row clickable"
+          data-corridor-focus="1"
+          data-lat="${p.lat}"
+          data-lon="${p.lon}"
+          data-site-id="${escapeHtml(p.u_site || "")}"
+          role="button"
+          tabindex="0"
+          title="Fly to ${escapeHtml(p.name)} (${absMw} MW / ${p.cap_mw} MW thermal proxy)"
+        >
+          <div class="fuel-row-top">
+            <div class="fuel-name" style="min-width:0;">
+              <span class="fuel-swatch" style="background:${barColor}"></span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.name)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${absMw.toLocaleString("en-GB")} MW</span>
+              <span class="fuel-pct" style="color:${barColor};">${pct}%</span>
+            </div>
+          </div>
+          <div class="fuel-bar-track">
+            <div class="fuel-bar-fill" style="width:${barW}%;background:${barColor};"></div>
+          </div>
+          <div class="pinch-sub-row">
+            <span>${escapeHtml(cktTag)}</span>
+            ${p.flop_pair ? `<span>FLOP ${escapeHtml(p.flop_pair)}</span>` : ""}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const flopRowsHtml = flops
+    .map((f) => {
+      const mw = Math.round(Number(f.mw || 0));
+      return `
+        <div
+          class="flop-chip clickable"
+          data-corridor-focus="1"
+          data-lat="${f.lat}"
+          data-lon="${f.lon}"
+          role="button"
+          tabindex="0"
+          title="Fly to inter-FLOP tie ${escapeHtml(f.pair)} (${f.circuits} circuit${f.circuits === 1 ? "" : "s"})"
+        >
+          <span class="flop-pair">${escapeHtml(f.pair)}</span>
+          <span class="flop-mw">${mw >= 1000 ? `${(mw / 1000).toFixed(2)} GW` : `${mw} MW`}</span>
+          <span class="flop-ckts">${f.circuits} ckt${f.circuits === 1 ? "" : "s"}</span>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <details class="pinch-details" aria-label="Congested corridors and FLOP flows">
+      <summary class="pinch-summary">
+        <span>ETYS Pinch Points &amp; FLOP Flows</span>
+        <span class="badge ${badgeClass}">Max ${topLoadPct}%</span>
+      </summary>
+      <div class="pinch-body">
+        ${
+          pinchRowsHtml
+            ? `<div class="pinch-sub-label">Top Loaded 400/275 kV Corridors (688-Bus DC Flow)</div>
+               <div class="fuel-list">${pinchRowsHtml}</div>`
+            : ""
+        }
+        ${
+          flopRowsHtml
+            ? `<div class="pinch-sub-label" style="margin-top:10px;">Top Inter-FLOP Net Transfers</div>
+               <div class="flop-grid">${flopRowsHtml}</div>`
+            : ""
+        }
+      </div>
+    </details>
+  `;
+}
+
+function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
+  if (!site || !Array.isArray(site.circuits) || !site.circuits.length) return "";
+  const flows = corridorFlowsMap || {};
+
+  const enriched = site.circuits
+    .map((c) => {
+      const rawMw = Number(flows[String(c.edge_id)] ?? 0);
+      const outMw = rawMw * Number(c.sign || 1); // positive = leaving this substation
+      const absMw = Math.abs(outMw);
+      const capMw = Math.max(1, Number(c.cap_mw || 1800));
+      const loadPct = Math.round((absMw / capMw) * 100);
+      return { ...c, outMw, absMw, loadPct };
+    })
+    .sort((a, b) => b.absMw - a.absMw);
+
+  const totalCkts = enriched.reduce((s, c) => s + Number(c.circuits || 1), 0);
+  const angleNote =
+    Array.isArray(siteFlow) && siteFlow.length >= 4
+      ? ` · θ ${siteFlow[3] >= 0 ? "+" : ""}${Number(siteFlow[3]).toFixed(1)}°`
+      : "";
+
+  const rowsHtml = enriched
+    .map((c) => {
+      const arrow = c.absMw < 1 ? "·" : c.outMw > 0 ? "→" : "←";
+      const dirClass = c.absMw < 1 ? "" : c.outMw > 0 ? "export-txt" : "import-txt";
+      const kvColor = c.hvdc ? "#c084fc" : c.kv >= 400 ? "#38bdf8" : c.kv >= 275 ? "#a78bfa" : "#2dd4bf";
+      const kvBadge = c.hvdc ? `HVDC` : `${c.kv}kV · ${c.circuits}×`;
+      const barW = Math.min(100, Math.max(2, c.loadPct));
+      return `
+        <div
+          class="fuel-row clickable"
+          data-jump-etys="${escapeHtml(c.peer_site_id)}"
+          role="button"
+          tabindex="0"
+          title="Fly to ${escapeHtml(c.peer_name)} (${escapeHtml(c.peer_site_id)})"
+        >
+          <div class="fuel-row-top">
+            <div class="fuel-name" style="min-width:0;">
+              <span class="fuel-swatch" style="background:${kvColor}"></span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.peer_name)}</span>
+              <span class="etys-ckt-tag">${escapeHtml(kvBadge)}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw ${dirClass}">${arrow} ${Math.round(c.absMw).toLocaleString("en-GB")} MW</span>
+              <span class="fuel-pct">${c.loadPct}%</span>
+            </div>
+          </div>
+          <div class="fuel-bar-track">
+            <div class="fuel-bar-fill" style="width:${barW}%;background:${kvColor};"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <section aria-label="Connected ETYS transmission circuits">
+      <div class="section-header">
+        <span>ETYS Circuits${escapeHtml(angleNote)}</span>
+        <span class="badge neutral">${enriched.length} corridor${enriched.length === 1 ? "" : "s"} · ${totalCkts} ckts</span>
+      </div>
+      <div class="fuel-list">${rowsHtml}</div>
+    </section>
+  `;
+}
+
+export function renderEtysSubDrawer(
+  drawerEl,
+  drawerContentEl,
+  site,
+  siteFlow,
+  corridorFlowsMap,
+  dsoMeta,
+  { onClose, onSelectEtysSub, onSelectDsoRegion }
+) {
+  if (!site) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const f = Array.isArray(siteFlow) ? siteFlow : [0, 0, 0, 0];
+  const genMw = Number(f[0] || 0);
+  const loadMw = Number(f[1] || 0);
+  const netMw = Number(f[2] || 0);
+  const angleDeg = Number(f[3] || 0);
+  const maxKv = Number(site.max_kv || 132);
+  const swatch = maxKv >= 400 ? "#38bdf8" : maxKv >= 275 ? "#a78bfa" : "#2dd4bf";
+  const voltagesStr = Array.isArray(site.voltages)
+    ? site.voltages.map((v) => `${v} kV`).join(" / ")
+    : `${maxKv} kV`;
+  const busCodesStr = Array.isArray(site.bus_ids) ? site.bus_ids.join(", ") : site.id;
+  const netLabel =
+    Math.abs(netMw) < 1
+      ? "0 MW"
+      : `${netMw > 0 ? "+" : "−"}${Math.round(Math.abs(netMw)).toLocaleString("en-GB")} MW`;
+  const netSub = netMw > 5 ? "Net generation export" : netMw < -5 ? "Net demand sink" : "Supergrid transit hub";
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(site.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill etys-pill">
+            <span class="etys-hex-swatch" style="background:${swatch}"></span>
+            ${escapeHtml(voltagesStr)} ETYS
+          </span>
+          <span class="pill">${escapeHtml(site.id)}</span>
+          ${site.minor_flop ? `<span class="pill">FLOP ${escapeHtml(site.minor_flop)}</span>` : ""}
+          ${
+            site.dno_region_id != null
+              ? `<button type="button" class="pill clickable-pill" id="etys-open-dso-btn" title="Open DSO licence area inspector">${escapeHtml(dsoMeta?.shortname || dsoMeta?.dno_name || `DSO ${site.dno_region_id}`)}</button>`
+              : ""
+          }
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close substation inspector" aria-label="Close substation inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Net Nodal Balance</span>
+          <span class="kpi-value">${escapeHtml(netLabel)}</span>
+          <span class="kpi-sub">${escapeHtml(netSub)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Bus Phase Angle</span>
+          <span class="kpi-value">${angleDeg >= 0 ? "+" : ""}${angleDeg.toFixed(1)}°</span>
+          <span class="kpi-sub">Rel. Ratcliffe 400 kV</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Local Generation</span>
+          <span class="kpi-value">${formatMW(genMw)}</span>
+          <span class="kpi-sub">Attached BMUs &amp; ICs</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Local GSP Demand</span>
+          <span class="kpi-value">${formatMW(loadMw)}</span>
+          <span class="kpi-sub">${site.is_gsp ? "Active GSP sink" : "Transmission node"}</span>
+        </div>
+      </div>
+
+      ${buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow)}
+
+      <div class="status-box">
+        ETYS busbars: <strong>${escapeHtml(busCodesStr)}</strong>. Click any connected substation above to trace flows step-by-step across the 688-bus GB Supergrid.
+      </div>
+
+      <div class="drawer-coords">
+        Location: ${Number(site.lat).toFixed(4)}°N, ${Number(site.lon).toFixed(4)}°E
+      </div>
+    </div>
+  `;
+
+  drawerContentEl
+    .querySelector("#drawer-close-btn")
+    ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#etys-open-dso-btn")
+    ?.addEventListener("click", () => {
+      if (site.dno_region_id != null) {
+        onSelectDsoRegion?.(Number(site.dno_region_id));
+      }
+    });
+
+  drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const peerId = row.getAttribute("data-jump-etys");
+      if (peerId) onSelectEtysSub?.(peerId);
+    });
+  });
+
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
 }
@@ -1275,7 +1604,7 @@ export function renderPrimarySubDrawer(
   parentGsp,
   parentGspDemandMw,
   dsoData,
-  { onClose, onSelectGsp, onSelectDsoRegion }
+  { onClose, parentBsp = null, onSelectBsp = null, onSelectGsp, onSelectDsoRegion }
 ) {
   if (!sub) {
     closeStationDrawer(drawerEl);
@@ -1322,9 +1651,9 @@ export function renderPrimarySubDrawer(
           <span class="kpi-sub">OpenStreetMap (ODbL)</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Nearest GSP</span>
+          <span class="kpi-label">${sub.traced ? "Parent GSP (Traced)" : "Nearest GSP"}</span>
           <span class="kpi-value" style="font-size:0.9rem;">${escapeHtml(parentGsp?.name || sub.gsp_id || "—")}</span>
-          <span class="kpi-sub">${parentGsp ? `~${formatMW(parentGspDemandMw || 0)} est.` : "Parent Supergrid link"}</span>
+          <span class="kpi-sub">${sub.traced ? "Traced along 132 kV line" : (parentGsp ? `~${formatMW(parentGspDemandMw || 0)} · underground/est.` : "Parent Supergrid link")}</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">DSO Area Load</span>
@@ -1339,6 +1668,23 @@ export function renderPrimarySubDrawer(
           <span class="badge neutral">Click to inspect</span>
         </div>
         <div class="fuel-list">
+          ${
+            parentBsp
+              ? `
+            <div class="fuel-row clickable" id="sub-open-bsp-btn" role="button" tabindex="0">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="sub-bsp-swatch"></span>
+                  <span>Upstream BSP: ${escapeHtml(parentBsp.name)}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-pct">${escapeHtml(parentBsp.v_label || "132 kV")}</span>
+                </div>
+              </div>
+            </div>
+          `
+              : ""
+          }
           ${
             parentGsp
               ? `
@@ -1393,6 +1739,12 @@ export function renderPrimarySubDrawer(
   drawerContentEl
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#sub-open-bsp-btn")
+    ?.addEventListener("click", () => {
+      if (parentBsp) onSelectBsp?.(parentBsp.id);
+    });
 
   drawerContentEl
     .querySelector("#sub-open-gsp-btn")
@@ -1471,12 +1823,17 @@ export function renderEuropeStatusStrip(containerEl, euData) {
   const carbon = summary.carbon_gco2_kwh;
   const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
 
+  const ieChip = freqs.IE
+    ? `<div class="strip-divider" aria-hidden="true"></div>${freqChip("IE", "Ireland")}`
+    : "";
+
   containerEl.innerHTML = `
     ${freqChip("CE", "Cont. EU")}
     <div class="strip-divider" aria-hidden="true"></div>
     ${freqChip("Nordic", "Nordic")}
     <div class="strip-divider" aria-hidden="true"></div>
     ${freqChip("GB", "GB")}
+    ${ieChip}
     <div class="strip-divider" aria-hidden="true"></div>
     <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
       <div class="strip-text">
@@ -1501,8 +1858,11 @@ export function renderEuropeLeftPanel(
   euData,
   {
     euState,
+    euStationCount = 0,
     onChangeEuMode,
     onToggleEuBorders,
+    onToggleEuGrid,
+    onToggleEuStations,
     onToggleAnimateFlows,
     onSelectZone,
     onSwitchToGb,
@@ -1655,8 +2015,18 @@ export function renderEuropeLeftPanel(
       ${legendHtml}
       <div class="layer-toggles-grid" style="margin-top:8px;">
         <label class="layer-toggle">
-          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <input type="checkbox" id="eu-grid-toggle" ${euState.showGrid !== false ? "checked" : ""} />
           <span class="line-swatch solid" style="background:#38bdf8"></span>
+          <span>400 kV &amp; HVDC</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-stations-toggle" ${euState.showStations !== false ? "checked" : ""} />
+          <span class="dot-swatch" style="background:#a855f7"></span>
+          <span>Plants (${euStationCount ? euStationCount.toLocaleString("en-GB") : "1.1k"})</span>
+        </label>
+        <label class="layer-toggle">
+          <input type="checkbox" id="eu-borders-toggle" ${euState.showBorders ? "checked" : ""} />
+          <span class="line-swatch solid" style="background:#0284c7"></span>
           <span>Border flows (${summary.active_borders || 0})</span>
         </label>
         <label class="layer-toggle">
@@ -1695,13 +2065,19 @@ export function renderEuropeLeftPanel(
     <button type="button" class="b6-strip clickable" id="eu-jump-gb-btn" style="width:100%;text-align:left;cursor:pointer;">
       <div class="b6-top">
         <span class="b6-title">Inspect High-Res Great Britain Grid →</span>
-        <span class="b6-val normal">264 plants · 338 GSPs</span>
+        <span class="b6-val normal">688 ETYS buses · 338 GSPs</span>
       </div>
     </button>
   `;
 
   panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
     btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
+  });
+  panelBodyEl.querySelector("#eu-grid-toggle")?.addEventListener("change", (e) => {
+    onToggleEuGrid?.(Boolean(e.target.checked));
+  });
+  panelBodyEl.querySelector("#eu-stations-toggle")?.addEventListener("change", (e) => {
+    onToggleEuStations?.(Boolean(e.target.checked));
   });
   panelBodyEl.querySelector("#eu-borders-toggle")?.addEventListener("change", (e) => {
     onToggleEuBorders?.(Boolean(e.target.checked));
@@ -1839,6 +2215,98 @@ export function renderEuropeZoneDrawer(
 
   drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
   drawerContentEl.querySelector("#drawer-jump-gb-btn")?.addEventListener("click", () => onSwitchToGb?.());
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}
+
+export function renderEuropeStationDrawer(
+  drawerEl,
+  drawerContentEl,
+  station,
+  parentZone,
+  { onClose, onSelectZone }
+) {
+  if (!station) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const fuelKey = String(station.fuel || "other").toUpperCase();
+  const color = EU_FUEL_COLORS[fuelKey] || "#94a3b8";
+  const fuelLabel = EU_FUEL_LABELS[fuelKey] || station.fuel || "Other";
+  const capMw = Number(station.cap_mw || 0);
+  const estMw = station.est_mw != null ? Number(station.est_mw) : null;
+  const cfPct = station.cf_pct != null ? Number(station.cf_pct) : null;
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(station.name)}</h2>
+        <div class="drawer-tags">
+          <span class="pill">
+            <span class="fuel-swatch" style="background:${color}"></span>
+            ${escapeHtml(fuelLabel)}
+          </span>
+          <span class="pill">${escapeHtml(station.cc)}</span>
+          ${station.year ? `<span class="pill">Built ${station.year}</span>` : ""}
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close station inspector" aria-label="Close station inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Nameplate Capacity</span>
+          <span class="kpi-value">${formatMW(capMw)}</span>
+          <span class="kpi-sub">WRI Global Power Plant DB</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Est. Live Output</span>
+          <span class="kpi-value">${estMw != null ? `~${formatMW(estMw)}` : "—"}</span>
+          <span class="kpi-sub">${cfPct != null ? `${cfPct}% live ${escapeHtml(station.cc)} ${escapeHtml(fuelLabel)} CF` : "Country mix unavailable"}</span>
+        </div>
+      </div>
+
+      ${
+        station.owner
+          ? `<div class="status-box">Operator / Owner: <strong>${escapeHtml(station.owner)}</strong></div>`
+          : ""
+      }
+
+      ${
+        parentZone
+          ? `
+        <button type="button" class="b6-strip clickable" id="eu-station-open-zone-btn" style="width:100%;text-align:left;cursor:pointer;">
+          <div class="b6-top">
+            <span class="b6-title">Inspect ${escapeHtml(parentZone.name)} (${escapeHtml(parentZone.zone_id)}) →</span>
+            <span class="b6-val normal">${parentZone.carbon_gco2_kwh != null ? `${parentZone.carbon_gco2_kwh} gCO₂` : "Zone mix"}</span>
+          </div>
+        </button>
+      `
+          : ""
+      }
+
+      <div class="status-box">
+        Output is estimated from the live national ${escapeHtml(fuelLabel.toLowerCase())} fleet capacity factor (Energy-Charts CC BY 4.0) scaled to this station's nameplate capacity. Adding an ENTSO-E API token later enables exact per-unit metered MW.
+      </div>
+
+      <div class="drawer-coords">
+        Location: ${Number(station.lat).toFixed(4)}°N, ${Number(station.lon).toFixed(4)}°E · ID ${escapeHtml(station.id)}
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#eu-station-open-zone-btn")?.addEventListener("click", () => {
+    if (parentZone?.zone_id) onSelectZone?.(parentZone.zone_id);
+  });
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");

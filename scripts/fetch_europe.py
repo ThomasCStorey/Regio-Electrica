@@ -105,7 +105,7 @@ CBPF_HUB_COUNTRIES: tuple[str, ...] = (
 
 # Energy-Charts `public_power` country codes (all countries in europe_zones except gb)
 POWER_COUNTRIES: tuple[str, ...] = (
-    "at", "be", "bg", "ch", "cz", "de", "dk", "ee", "es", "fi", "fr",
+    "at", "be", "bg", "ch", "cy", "cz", "de", "dk", "ee", "es", "fi", "fr",
     "gr", "hr", "hu", "ie", "it", "lt", "lv", "nl", "no", "pl", "pt",
     "ro", "rs", "se", "si", "sk",
 )
@@ -438,6 +438,40 @@ def fetch_sync_frequencies(gb_live: dict[str, Any] | None) -> dict[str, dict[str
             "source": "Elexon BMRS",
         }
 
+    # 4. All-Island Ireland (best-effort EirGrid Smart Grid Dashboard public feed)
+    try:
+        today = datetime.now(UTC).strftime("%d-%b-%Y")
+        ie_url = (
+            "https://www.smartgriddashboard.com/DashboardService.svc/data"
+            f"?area=frequency&region=ROI&datefrom={today}+00%3A00&dateto={today}+23%3A59"
+        )
+        req = urllib.request.Request(
+            ie_url,
+            headers={
+                "Accept": "application/json",
+                "Referer": "https://www.smartgriddashboard.com/",
+                "User-Agent": "Mozilla/5.0 RegioElectrica/1.0 (+https://github.com)",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            ie_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        ie_rows = [
+            r for r in (ie_data.get("Rows") or [])
+            if isinstance(r, dict) and r.get("Value") is not None
+        ]
+        if ie_rows:
+            ie_hz = float(ie_rows[-1]["Value"])
+            if 48.0 < ie_hz < 52.0:
+                freqs["IE"] = {
+                    "name": "All-Island Ireland",
+                    "short": "Ireland",
+                    "hz": round(ie_hz, 3),
+                    "source": "EirGrid",
+                }
+    except Exception:
+        # EirGrid occasionally returns 503; omit silently and preserve cached fallback
+        pass
+
     return freqs
 
 
@@ -520,7 +554,7 @@ def main(argv: list[str] | None = None) -> int:
         for f in zones_geo.get("features", [])
         if f.get("properties")
     }
-    price_bzns = [zid for zid in zone_meta if zid not in ("GB", "IE-SEM")]
+    price_bzns = [zid for zid in zone_meta if zid not in ("GB", "IE-SEM", "CY", "MT")]
 
     # 1. Fetch synchronous area frequencies
     frequencies = fetch_sync_frequencies(gb_live)
@@ -671,6 +705,19 @@ def main(argv: list[str] | None = None) -> int:
         if cc:
             # Positive in GB fuel_mix = import INTO GB (i.e. from_cc -> gb)
             gb_ic_by_cc[cc] = round(gb_ic_by_cc.get(cc, 0.0) + float(ic.get("mw") or 0.0), 1)
+
+    # Enrich Ireland (IE-SEM) net_balance_mw from exact live Elexon GB<->IE cables when Energy-Charts reports 0
+    if "IE-SEM" in zones_out and "ie" in gb_ic_by_cc:
+        ie_bal = zones_out["IE-SEM"].get("net_balance_mw")
+        if ie_bal is None or abs(float(ie_bal)) < 1.0:
+            zones_out["IE-SEM"]["net_balance_mw"] = round(gb_ic_by_cc["ie"], 1)
+
+    # Malta is electrically coupled to IT-Sicily via the 200 MW Ragusa–Maghtab subsea interconnector
+    if "MT" in zones_out and "IT-Sicily" in zones_out:
+        sic = zones_out["IT-Sicily"]
+        if zones_out["MT"].get("price_eur_mwh") is None and sic.get("price_eur_mwh") is not None:
+            zones_out["MT"]["price_eur_mwh"] = sic["price_eur_mwh"]
+            zones_out["MT"]["price_utc"] = sic.get("price_utc")
 
     prev_borders = prev_eu.get("borders") or {}
     borders_out: dict[str, float] = {}
