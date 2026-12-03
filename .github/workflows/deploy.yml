@@ -44,6 +44,7 @@ jobs:
         run: python scripts/fetch_grid.py
 
       - name: Fetch live European electricity telemetry (keyless)
+        continue-on-error: true
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: python scripts/fetch_europe.py
