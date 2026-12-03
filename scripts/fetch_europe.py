@@ -41,8 +41,8 @@ EC_BASE = "https://api.energy-charts.info"
 NETZFREQ_URL = "https://www.netzfrequenz.info/json/act.json"
 STATNETT_FREQ_URL = "https://driftsdata.statnett.no/restapi/Frequency/BySecond"
 
-REQUEST_TIMEOUT = 22
-MAX_RETRIES = 3
+REQUEST_TIMEOUT = 12
+MAX_RETRIES = 1
 
 # Energy-Charts country names in `cbpf` -> lowercase ISO-2 country code
 CBPF_NAME_TO_CC: dict[str, str] = {
@@ -528,57 +528,82 @@ def main(argv: list[str] | None = None) -> int:
         if k not in frequencies:
             frequencies[k] = prev_f
 
-    # 2. Fetch Energy-Charts spot prices, country generation mixes, and cross-border flows politely
+    # 2. Fetch Energy-Charts spot prices, country generation mixes, and cross-border flows.
+    # Prioritize zones/countries missing or oldest in `prev_eu` so Energy-Charts rate limits
+    # progressively fill and refresh 100% of Europe across scheduled runs in < 25 seconds.
+    prev_zones = prev_eu.get("zones") or {}
+    prev_countries = prev_eu.get("countries") or {}
+
+    price_bzns.sort(key=lambda b: str((prev_zones.get(b) or {}).get("price_utc") or ""))
+    ordered_power_ccs = sorted(
+        POWER_COUNTRIES,
+        key=lambda cc: str((prev_countries.get(cc) or {}).get("timestamp_utc") or ""),
+    )
+
     prices: dict[str, dict[str, Any]] = {}
     countries: dict[str, dict[str, Any]] = {}
     cbpf_by_cc: dict[str, dict[str, float]] = {}
+    rate_limit_hits = 0
+    rate_limited = False
+
+    def _safe_ec_fetch(url: str) -> Any | None:
+        nonlocal rate_limit_hits, rate_limited
+        if rate_limited:
+            return None
+        try:
+            data = fetch_json(url)
+            rate_limit_hits = 0
+            return data
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                rate_limit_hits += 1
+                if rate_limit_hits >= 4:
+                    rate_limited = True
+            return None
+        except Exception:
+            return None
 
     def _fetch_price(bzn: str) -> tuple[str, float | None, str | None]:
-        time.sleep(0.22)
-        try:
-            data = fetch_json(f"{EC_BASE}/price?bzn={urllib.parse.quote(bzn)}")
-            val, iso = parse_ec_price_payload(data, now_ts)
-            return bzn, val, iso
-        except Exception:
+        data = _safe_ec_fetch(f"{EC_BASE}/price?bzn={urllib.parse.quote(bzn)}")
+        if not isinstance(data, dict):
             return bzn, None, None
+        val, iso = parse_ec_price_payload(data, now_ts)
+        return bzn, val, iso
 
     def _fetch_power(cc: str) -> tuple[str, dict[str, Any] | None]:
-        time.sleep(0.22)
-        try:
-            data = fetch_json(f"{EC_BASE}/public_power?country={cc}")
-            return cc, parse_ec_public_power_payload(data, now_ts)
-        except Exception:
+        data = _safe_ec_fetch(f"{EC_BASE}/public_power?country={cc}")
+        if not isinstance(data, dict):
             return cc, None
+        return cc, parse_ec_public_power_payload(data, now_ts)
 
     def _fetch_cbpf(cc: str) -> tuple[str, dict[str, float]]:
-        time.sleep(0.22)
-        try:
-            data = fetch_json(f"{EC_BASE}/cbpf?country={cc}")
-            return cc, parse_ec_cbpf_payload(cc, data, now_ts)
-        except Exception:
+        data = _safe_ec_fetch(f"{EC_BASE}/cbpf?country={cc}")
+        if not isinstance(data, dict):
             return cc, {}
+        return cc, parse_ec_cbpf_payload(cc, data, now_ts)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    # Submit missing/oldest bidding zone prices first (lightweight), then countries & borders.
+    with ThreadPoolExecutor(max_workers=4) as pool:
         price_futs = [pool.submit(_fetch_price, bzn) for bzn in price_bzns]
-        power_futs = [pool.submit(_fetch_power, cc) for cc in POWER_COUNTRIES]
+        power_futs = [pool.submit(_fetch_power, cc) for cc in ordered_power_ccs]
         cbpf_futs = [pool.submit(_fetch_cbpf, cc) for cc in CBPF_HUB_COUNTRIES]
 
         for f in price_futs:
             bzn, val, iso = f.result()
             if val is not None:
                 prices[bzn] = {"eur_mwh": val, "timestamp_utc": iso}
-            elif bzn in (prev_eu.get("zones") or {}) and prev_eu["zones"][bzn].get("price_eur_mwh") is not None:
+            elif bzn in prev_zones and prev_zones[bzn].get("price_eur_mwh") is not None:
                 prices[bzn] = {
-                    "eur_mwh": prev_eu["zones"][bzn]["price_eur_mwh"],
-                    "timestamp_utc": prev_eu["zones"][bzn].get("price_utc"),
+                    "eur_mwh": prev_zones[bzn]["price_eur_mwh"],
+                    "timestamp_utc": prev_zones[bzn].get("price_utc"),
                 }
 
         for f in power_futs:
             cc, parsed = f.result()
             if parsed is not None:
                 countries[cc] = parsed
-            elif cc in (prev_eu.get("countries") or {}):
-                countries[cc] = prev_eu["countries"][cc]
+            elif cc in prev_countries:
+                countries[cc] = prev_countries[cc]
 
         for f in cbpf_futs:
             cc, flow_map = f.result()
