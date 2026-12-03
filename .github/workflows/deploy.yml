@@ -5,9 +5,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # Offset from :00 and :30 to reduce GitHub Actions queue congestion
   schedule:
-    # Offset from :00 to reduce GitHub Actions queue congestion
-    - cron: "2,17,32,47 * * * *"
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: read
@@ -21,6 +21,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
