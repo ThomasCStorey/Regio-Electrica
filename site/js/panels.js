@@ -874,6 +874,7 @@ export function renderStationDrawer(
             ${escapeHtml(fuelLabel)}
           </span>
           <span class="pill ${escapeHtml(station.status)}">${statusText}</span>
+          ${station.estimated ? `<span class="pill">Est. · Crown Dependency</span>` : ""}
           ${
             station.outage_mw > 0.5
               ? `<span class="pill outage-pill">${escapeHtml(station.outage_type || "REMIT")} Outage</span>`
@@ -898,37 +899,41 @@ export function renderStationDrawer(
     <div class="drawer-body">
       <div class="drawer-metrics">
         <div class="kpi-card">
-          <span class="kpi-label">Live Output</span>
-          <span class="kpi-value">${formatMW(mw, mw < 0)}</span>
-          <span class="kpi-sub">PN + BOALF</span>
+          <span class="kpi-label">${station.estimated ? "Est. Output" : "Live Output"}</span>
+          <span class="kpi-value">${station.estimated && mw > 0 ? "~" : ""}${formatMW(mw, mw < 0)}</span>
+          <span class="kpi-sub">${station.estimated ? "Annual utility model" : "PN + BOALF"}</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Planned (FPN)</span>
-          <span class="kpi-value">${formatMW(fpnMw, fpnMw < 0)}</span>
-          <span class="kpi-sub ${deltaClass}">BOA Δ ${formatMW(deltaMw, true)}</span>
+          <span class="kpi-label">${station.estimated ? "Operator" : "Planned (FPN)"}</span>
+          <span class="kpi-value" style="${station.estimated ? "font-size:0.9rem;" : ""}">${station.estimated ? escapeHtml(station.operator || "Local Utility") : formatMW(fpnMw, fpnMw < 0)}</span>
+          <span class="kpi-sub ${station.estimated ? "" : deltaClass}">${station.estimated ? "Outside Elexon BM" : `BOA Δ ${formatMW(deltaMw, true)}`}</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Capacity</span>
           <span class="kpi-value">${capMw ? formatMW(capMw) : "—"}</span>
-          <span class="kpi-sub">Registered / REPD</span>
+          <span class="kpi-sub">${station.estimated ? "Installed nameplate" : "Registered / REPD"}</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Load Factor</span>
           <span class="kpi-value">${capFactorPct}</span>
-          <span class="kpi-sub">Live / Capacity</span>
+          <span class="kpi-sub">${station.estimated ? "Est. / Capacity" : "Live / Capacity"}</span>
         </div>
       </div>
 
       ${curtailHtml}
       ${outageHtml}
 
-      <section aria-label="Per-BMU live breakdown">
-        <div class="section-header">
-          <span>BMU Breakdown</span>
-          <span class="badge neutral">${bmus.length} unit${bmus.length === 1 ? "" : "s"}</span>
-        </div>
-        ${bmuTableHtml}
-      </section>
+      ${
+        station.estimated
+          ? `<div class="status-box">${escapeHtml(station.estimated_note || "Estimated output based on published annual utility statistics.")}</div>`
+          : `<section aria-label="Per-BMU live breakdown">
+               <div class="section-header">
+                 <span>BMU Breakdown</span>
+                 <span class="badge neutral">${bmus.length} unit${bmus.length === 1 ? "" : "s"}</span>
+               </div>
+               ${bmuTableHtml}
+             </section>`
+      }
 
       <div class="drawer-coords">
         Location: ${Number(station.lat).toFixed(4)}°N, ${Number(station.lon).toFixed(4)}°E

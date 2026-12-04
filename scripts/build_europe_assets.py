@@ -53,9 +53,12 @@ ISO3_TO_ISO2: dict[str, str] = {
     "SRB": "RS", "SVK": "SK", "SVN": "SI", "SWE": "SE",
 }
 
-# Curated major stations absent from WRI GPPD (e.g. Malta)
+# Curated major stations absent from WRI GPPD (e.g. Malta & Crown Dependencies)
 SUPPLEMENTAL_EU_STATIONS: list[list[Any]] = [
     ["MLT_DELIMARA", "Delimara Power Station", "MT", "gas", 530.0, 35.8295, 14.5565, 1992, "Enemalta / ElectroGas"],
+    ["IOM_PULROSE", "Pulrose Power Station", "GB", "gas", 87.0, 54.1515, -4.5025, 2003, "Manx Utilities"],
+    ["JE_LACOLLETTE", "La Collette Power Station", "FR", "oil", 140.0, 49.1748, -2.1045, 1966, "Jersey Electricity"],
+    ["GG_VALE", "Vale Power Station", "FR", "oil", 86.0, 49.4865, -2.5210, 1960, "Guernsey Electricity"],
 ]
 
 # Curated subsea interconnectors absent from PyPSA-Eur links.csv (AC subsea / island links)

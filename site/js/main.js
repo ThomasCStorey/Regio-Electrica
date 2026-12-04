@@ -736,6 +736,96 @@ function syncHeaderSubtitle() {
   }
 }
 
+function buildCrownDependencyStations(liveData) {
+  const supplyMw = Number(liveData?.fuel_mix?.summary?.total_supply_mw || 31000);
+  const demandFactor = Math.max(0.55, Math.min(1.55, supplyMw / 31000));
+  const priceGbp =
+    liveData?.system?.imbalance_price_gbp_mwh != null
+      ? Number(liveData.system.imbalance_price_gbp_mwh)
+      : null;
+
+  // Isle of Man (Manx Utilities): ~360 GWh/yr (~41 MW avg demand) + 87 MW Pulrose CCGT
+  const iomDemandMw = Math.round(41 * demandFactor);
+  let iomMwToGb = -Math.max(4, Math.round(6 * demandFactor));
+  if (priceGbp != null && priceGbp >= 95) {
+    iomMwToGb = Math.min(36, Math.round(14 + (priceGbp - 95) * 0.1));
+  } else if (priceGbp != null && priceGbp <= 45) {
+    iomMwToGb = -Math.min(35, Math.round(18 * demandFactor));
+  }
+  const pulroseMw = Math.max(0, Math.min(87, Math.round(iomDemandMw + iomMwToGb)));
+
+  // Guernsey (GEL): ~365 GWh/yr (~42 MW avg demand), GJ1 capped at 58–60 MW; Vale peaks above cap
+  const guernseyDemandMw = Math.round(42 * demandFactor);
+  const guernseyCableMw = Math.min(58, Math.max(18, Math.round(38 * demandFactor)));
+  const valeMw = Math.max(0, Math.min(86, guernseyDemandMw - guernseyCableMw));
+
+  return [
+    {
+      id: "pulrose-ccgt-iom",
+      name: "Pulrose Power Station (Isle of Man)",
+      fuel: "CCGT",
+      lat: 54.1515,
+      lon: -4.5025,
+      dno_region_id: null,
+      capacity_mw: 87.0,
+      mw: pulroseMw,
+      fpn_mw: pulroseMw,
+      curtailed_mw: 0,
+      capacity_factor: Math.round((pulroseMw / 87.0) * 1000) / 10,
+      status: pulroseMw > 0.5 ? "generating" : "offline",
+      outage_mw: 0,
+      bmus: [],
+      estimated: true,
+      operator: "Manx Utilities",
+      estimated_note: `Estimated from Manx Utilities 2024/25 stats (~360 GWh/yr, ~${iomDemandMw} MW est. island demand ${iomMwToGb >= 0 ? `+ ${iomMwToGb} MW export to GB` : `− ${Math.abs(iomMwToGb)} MW import from GB`}). Pulrose (87 MW CCGT + backup diesels) operates outside the Elexon GB Balancing Mechanism.`,
+    },
+    {
+      id: "la-collette-jersey",
+      name: "La Collette Power Station (Jersey)",
+      fuel: "OIL",
+      lat: 49.1748,
+      lon: -2.1045,
+      dno_region_id: null,
+      capacity_mw: 140.0,
+      mw: 0,
+      fpn_mw: 0,
+      curtailed_mw: 0,
+      capacity_factor: 0,
+      status: "offline",
+      outage_mw: 0,
+      bmus: [],
+      estimated: true,
+      operator: "Jersey Electricity",
+      estimated_note: "Standby / backup oil & gas-turbine plant (~140 MW). Jersey Electricity imports ~94% of annual supply from EDF France via the Normandie 1–3 subsea cables.",
+    },
+    {
+      id: "vale-guernsey",
+      name: "Vale Power Station (Guernsey)",
+      fuel: "OIL",
+      lat: 49.4865,
+      lon: -2.5210,
+      dno_region_id: null,
+      capacity_mw: 86.0,
+      mw: valeMw,
+      fpn_mw: valeMw,
+      curtailed_mw: 0,
+      capacity_factor: Math.round((valeMw / 86.0) * 1000) / 10,
+      status: valeMw > 0.5 ? "generating" : "offline",
+      outage_mw: 0,
+      bmus: [],
+      estimated: true,
+      operator: "Guernsey Electricity",
+      estimated_note: "Peaking / backup diesel & gas-turbine plant (~86 MW). Guernsey imports ~91–92% of electricity via the 60 MW GJ1 cable from Jersey/France, dispatching Vale during peak demand or cable outages.",
+    },
+  ];
+}
+
+function getAllDisplayStations(liveData) {
+  const base = Array.isArray(liveData?.stations) ? liveData.stations : [];
+  if (!liveData) return base;
+  return [...base, ...buildCrownDependencyStations(liveData)];
+}
+
 function syncMapData() {
   if (!state.mapLoaded) return;
 
@@ -772,7 +862,7 @@ function syncMapData() {
     );
   }
   if (state.liveData) {
-    updateStationData(map, state.liveData.stations || []);
+    updateStationData(map, getAllDisplayStations(state.liveData));
     updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || [], {
       supplyMw: state.liveData.fuel_mix?.summary?.total_supply_mw,
       imbalancePriceGbp: state.liveData.system?.imbalance_price_gbp_mwh,
@@ -946,7 +1036,7 @@ function syncUI() {
   });
 
   if (state.mapLoaded) {
-    updateStationData(map, state.liveData.stations || []);
+    updateStationData(map, getAllDisplayStations(state.liveData));
     updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || [], {
       supplyMw: state.liveData.fuel_mix?.summary?.total_supply_mw,
       imbalancePriceGbp: state.liveData.system?.imbalance_price_gbp_mwh,
@@ -1145,7 +1235,7 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
 
     state.liveData = upgraded;
     state.stationsById = new Map(
-      (Array.isArray(upgraded.stations) ? upgraded.stations : []).map((s) => [s.id, s])
+      getAllDisplayStations(upgraded).map((s) => [s.id, s])
     );
     if (state.historyData) {
       state.historyData = appendLiveHistoryPoint(state.historyData, upgraded);
@@ -1191,7 +1281,7 @@ async function loadLiveData(forceDirect = false) {
       state.europeLiveData = euRes;
     }
     state.stationsById = new Map(
-      (Array.isArray(data.stations) ? data.stations : []).map((s) => [s.id, s])
+      getAllDisplayStations(data).map((s) => [s.id, s])
     );
 
     const staleSections = Array.isArray(data.meta?.stale_sections)
