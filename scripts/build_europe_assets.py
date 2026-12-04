@@ -58,7 +58,7 @@ SUPPLEMENTAL_EU_STATIONS: list[list[Any]] = [
     ["MLT_DELIMARA", "Delimara Power Station", "MT", "gas", 530.0, 35.8295, 14.5565, 1992, "Enemalta / ElectroGas"],
 ]
 
-# Curated subsea interconnectors absent from PyPSA-Eur links.csv
+# Curated subsea interconnectors absent from PyPSA-Eur links.csv (AC subsea / island links)
 SUPPLEMENTAL_EU_SUBSEA: list[dict[str, Any]] = [
     {
         "type": "Feature",
@@ -70,8 +70,88 @@ SUPPLEMENTAL_EU_SUBSEA: list[dict[str, Any]] = [
                 [14.435, 35.946],
             ],
         },
-        "properties": {"kind": "eu_hvdc", "kv": 220, "p_nom_mw": 200, "name": "Malta–Sicily Interconnector"},
+        "properties": {
+            "kind": "eu_hvdc",
+            "cable_type": "AC Subsea",
+            "kv": 220,
+            "p_nom_mw": 200,
+            "name": "Malta–Sicily Interconnector",
+            "route": "Ragusa (Sicily, IT) ↔ Magħtab (MT)",
+        },
     },
+    {
+        "type": "Feature",
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-3.025, 53.857],
+                [-3.520, 53.958],
+                [-4.020, 54.052],
+                [-4.496, 54.151],
+            ],
+        },
+        "properties": {
+            "kind": "eu_hvdc",
+            "cable_type": "AC Subsea",
+            "kv": 90,
+            "p_nom_mw": 65,
+            "name": "Isle of Man Interconnector",
+            "route": "Bispham (GB) ↔ Douglas / Pulrose (IM)",
+        },
+    },
+    {
+        "type": "Feature",
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-1.480, 49.190],
+                [-1.670, 49.258],
+                [-1.880, 49.230],
+                [-2.105, 49.177],
+            ],
+        },
+        "properties": {
+            "kind": "eu_hvdc",
+            "cable_type": "AC Subsea",
+            "kv": 90,
+            "p_nom_mw": 290,
+            "name": "Normandie 1–3 (France–Jersey)",
+            "route": "Normandy (FR) ↔ Jersey (JE)",
+        },
+    },
+    {
+        "type": "Feature",
+        "geometry": {
+            "type": "LineString",
+            "coordinates": [
+                [-2.105, 49.177],
+                [-2.201, 49.247],
+                [-2.370, 49.360],
+                [-2.521, 49.486],
+            ],
+        },
+        "properties": {
+            "kind": "eu_hvdc",
+            "cable_type": "AC Subsea",
+            "kv": 90,
+            "p_nom_mw": 60,
+            "name": "GJ1 (Jersey–Guernsey)",
+            "route": "Jersey (JE) ↔ Guernsey (GG)",
+        },
+    },
+]
+
+# Major 400 kV AC MIBEL Spain–Portugal border tie-lines severed/absent in PyPSA-Eur lines.csv
+SUPPLEMENTAL_EU_AC_400: list[list[list[float]]] = [
+    # Cartelle / Fontefría (ES) <-> Lindoso / Ponte de Lima (PT) — Galicia–Minho 400 kV
+    [[-8.065, 42.265], [-8.202, 41.870], [-8.584, 41.768]],
+    [[-8.395, 42.185], [-8.555, 41.940], [-8.584, 41.768]],
+    # Aldeadávila (ES) <-> Lagoaça / Pocinho / Armamar (PT) — Castile–Douro 400 kV
+    [[-6.685, 41.211], [-6.742, 41.182], [-7.125, 41.132]],
+    # Cedillo (ES) <-> Falagueira (PT) — Extremadura–Beira Baixa 400 kV
+    [[-7.492, 39.660], [-7.558, 39.648], [-7.825, 39.505]],
+    # Brovales / Almaraz (ES) <-> Alqueva / Pegões (PT) — Extremadura–Alentejo 400 kV
+    [[-6.678, 38.352], [-7.120, 38.280], [-7.495, 38.202]],
 ]
 
 WRI_FUEL_MAP: dict[str, str] = {
@@ -244,6 +324,7 @@ def build_europe_grid() -> dict[str, Any]:
             )
 
     features: list[dict[str, Any]] = []
+    ac_400_parts.extend(SUPPLEMENTAL_EU_AC_400)
     if ac_400_parts:
         features.append(
             {

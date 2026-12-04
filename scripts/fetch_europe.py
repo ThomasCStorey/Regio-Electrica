@@ -92,6 +92,7 @@ CBPF_HUB_COUNTRIES: tuple[str, ...] = (
     "at",
     "it",
     "es",
+    "pt",
     "pl",
     "cz",
     "hu",

@@ -1410,6 +1410,86 @@ def build_grid_lines(tolerance: float = 0.0015) -> dict[str, Any]:
         )
         counts["interconnector"] += 1
 
+    # 5. Append curated British Isles 90 kV AC subsea interconnectors absent from
+    # >= 275 kV / HVDC OSM queries (Isle of Man, Jersey, Guernsey).
+    supplemental_subsea_ac = [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [-3.025, 53.857],
+                    [-3.06, 53.858],
+                    [-3.52, 53.958],
+                    [-4.02, 54.052],
+                    [-4.462, 54.142],
+                    [-4.496, 54.151],
+                ],
+            },
+            "properties": {
+                "layer": "hvdc",
+                "hvdc_kind": "subsea_ac",
+                "voltage_kv": 90,
+                "capacity_mw": 65,
+                "name": "Isle of Man Interconnector",
+                "route": "Bispham (Lancashire) ↔ Douglas / Pulrose (Isle of Man)",
+                "operator": "Manx Utilities / ENWL",
+                "line_type": "cable",
+                "note": "104 km 90 kV AC subsea cable (not metered in Elexon BM)",
+            },
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [-1.48, 49.19],
+                    [-1.67, 49.258],
+                    [-1.88, 49.23],
+                    [-2.025, 49.215],
+                    [-2.105, 49.177],
+                ],
+            },
+            "properties": {
+                "layer": "hvdc",
+                "hvdc_kind": "subsea_ac",
+                "voltage_kv": 90,
+                "capacity_mw": 290,
+                "name": "Normandie 1–3 (France–Jersey)",
+                "route": "Cotentin / Normandy (FR) ↔ Jersey",
+                "operator": "CIEG / Jersey Electricity / EDF",
+                "line_type": "cable",
+                "note": "Three 90 kV AC subsea cables supplying ~95% of Jersey electricity",
+            },
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [-2.105, 49.177],
+                    [-2.201, 49.247],
+                    [-2.37, 49.36],
+                    [-2.531, 49.454],
+                    [-2.521, 49.486],
+                ],
+            },
+            "properties": {
+                "layer": "hvdc",
+                "hvdc_kind": "subsea_ac",
+                "voltage_kv": 90,
+                "capacity_mw": 60,
+                "name": "GJ1 (Jersey–Guernsey)",
+                "route": "Grève de Lecq (Jersey) ↔ Vale (Guernsey)",
+                "operator": "CIEG / Guernsey Electricity",
+                "line_type": "cable",
+                "note": "90 kV AC subsea cable linking Guernsey to EDF via Jersey",
+            },
+        },
+    ]
+    features.extend(supplemental_subsea_ac)
+    counts["subsea_ac"] = len(supplemental_subsea_ac)
+
     print(
         "  Built OSM grid lines: "
         f"400kV={counts['400kv']}, 275kV={counts['275kv']}, "

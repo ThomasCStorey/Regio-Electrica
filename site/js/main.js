@@ -9,6 +9,7 @@ import {
   getInterconnectorMidpoint,
   initGridAndStationLayers,
   setGridLayerVisibility,
+  setNodeFlowIsolation,
   setSelectedBoundaryOnMap,
   setSelectedDsoRegionOnMap,
   setSelectedEtysSubOnMap,
@@ -112,6 +113,8 @@ const state = {
   etysSubsById: new Map(),
   primarySubsById: new Map(),
   primarySubsByGsp: new Map(),
+  primarySubsByBsp: new Map(),
+  spotlightDim: true,
   activeFuel: null,
   specialFilter: null,
   showOffline: true,
@@ -187,6 +190,81 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function buildEtysIsolationLinks(site, corridorFlows) {
+  if (!site || !Array.isArray(site.circuits)) return [];
+  const flows = corridorFlows || {};
+  const links = [];
+  for (const c of site.circuits) {
+    const peer = state.etysSubsById.get(c.peer_site_id);
+    if (!peer || typeof peer.lon !== "number" || typeof peer.lat !== "number") continue;
+    const rawMw = Number(flows[String(c.edge_id)] ?? 0);
+    const outMw = rawMw * Number(c.sign || 1); // positive = leaving this substation
+    const absMw = Math.abs(outMw);
+    const capMw = Math.max(1, Number(c.cap_mw || 1800));
+    const loadPct = Math.round((absMw / capMw) * 100);
+    const kvStr = c.hvdc ? "HVDC" : `${c.kv} kV · ${c.circuits}×`;
+
+    if (outMw < -0.5) {
+      links.push({
+        dir: "in",
+        from: [peer.lon, peer.lat],
+        to: [site.lon, site.lat],
+        mw: absMw,
+        label: `⬅ +${Math.round(absMw).toLocaleString("en-GB")} MW`,
+        title: `${peer.name} → ${site.name}`,
+        mw_label: `+${Math.round(absMw).toLocaleString("en-GB")} MW (${loadPct}%)`,
+        sub: `${kvStr} · Upstream Supergrid inflow`,
+      });
+    } else if (outMw > 0.5) {
+      links.push({
+        dir: "out",
+        from: [site.lon, site.lat],
+        to: [peer.lon, peer.lat],
+        mw: absMw,
+        label: `➡ ${Math.round(absMw).toLocaleString("en-GB")} MW`,
+        title: `${site.name} → ${peer.name}`,
+        mw_label: `${Math.round(absMw).toLocaleString("en-GB")} MW (${loadPct}%)`,
+        sub: `${kvStr} · Downstream Supergrid outflow`,
+      });
+    } else {
+      links.push({
+        dir: "idle",
+        from: [site.lon, site.lat],
+        to: [peer.lon, peer.lat],
+        mw: 0,
+        title: `${site.name} ↔ ${peer.name}`,
+        mw_label: "0 MW",
+        sub: `${kvStr} · Balanced / idle link`,
+      });
+    }
+  }
+  return links;
+}
+
+function getUpstreamFeedersForSite(site, corridorFlows) {
+  if (!site || !Array.isArray(site.circuits)) return [];
+  const flows = corridorFlows || {};
+  return site.circuits
+    .map((c) => {
+      const rawMw = Number(flows[String(c.edge_id)] ?? 0);
+      const outMw = rawMw * Number(c.sign || 1);
+      return { ...c, outMw, absMw: Math.abs(outMw) };
+    })
+    .filter((c) => c.outMw < -0.5)
+    .sort((a, b) => b.absMw - a.absMw);
+}
+
+function toggleNodeSpotlight() {
+  state.spotlightDim = !state.spotlightDim;
+  if (state.selectedEtysSubId) {
+    selectEtysSub(state.selectedEtysSubId);
+  } else if (state.selectedGspId) {
+    selectGsp(state.selectedGspId);
+  } else if (state.selectedPrimarySubId != null) {
+    selectPrimarySub(state.selectedPrimarySubId);
+  }
+}
+
 function selectStation(stationId) {
   state.selectedStationId = stationId;
   state.selectedDsoRegionId = null;
@@ -198,6 +276,7 @@ function selectStation(stationId) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setNodeFlowIsolation(map, null);
   state.selectedEtysSubId = null;
   const station = stationId ? state.stationsById.get(stationId) || null : null;
   setSelectedStationOnMap(map, station ? station.id : null);
@@ -223,9 +302,10 @@ function selectPrimarySub(subId) {
   const parentGsp = sub?.gsp_id ? state.gspsById.get(sub.gsp_id) || null : null;
   const parentBsp =
     sub?.parent_bsp_id != null ? state.primarySubsById.get(Number(sub.parent_bsp_id)) || null : null;
-  setSelectedPrimarySubOnMap(map, sub, parentBsp || parentGsp);
+  setSelectedPrimarySubOnMap(map, sub, null);
 
   if (!sub) {
+    setNodeFlowIsolation(map, null);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -234,16 +314,89 @@ function selectPrimarySub(subId) {
   const dsoData = sub.dno_id
     ? state.liveData?.dno_carbon?.[String(sub.dno_id)] || null
     : null;
+  const corridorFlows = state.liveData?.corridor_flows || {};
+  const parentEtysSite = parentGsp?.etys_site_id
+    ? state.etysSubsById.get(parentGsp.etys_site_id) || null
+    : null;
+  const parentGspTopFeeders = getUpstreamFeedersForSite(parentEtysSite, corridorFlows).slice(0, 3);
+  const childPrimaries =
+    sub.tier === "bsp" ? state.primarySubsByBsp.get(sub.id) || [] : [];
+
+  // Build live map flow isolation chain: Upstream (Green) -> Selected -> Downstream (Amber)
+  const isoLinks = [];
+  if (parentBsp) {
+    isoLinks.push({
+      dir: "in",
+      from: [parentBsp.lon, parentBsp.lat],
+      to: [sub.lon, sub.lat],
+      mw: 40,
+      label: `⬅ ${sub.kv} kV`,
+      title: `${parentBsp.name} (132 kV BSP) → ${sub.name}`,
+      mw_label: `${parentBsp.v_label || "132 kV"} → ${sub.v_label}`,
+      sub: "Upstream 132 kV Bulk Supply Point",
+    });
+  }
+  if (parentGsp) {
+    const gspTarget = parentBsp || sub;
+    isoLinks.push({
+      dir: "in",
+      from: [parentGsp.lon, parentGsp.lat],
+      to: [gspTarget.lon, gspTarget.lat],
+      mw: Math.max(50, Number(parentGspDemand || 50)),
+      label: `⬅ ~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP`,
+      title: `${parentGsp.name} GSP → ${gspTarget.name}`,
+      mw_label: `~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP load`,
+      sub: sub.traced ? "Wire-traced 132 kV feeder from GSP" : "Nearest upstream Grid Supply Point",
+    });
+    for (const feeder of parentGspTopFeeders.slice(0, 2)) {
+      const peer = state.etysSubsById.get(feeder.peer_site_id);
+      if (peer) {
+        isoLinks.push({
+          dir: "in",
+          from: [peer.lon, peer.lat],
+          to: [parentGsp.lon, parentGsp.lat],
+          mw: feeder.absMw,
+          label: `⬅ +${Math.round(feeder.absMw).toLocaleString("en-GB")} MW`,
+          title: `${peer.name} → ${parentGsp.name} GSP`,
+          mw_label: `+${Math.round(feeder.absMw).toLocaleString("en-GB")} MW`,
+          sub: `${feeder.kv} kV upstream Supergrid feeder`,
+        });
+      }
+    }
+  }
+  for (const child of childPrimaries.slice(0, 14)) {
+    isoLinks.push({
+      dir: "out",
+      from: [sub.lon, sub.lat],
+      to: [child.lon, child.lat],
+      mw: 20,
+      title: `${sub.name} → ${child.name}`,
+      mw_label: child.v_label || `${child.kv} kV`,
+      sub: "Downstream 66/33 kV Primary Substation",
+    });
+  }
+  setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
 
   renderPrimarySubDrawer(drawerEl, drawerContentEl, sub, parentGsp, parentGspDemand, dsoData, {
     onClose: () => selectPrimarySub(null),
     parentBsp,
+    parentGspTopFeeders,
+    childPrimaries,
+    spotlightDim: state.spotlightDim,
+    onToggleSpotlight: toggleNodeSpotlight,
     onSelectBsp: (bid) => {
       const b = state.primarySubsById.get(Number(bid));
       if (b) {
         map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
       }
       selectPrimarySub(bid);
+    },
+    onSelectPrimarySub: (cid) => {
+      const c = state.primarySubsById.get(Number(cid));
+      if (c) {
+        map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 11.0), duration: 650 });
+      }
+      selectPrimarySub(cid);
     },
     onSelectGsp: (gid) => {
       const g = state.gspsById.get(gid);
@@ -252,6 +405,7 @@ function selectPrimarySub(subId) {
       }
       selectGsp(gid);
     },
+    onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
   });
 }
@@ -288,6 +442,7 @@ function selectEtysSub(siteId) {
   setSelectedEtysSubOnMap(map, site ? site.id : null);
 
   if (!site) {
+    setNodeFlowIsolation(map, null);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -297,10 +452,15 @@ function selectEtysSub(siteId) {
   const dsoMeta =
     site.dno_region_id != null ? getDnoRegionMetadata(site.dno_region_id) : null;
 
+  const isoLinks = buildEtysIsolationLinks(site, corridorFlows);
+  setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
+
   renderEtysSubDrawer(drawerEl, drawerContentEl, site, siteFlow, corridorFlows, dsoMeta, {
     onClose: () => selectEtysSub(null),
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
+    spotlightDim: state.spotlightDim,
+    onToggleSpotlight: toggleNodeSpotlight,
   });
 }
 
@@ -320,6 +480,7 @@ function selectGsp(gspId) {
   setSelectedGspOnMap(map, gsp ? gsp.id : null);
 
   if (!gsp) {
+    setNodeFlowIsolation(map, null);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -332,6 +493,25 @@ function selectGsp(gspId) {
   const childSubs = state.primarySubsByGsp.get(gsp.id) || [];
   const etysSite = gsp.etys_site_id ? state.etysSubsById.get(gsp.etys_site_id) || null : null;
   const etysSiteFlow = etysSite ? state.liveData?.etys_site_flows?.[etysSite.id] || null : null;
+  const corridorFlows = state.liveData?.corridor_flows || {};
+
+  // Isolate both ETYS transmission flows (green in / amber out) AND downstream BSP/Primary feeders
+  const isoLinks = buildEtysIsolationLinks(etysSite, corridorFlows);
+  const sortedDownstream = [...childSubs]
+    .sort((a, b) => (a.tier === "bsp" ? 0 : 1) - (b.tier === "bsp" ? 0 : 1) || b.kv - a.kv)
+    .slice(0, 14);
+  for (const child of sortedDownstream) {
+    isoLinks.push({
+      dir: "out",
+      from: [gsp.lon, gsp.lat],
+      to: [child.lon, child.lat],
+      mw: child.tier === "bsp" ? 45 : 20,
+      title: `${gsp.name} GSP → ${child.name}`,
+      mw_label: child.v_label || `${child.kv} kV`,
+      sub: `Downstream ${child.tier === "bsp" ? "132 kV BSP" : "Primary Substation"}`,
+    });
+  }
+  setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
 
   renderGspDrawer(drawerEl, drawerContentEl, gsp, demandMw, dsoData, {
     onClose: () => selectGsp(null),
@@ -339,7 +519,9 @@ function selectGsp(gspId) {
     childSubs,
     etysSite,
     etysSiteFlow,
-    corridorFlows: state.liveData?.corridor_flows || {},
+    corridorFlows,
+    spotlightDim: state.spotlightDim,
+    onToggleSpotlight: toggleNodeSpotlight,
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectPrimarySub: (sid) => {
       const sub = state.primarySubsById.get(Number(sid));
@@ -368,6 +550,7 @@ function selectDsoRegion(regionId) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setNodeFlowIsolation(map, null);
   setSelectedDsoRegionOnMap(map, regionId);
 
   if (regionId == null || !state.liveData) {
@@ -411,6 +594,7 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(boundaryId);
+  setNodeFlowIsolation(map, null);
 
   if (!boundaryId) {
     closeStationDrawer(drawerEl);
@@ -502,6 +686,7 @@ function setViewMode(mode) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setNodeFlowIsolation(map, null);
   setSelectedEuropeZoneOnMap(map, null);
   setSelectedEuropeStationOnMap(map, null);
   closeStationDrawer(drawerEl);
@@ -872,6 +1057,7 @@ async function loadStaticAssets() {
     state.primarySubsData = primRes.value;
     state.primarySubsById = new Map();
     state.primarySubsByGsp = new Map();
+    state.primarySubsByBsp = new Map();
     for (const row of Array.isArray(primRes.value.items) ? primRes.value.items : []) {
       const sub = {
         id: row[0],
@@ -893,6 +1079,13 @@ async function loadStaticAssets() {
           state.primarySubsByGsp.set(sub.gsp_id, []);
         }
         state.primarySubsByGsp.get(sub.gsp_id).push(sub);
+      }
+      if (sub.parent_bsp_id != null) {
+        const bid = Number(sub.parent_bsp_id);
+        if (!state.primarySubsByBsp.has(bid)) {
+          state.primarySubsByBsp.set(bid, []);
+        }
+        state.primarySubsByBsp.get(bid).push(sub);
       }
     }
   }

@@ -17,6 +17,7 @@ const LAYER_EU_ZONES_OUTLINE = "eu-zones-outline";
 const LAYER_EU_ZONES_SELECTED = "eu-zones-selected";
 const LAYER_EU_GRID_400 = "eu-grid-400kv";
 const LAYER_EU_GRID_HVDC = "eu-grid-hvdc";
+const LAYER_EU_BORDERS_UNMETERED = "eu-borders-unmetered";
 const LAYER_EU_BORDERS_GLOW = "eu-borders-glow";
 const LAYER_EU_BORDERS_LINE = "eu-borders-line";
 const LAYER_EU_BORDERS_ANIM = "eu-borders-anim";
@@ -240,10 +241,30 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
     filter: ["==", ["get", "kind"], "eu_hvdc"],
     layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
     paint: {
+      "line-color": [
+        "case",
+        ["==", ["get", "cable_type"], "AC Subsea"],
+        "#22d3ee",
+        "#c084fc",
+      ],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 3.2, 1.3, 6.0, 2.3, 8.5, 3.0],
+      "line-dasharray": [4, 2.2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 3.2, 0.68, 6.0, 0.88],
+    },
+  });
+
+  // Always show unmetered subsea border links (e.g., IT-MT Malta-Sicily 200 MW) when borders are visible
+  map.addLayer({
+    id: LAYER_EU_BORDERS_UNMETERED,
+    type: "line",
+    source: EU_BORDERS_SOURCE,
+    filter: ["all", ["==", ["get", "kind"], "hvdc"], ["<", ["get", "abs_mw"], 25]],
+    layout: { visibility: "none", "line-join": "round", "line-cap": "round" },
+    paint: {
       "line-color": "#c084fc",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 3.2, 1.0, 6.0, 2.0, 8.5, 2.8],
-      "line-dasharray": [4, 2.5],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 3.2, 0.52, 6.0, 0.78],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 3.2, 1.6, 6.0, 2.6],
+      "line-dasharray": [3, 2.5],
+      "line-opacity": 0.78,
     },
   });
 
@@ -467,10 +488,72 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
     if (euHoverPopup) euHoverPopup.remove();
   });
 
+  map.on("mousemove", LAYER_EU_BORDERS_UNMETERED, (e) => {
+    if (!currentEuActive) return;
+    const stHits = map.queryRenderedFeatures(e.point, { layers: [LAYER_EU_STATIONS, LAYER_EU_BORDERS_LINE] });
+    if (stHits.length) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (!feat) return;
+    const p = feat.properties || {};
+    const title = p.name || `${String(p.from_cc || "").toUpperCase()} ↔ ${String(p.to_cc || "").toUpperCase()} Interconnector`;
+    euHoverPopup
+      .setLngLat(e.lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(title)}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:#c084fc"></span>
+           <span>Subsea Interconnector</span>
+           <span class="popup-mw">Unmetered</span>
+         </div>
+         <div class="popup-sub">Active grid link (live flow not published in Energy-Charts CBPF)</div>`
+      )
+      .addTo(map);
+  });
+
+  map.on("mouseleave", LAYER_EU_BORDERS_UNMETERED, () => {
+    map.getCanvas().style.cursor = "";
+    if (euHoverPopup) euHoverPopup.remove();
+  });
+
+  map.on("mousemove", LAYER_EU_GRID_HVDC, (e) => {
+    if (!currentEuActive) return;
+    const higher = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_EU_STATIONS, LAYER_EU_BORDERS_LINE, LAYER_EU_BORDERS_UNMETERED],
+    });
+    if (higher.length) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (!feat) return;
+    const p = feat.properties || {};
+    const isAc = p.cable_type === "AC Subsea";
+    const color = isAc ? "#22d3ee" : "#c084fc";
+    const kvStr = p.kv ? `${p.kv} kV` : "";
+    const kindStr = [kvStr, p.cable_type || "HVDC Cable"].filter(Boolean).join(" ");
+    const capStr = p.p_nom_mw ? `${Number(p.p_nom_mw).toLocaleString("en-GB")} MW` : "";
+    euHoverPopup
+      .setLngLat(e.lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(p.name || "European Subsea / HVDC Cable")}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${escapeHtml(kindStr)}</span>
+           ${capStr ? `<span class="popup-mw">${escapeHtml(capStr)}</span>` : ""}
+         </div>
+         ${p.route ? `<div class="popup-sub">${escapeHtml(p.route)}</div>` : ""}`
+      )
+      .addTo(map);
+  });
+
+  map.on("mouseleave", LAYER_EU_GRID_HVDC, () => {
+    map.getCanvas().style.cursor = "";
+    if (euHoverPopup) euHoverPopup.remove();
+  });
+
   map.on("mousemove", LAYER_EU_ZONES_FILL, (e) => {
     if (!currentEuActive) return;
     const higherHits = map.queryRenderedFeatures(e.point, {
-      layers: [LAYER_EU_STATIONS, LAYER_EU_BORDERS_LINE],
+      layers: [LAYER_EU_STATIONS, LAYER_EU_BORDERS_LINE, LAYER_EU_BORDERS_UNMETERED, LAYER_EU_GRID_HVDC],
     });
     if (higherHits.length) return;
     map.getCanvas().style.cursor = "pointer";
@@ -735,6 +818,7 @@ export function setEuropeLayerState(
   setVis(LAYER_EU_GRID_400, active && showGrid);
   setVis(LAYER_EU_GRID_HVDC, active && showGrid);
   setVis(LAYER_EU_ZONE_LABELS, active);
+  setVis(LAYER_EU_BORDERS_UNMETERED, active && showBorders);
   setVis(LAYER_EU_BORDERS_GLOW, active && showBorders);
   setVis(LAYER_EU_BORDERS_LINE, active && showBorders);
   setVis(LAYER_EU_BORDERS_ANIM, active && showBorders && animateFlows);

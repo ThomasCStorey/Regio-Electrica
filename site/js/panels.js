@@ -1165,6 +1165,8 @@ export function renderGspDrawer(
     etysSiteFlow = null,
     corridorFlows = null,
     onSelectEtysSub = null,
+    spotlightDim = true,
+    onToggleSpotlight = null,
   }
 ) {
   if (!gsp) {
@@ -1193,8 +1195,8 @@ export function renderGspDrawer(
     ? `
       <section aria-label="Downstream BSPs and primary substations">
         <div class="section-header">
-          <span>Downstream Substations</span>
-          <span class="badge neutral">${bspCount} BSP · ${primCount} Prim</span>
+          <span>➡ Downstream Distribution</span>
+          <span class="badge downstream">${bspCount} BSP · ${primCount} Prim</span>
         </div>
         <div class="fuel-list">
           ${topSubs
@@ -1204,7 +1206,7 @@ export function renderGspDrawer(
                   <div class="fuel-row-top">
                     <div class="fuel-name">
                       <span class="${s.tier === "bsp" ? "sub-bsp-swatch" : "sub-primary-swatch"}"></span>
-                      <span>${escapeHtml(s.name)}</span>
+                      <span>→ ${escapeHtml(s.name)}</span>
                     </div>
                     <div class="fuel-metrics">
                       <span class="fuel-pct">${escapeHtml(s.v_label)}</span>
@@ -1246,12 +1248,17 @@ export function renderGspDrawer(
           }
         </div>
       </div>
-      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close GSP inspector" aria-label="Close GSP inspector">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      <div class="drawer-header-actions">
+        <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
+          ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
+        </button>
+        <button type="button" class="icon-btn" id="drawer-close-btn" title="Close GSP inspector" aria-label="Close GSP inspector">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <div class="drawer-body">
@@ -1295,6 +1302,10 @@ export function renderGspDrawer(
   drawerContentEl
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#drawer-spotlight-btn")
+    ?.addEventListener("click", () => onToggleSpotlight?.());
 
   drawerContentEl
     .querySelector("#gsp-open-dso-btn")
@@ -1430,55 +1441,114 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
     })
     .sort((a, b) => b.absMw - a.absMw);
 
-  const totalCkts = enriched.reduce((s, c) => s + Number(c.circuits || 1), 0);
-  const angleNote =
-    Array.isArray(siteFlow) && siteFlow.length >= 4
-      ? ` · θ ${siteFlow[3] >= 0 ? "+" : ""}${Number(siteFlow[3]).toFixed(1)}°`
-      : "";
+  const incoming = enriched.filter((c) => c.outMw < -0.5);
+  const outgoing = enriched.filter((c) => c.outMw > 0.5);
+  const idle = enriched.filter((c) => Math.abs(c.outMw) <= 0.5);
 
-  const rowsHtml = enriched
-    .map((c) => {
-      const arrow = c.absMw < 1 ? "·" : c.outMw > 0 ? "→" : "←";
-      const dirClass = c.absMw < 1 ? "" : c.outMw > 0 ? "export-txt" : "import-txt";
-      const kvColor = c.hvdc ? "#c084fc" : c.kv >= 400 ? "#38bdf8" : c.kv >= 275 ? "#a78bfa" : "#2dd4bf";
-      const kvBadge = c.hvdc ? `HVDC` : `${c.kv}kV · ${c.circuits}×`;
-      const barW = Math.min(100, Math.max(2, c.loadPct));
-      return `
-        <div
-          class="fuel-row clickable"
-          data-jump-etys="${escapeHtml(c.peer_site_id)}"
-          role="button"
-          tabindex="0"
-          title="Fly to ${escapeHtml(c.peer_name)} (${escapeHtml(c.peer_site_id)})"
-        >
-          <div class="fuel-row-top">
-            <div class="fuel-name" style="min-width:0;">
-              <span class="fuel-swatch" style="background:${kvColor}"></span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.peer_name)}</span>
-              <span class="etys-ckt-tag">${escapeHtml(kvBadge)}</span>
-            </div>
-            <div class="fuel-metrics">
-              <span class="fuel-mw ${dirClass}">${arrow} ${Math.round(c.absMw).toLocaleString("en-GB")} MW</span>
-              <span class="fuel-pct">${c.loadPct}%</span>
-            </div>
+  const inflowMw = incoming.reduce((s, c) => s + c.absMw, 0);
+  const outflowMw = outgoing.reduce((s, c) => s + c.absMw, 0);
+  const localGenMw = Math.max(0, Number(siteFlow?.[0] || 0));
+  const localLoadMw = Math.max(0, Number(siteFlow?.[1] || 0));
+  const totalIn = inflowMw + localGenMw;
+  const totalOut = outflowMw + localLoadMw;
+  const denom = Math.max(1, totalIn + totalOut);
+  const inBarW = Math.max(4, Math.min(96, (totalIn / denom) * 100));
+  const outBarW = Math.max(4, 100 - inBarW);
+
+  const renderRow = (c, dir) => {
+    const isIn = dir === "in";
+    const isOut = dir === "out";
+    const arrow = isIn ? "←" : isOut ? "→" : "·";
+    const color = isIn ? "#34d399" : isOut ? "#fb923c" : "#94a3b8";
+    const mwClass = isIn ? "import-txt" : isOut ? "export-txt" : "";
+    const kvBadge = c.hvdc ? `HVDC` : `${c.kv}kV · ${c.circuits}×`;
+    const barW = Math.min(100, Math.max(2, c.loadPct));
+    const mwPrefix = isIn ? "+" : isOut ? "−" : "";
+    return `
+      <div
+        class="fuel-row clickable"
+        data-jump-etys="${escapeHtml(c.peer_site_id)}"
+        role="button"
+        tabindex="0"
+        title="Fly ${isIn ? "upstream" : isOut ? "downstream" : ""} to ${escapeHtml(c.peer_name)} (${escapeHtml(c.peer_site_id)})"
+      >
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:${color}"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${arrow} ${escapeHtml(c.peer_name)}</span>
+            <span class="etys-ckt-tag">${escapeHtml(kvBadge)}</span>
           </div>
-          <div class="fuel-bar-track">
-            <div class="fuel-bar-fill" style="width:${barW}%;background:${kvColor};"></div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw ${mwClass}">${mwPrefix}${Math.round(c.absMw).toLocaleString("en-GB")} MW</span>
+            <span class="fuel-pct">${c.loadPct}%</span>
           </div>
         </div>
-      `;
-    })
-    .join("");
-
-  return `
-    <section aria-label="Connected ETYS transmission circuits">
-      <div class="section-header">
-        <span>ETYS Circuits${escapeHtml(angleNote)}</span>
-        <span class="badge neutral">${enriched.length} corridor${enriched.length === 1 ? "" : "s"} · ${totalCkts} ckts</span>
+        <div class="fuel-bar-track">
+          <div class="fuel-bar-fill" style="width:${barW}%;background:${color};"></div>
+        </div>
       </div>
-      <div class="fuel-list">${rowsHtml}</div>
-    </section>
+    `;
+  };
+
+  const angleNote =
+    Array.isArray(siteFlow) && siteFlow.length >= 4
+      ? `θ ${siteFlow[3] >= 0 ? "+" : ""}${Number(siteFlow[3]).toFixed(1)}°`
+      : "";
+
+  const balanceHtml = `
+    <div class="flow-balance-card" aria-label="Node power balance">
+      <div class="flow-balance-row">
+        <span class="flow-balance-in">⬅ Inflow: +${Math.round(inflowMw).toLocaleString("en-GB")} MW</span>
+        <span class="flow-balance-out">Outflow: −${Math.round(outflowMw).toLocaleString("en-GB")} MW ➡</span>
+      </div>
+      <div class="flow-balance-bar">
+        <div class="flow-balance-bar-in" style="width:${inBarW.toFixed(1)}%"></div>
+        <div class="flow-balance-bar-out" style="width:${outBarW.toFixed(1)}%"></div>
+      </div>
+      <div class="flow-balance-sub">
+        <span>${localGenMw >= 1 ? `+${Math.round(localGenMw).toLocaleString("en-GB")} MW local gen` : "No local gen"}${angleNote ? ` · ${escapeHtml(angleNote)}` : ""}</span>
+        <span>${localLoadMw >= 1 ? `−${Math.round(localLoadMw).toLocaleString("en-GB")} MW local GSP load` : "Transit node"}</span>
+      </div>
+    </div>
   `;
+
+  const inSection = incoming.length
+    ? `
+      <section aria-label="Upstream incoming circuits">
+        <div class="section-header">
+          <span>⬅ Upstream · Flowing In</span>
+          <span class="badge upstream">${incoming.length} · +${Math.round(inflowMw).toLocaleString("en-GB")} MW</span>
+        </div>
+        <div class="fuel-list">${incoming.map((c) => renderRow(c, "in")).join("")}</div>
+      </section>
+    `
+    : "";
+
+  const outSection = outgoing.length
+    ? `
+      <section aria-label="Downstream outgoing circuits">
+        <div class="section-header">
+          <span>➡ Downstream · Flowing Out</span>
+          <span class="badge downstream">${outgoing.length} · −${Math.round(outflowMw).toLocaleString("en-GB")} MW</span>
+        </div>
+        <div class="fuel-list">${outgoing.map((c) => renderRow(c, "out")).join("")}</div>
+      </section>
+    `
+    : "";
+
+  const idleSection = idle.length
+    ? `
+      <section aria-label="Balanced or idle circuits">
+        <div class="section-header">
+          <span>Balanced / Idle Links</span>
+          <span class="badge neutral">${idle.length}</span>
+        </div>
+        <div class="fuel-list">${idle.map((c) => renderRow(c, "idle")).join("")}</div>
+      </section>
+    `
+    : "";
+
+  return `${balanceHtml}${inSection}${outSection}${idleSection}`;
 }
 
 export function renderEtysSubDrawer(
@@ -1488,7 +1558,7 @@ export function renderEtysSubDrawer(
   siteFlow,
   corridorFlowsMap,
   dsoMeta,
-  { onClose, onSelectEtysSub, onSelectDsoRegion }
+  { onClose, onSelectEtysSub, onSelectDsoRegion, spotlightDim = true, onToggleSpotlight = null }
 ) {
   if (!site) {
     closeStationDrawer(drawerEl);
@@ -1530,12 +1600,17 @@ export function renderEtysSubDrawer(
           }
         </div>
       </div>
-      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close substation inspector" aria-label="Close substation inspector">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      <div class="drawer-header-actions">
+        <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
+          ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
+        </button>
+        <button type="button" class="icon-btn" id="drawer-close-btn" title="Close substation inspector" aria-label="Close substation inspector">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <div class="drawer-body">
@@ -1579,6 +1654,10 @@ export function renderEtysSubDrawer(
     ?.addEventListener("click", () => onClose?.());
 
   drawerContentEl
+    .querySelector("#drawer-spotlight-btn")
+    ?.addEventListener("click", () => onToggleSpotlight?.());
+
+  drawerContentEl
     .querySelector("#etys-open-dso-btn")
     ?.addEventListener("click", () => {
       if (site.dno_region_id != null) {
@@ -1604,7 +1683,19 @@ export function renderPrimarySubDrawer(
   parentGsp,
   parentGspDemandMw,
   dsoData,
-  { onClose, parentBsp = null, onSelectBsp = null, onSelectGsp, onSelectDsoRegion }
+  {
+    onClose,
+    parentBsp = null,
+    parentGspTopFeeders = [],
+    childPrimaries = [],
+    spotlightDim = true,
+    onToggleSpotlight = null,
+    onSelectBsp = null,
+    onSelectPrimarySub = null,
+    onSelectGsp,
+    onSelectEtysSub = null,
+    onSelectDsoRegion,
+  }
 ) {
   if (!sub) {
     closeStationDrawer(drawerEl);
@@ -1618,6 +1709,39 @@ export function renderPrimarySubDrawer(
   const dsoCarbon =
     dsoData?.forecast != null ? `${Math.round(dsoData.forecast)} gCO₂/kWh` : "—";
 
+  const feedersList = Array.isArray(parentGspTopFeeders) ? parentGspTopFeeders.slice(0, 3) : [];
+  const childrenList = Array.isArray(childPrimaries) ? childPrimaries.slice(0, 10) : [];
+
+  const childPrimariesHtml = childrenList.length
+    ? `
+      <section aria-label="Downstream primary substations">
+        <div class="section-header">
+          <span>➡ Downstream Primaries</span>
+          <span class="badge downstream">${childPrimaries.length} fed by this BSP</span>
+        </div>
+        <div class="fuel-list">
+          ${childrenList
+            .map(
+              (c) => `
+                <div class="fuel-row clickable" data-jump-child-sub="${c.id}" role="button" tabindex="0">
+                  <div class="fuel-row-top">
+                    <div class="fuel-name">
+                      <span class="sub-primary-swatch"></span>
+                      <span>→ ${escapeHtml(c.name)}</span>
+                    </div>
+                    <div class="fuel-metrics">
+                      <span class="fuel-pct">${escapeHtml(c.v_label || `${c.kv} kV`)}</span>
+                    </div>
+                  </div>
+                </div>
+              `
+            )
+            .join("")}
+        </div>
+      </section>
+    `
+    : "";
+
   drawerContentEl.innerHTML = `
     <header class="drawer-header">
       <div class="drawer-title-group">
@@ -1630,12 +1754,17 @@ export function renderPrimarySubDrawer(
           <span class="pill">${escapeHtml(sub.v_label)}</span>
         </div>
       </div>
-      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close substation inspector" aria-label="Close substation inspector">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      <div class="drawer-header-actions">
+        <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
+          ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
+        </button>
+        <button type="button" class="icon-btn" id="drawer-close-btn" title="Close substation inspector" aria-label="Close substation inspector">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <div class="drawer-body">
@@ -1662,10 +1791,10 @@ export function renderPrimarySubDrawer(
         </div>
       </div>
 
-      <section aria-label="Upstream network hierarchy">
+      <section aria-label="Upstream supply chain">
         <div class="section-header">
-          <span>Upstream Hierarchy</span>
-          <span class="badge neutral">Click to inspect</span>
+          <span>⬅ Upstream Supply Chain</span>
+          <span class="badge upstream">Click to trace up</span>
         </div>
         <div class="fuel-list">
           ${
@@ -1675,7 +1804,7 @@ export function renderPrimarySubDrawer(
               <div class="fuel-row-top">
                 <div class="fuel-name">
                   <span class="sub-bsp-swatch"></span>
-                  <span>Upstream BSP: ${escapeHtml(parentBsp.name)}</span>
+                  <span>← Upstream BSP: ${escapeHtml(parentBsp.name)}</span>
                 </div>
                 <div class="fuel-metrics">
                   <span class="fuel-pct">${escapeHtml(parentBsp.v_label || "132 kV")}</span>
@@ -1692,7 +1821,7 @@ export function renderPrimarySubDrawer(
               <div class="fuel-row-top">
                 <div class="fuel-name">
                   <span class="gsp-diamond-swatch"></span>
-                  <span>Parent GSP: ${escapeHtml(parentGsp.name)} (${escapeHtml(parentGsp.id)})</span>
+                  <span>← Parent GSP: ${escapeHtml(parentGsp.name)} (${escapeHtml(parentGsp.id)})</span>
                 </div>
                 <div class="fuel-metrics">
                   <span class="fuel-mw">~${Math.round(Number(parentGspDemandMw || 0)).toLocaleString("en-GB")} MW</span>
@@ -1702,6 +1831,24 @@ export function renderPrimarySubDrawer(
           `
               : ""
           }
+          ${feedersList
+            .map(
+              (f) => `
+            <div class="fuel-row clickable" data-jump-etys="${escapeHtml(f.peer_site_id)}" role="button" tabindex="0">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="fuel-swatch" style="background:#34d399"></span>
+                  <span>← Supergrid Feeder: ${escapeHtml(f.peer_name)}</span>
+                  <span class="etys-ckt-tag">${f.kv}kV</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-mw import-txt">+${Math.round(f.absMw).toLocaleString("en-GB")} MW</span>
+                </div>
+              </div>
+            </div>
+          `
+            )
+            .join("")}
           ${
             sub.dno_id
               ? `
@@ -1722,11 +1869,13 @@ export function renderPrimarySubDrawer(
         </div>
       </section>
 
+      ${childPrimariesHtml}
+
       <div class="status-box">
         ${
           isBsp
-            ? "Bulk Supply Points step 132 kV sub-transmission down to 33 kV / 11 kV distribution circuits. The dashed link on the map shows the nearest upstream Grid Supply Point."
-            : "Primary substations step 66 kV / 33 kV EHV feeders down to local 11 kV / 6.6 kV neighbourhood networks. Live per-primary SCADA metering sits on each DNO's individual portal."
+            ? "Bulk Supply Points step 132 kV sub-transmission down to 33 kV / 11 kV distribution circuits. Glowing green lines show power arriving from upstream; amber lines show downstream primary feeders."
+            : "Primary substations step 66 kV / 33 kV EHV feeders down to local 11 kV / 6.6 kV neighbourhood networks. Glowing green lines trace the upstream chain back to the Supergrid."
         }
       </div>
 
@@ -1739,6 +1888,10 @@ export function renderPrimarySubDrawer(
   drawerContentEl
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#drawer-spotlight-btn")
+    ?.addEventListener("click", () => onToggleSpotlight?.());
 
   drawerContentEl
     .querySelector("#sub-open-bsp-btn")
@@ -1757,6 +1910,20 @@ export function renderPrimarySubDrawer(
     ?.addEventListener("click", () => {
       if (sub.dno_id) onSelectDsoRegion?.(Number(sub.dno_id));
     });
+
+  drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const peerId = row.getAttribute("data-jump-etys");
+      if (peerId) onSelectEtysSub?.(peerId);
+    });
+  });
+
+  drawerContentEl.querySelectorAll("[data-jump-child-sub]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const childId = Number(row.getAttribute("data-jump-child-sub"));
+      if (childId) onSelectPrimarySub?.(childId);
+    });
+  });
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
