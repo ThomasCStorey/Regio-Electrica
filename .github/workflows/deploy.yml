@@ -5,10 +5,10 @@ on:
     branches:
       - main
   workflow_dispatch:
-  workflow_call:
-  # Offset from :00 and :30 to reduce GitHub Actions queue congestion
+  # Single odd-minute 30-min cron to reduce GitHub Actions queue throttling;
+  # the web app also refreshes live GB feeds directly in the browser via CORS.
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '13,43 * * * *'
 
 permissions:
   contents: read

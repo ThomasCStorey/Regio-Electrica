@@ -44,6 +44,11 @@ import {
   updateEuropeLiveData,
 } from "./europe_layers.js";
 import {
+  appendLiveHistoryPoint,
+  fetchBrowserLiveOverlay,
+  syncLiveIrelandFlow,
+} from "./live_browser.js";
+import {
   closeStationDrawer,
   formatRelativeTime,
   formatUtcStamp,
@@ -64,6 +69,7 @@ import {
 const LIVE_DATA_URL = "./data/live.json";
 const HISTORY_DATA_URL = "./data/history.json";
 const EUROPE_LIVE_URL = "./data/europe_live.json";
+const STATIONS_STATIC_URL = "./static/stations.json";
 const GRID_LINES_URL = "./static/grid_lines.geojson";
 const SUBTX_132KV_URL = "./static/subtransmission_132kv.geojson";
 const SUBTX_INFERRED_URL = "./static/subtx_inferred.geojson";
@@ -76,7 +82,8 @@ const EU_ZONES_URL = "./static/europe_zones.geojson";
 const EU_BORDERS_URL = "./static/europe_borders.geojson";
 const EU_GRID_URL = "./static/europe_grid.geojson";
 const EU_STATIONS_URL = "./static/europe_stations.json";
-const AUTO_REFRESH_MS = 5 * 60 * 1000;
+const AUTO_REFRESH_MS = 2 * 60 * 1000;
+const BROWSER_LIVE_MAX_AGE_MS = 90 * 1000;
 const GB_CENTER = [-2.5, 54.8];
 const GB_ZOOM = 5.3;
 const EU_CENTER = [9.5, 51.2];
@@ -87,6 +94,7 @@ const state = {
   liveData: null,
   historyData: null,
   europeLiveData: null,
+  staticStationsData: null,
   gridGeoJson: null,
   subtx132GeoJson: null,
   subtxInferredGeoJson: null,
@@ -906,7 +914,60 @@ async function loadStaticAssets() {
   syncMapData();
 }
 
-async function loadLiveData() {
+let staticStationsPromise = null;
+let liveOverlayInFlight = false;
+
+function ensureStaticStations() {
+  if (state.staticStationsData) return Promise.resolve(state.staticStationsData);
+  if (!staticStationsPromise) {
+    staticStationsPromise = fetch(STATIONS_STATIC_URL)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((val) => {
+        if (val) state.staticStationsData = val;
+        return val;
+      })
+      .catch(() => null);
+  }
+  return staticStationsPromise;
+}
+
+async function applyBrowserLiveUpgrade(forceDirect = false) {
+  if (liveOverlayInFlight || !state.liveData) return;
+  const updatedMs = Date.parse(state.liveData.updated_utc || "");
+  const ageMs = Number.isFinite(updatedMs) ? Date.now() - updatedMs : Infinity;
+  if (!forceDirect && ageMs <= BROWSER_LIVE_MAX_AGE_MS) return;
+
+  liveOverlayInFlight = true;
+  refreshBtn.classList.add("spinning");
+  try {
+    const stationsReg = await ensureStaticStations();
+    const upgraded = await fetchBrowserLiveOverlay(state.liveData, stationsReg);
+    if (!upgraded) return;
+
+    state.liveData = upgraded;
+    state.stationsById = new Map(
+      (Array.isArray(upgraded.stations) ? upgraded.stations : []).map((s) => [s.id, s])
+    );
+    if (state.historyData) {
+      state.historyData = appendLiveHistoryPoint(state.historyData, upgraded);
+    }
+    if (state.europeLiveData) {
+      state.europeLiveData = syncLiveIrelandFlow(state.europeLiveData, upgraded);
+    }
+    liveDotEl.classList.remove("error", "stale");
+    const feeds = upgraded.meta?.browser_refreshed_feeds?.length || 0;
+    liveDotEl.title = `Live direct from Elexon BMRS, NESO & Carbon Intensity (${feeds} live feeds)`;
+    syncHeaderSubtitle();
+    syncUI();
+  } catch (err) {
+    console.warn("Direct browser live refresh skipped:", err);
+  } finally {
+    liveOverlayInFlight = false;
+    refreshBtn.classList.remove("spinning");
+  }
+}
+
+async function loadLiveData(forceDirect = false) {
   refreshBtn.classList.add("spinning");
   try {
     const cacheBust = Date.now();
@@ -952,6 +1013,9 @@ async function loadLiveData() {
   } finally {
     refreshBtn.classList.remove("spinning");
   }
+
+  // Upgrade seamlessly to second-by-second live browser feeds whenever snapshot >90s old
+  await applyBrowserLiveUpgrade(forceDirect);
 }
 
 map.on("error", (e) => {
@@ -995,7 +1059,7 @@ map.on("load", () => {
 modeGbBtn?.addEventListener("click", () => setViewMode("gb"));
 modeEuBtn?.addEventListener("click", () => setViewMode("europe"));
 
-refreshBtn.addEventListener("click", loadLiveData);
+refreshBtn.addEventListener("click", () => loadLiveData(true));
 
 function setPanelCollapsed(collapsed) {
   panelEl.classList.toggle("collapsed", collapsed);
@@ -1039,5 +1103,10 @@ window.addEventListener("keydown", (e) => {
 });
 
 loadStaticAssets();
-loadLiveData();
-setInterval(loadLiveData, AUTO_REFRESH_MS);
+ensureStaticStations();
+loadLiveData(false);
+setInterval(() => {
+  if (!document.hidden) {
+    applyBrowserLiveUpgrade(true);
+  }
+}, AUTO_REFRESH_MS);
