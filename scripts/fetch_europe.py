@@ -64,6 +64,8 @@ CBPF_NAME_TO_CC: dict[str, str] = {
     "Latvia": "lv",
     "Lithuania": "lt",
     "Luxembourg": "de",
+    "Malta": "mt",
+    "Montenegro": "me",
     "Netherlands": "nl",
     "Norway": "no",
     "Poland": "pl",
@@ -617,11 +619,22 @@ def main(argv: list[str] | None = None) -> int:
             return cc, {}
         return cc, parse_ec_cbpf_payload(cc, data, now_ts)
 
-    # Submit missing/oldest bidding zone prices first (lightweight), then countries & borders.
+    # Submit cross-border physical flows (`cbpf`) FIRST (only ~21 fast calls powering
+    # all 57 animated European borders) so Energy-Charts burst limits never starve borders
+    # like ES-PT or IT-MT, then submit oldest/missing prices and country generation mixes.
+    ordered_cbpf_ccs = sorted(
+        CBPF_HUB_COUNTRIES,
+        key=lambda cc: 0 if cc in ("es", "pt", "it", "fr", "de") else 1,
+    )
     with ThreadPoolExecutor(max_workers=4) as pool:
+        cbpf_futs = [pool.submit(_fetch_cbpf, cc) for cc in ordered_cbpf_ccs]
         price_futs = [pool.submit(_fetch_price, bzn) for bzn in price_bzns]
         power_futs = [pool.submit(_fetch_power, cc) for cc in ordered_power_ccs]
-        cbpf_futs = [pool.submit(_fetch_cbpf, cc) for cc in CBPF_HUB_COUNTRIES]
+
+        for f in cbpf_futs:
+            cc, flow_map = f.result()
+            if flow_map:
+                cbpf_by_cc[cc] = flow_map
 
         for f in price_futs:
             bzn, val, iso = f.result()
@@ -639,11 +652,6 @@ def main(argv: list[str] | None = None) -> int:
                 countries[cc] = parsed
             elif cc in prev_countries:
                 countries[cc] = prev_countries[cc]
-
-        for f in cbpf_futs:
-            cc, flow_map = f.result()
-            if flow_map:
-                cbpf_by_cc[cc] = flow_map
 
     # Fold GB from local live.json
     gb_entry = build_gb_europe_entry(gb_live)
@@ -753,6 +761,13 @@ def main(argv: list[str] | None = None) -> int:
             borders_out[bid] = flow_mw
         elif bid in prev_borders:
             borders_out[bid] = float(prev_borders[bid])
+
+    # Single-border mathematical fallback: Portugal only interconnects with Spain (ES-PT),
+    # so if Energy-Charts cbpf is ever rate-limited, -PT.net_balance_mw = exact ES -> PT flow.
+    if borders_out.get("ES-PT") is None and "pt" in countries:
+        pt_bal = countries["pt"].get("net_balance_mw")
+        if pt_bal is not None and abs(float(pt_bal)) >= 5.0:
+            borders_out["ES-PT"] = round(-float(pt_bal), 1)
 
     # 5. Continental summary KPIs
     total_gen_mw = round(sum(float(c.get("generation_mw") or 0.0) for c in countries.values()), 1)

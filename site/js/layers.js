@@ -156,6 +156,7 @@ let layersInitialized = false;
 let rawGridFeatures = [];
 let rawSubtx132Features = [];
 let rawInterconnectorFeatures = [];
+let rawSubseaAcFeatures = [];
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
 let rawFlowSegments = [];
@@ -2198,16 +2199,19 @@ function showLineHoverPopup(map, lngLat, feature) {
 
   if (props.hvdc_kind === "subsea_ac") {
     const kvText = props.voltage_kv ? `${props.voltage_kv} kV AC Subsea` : "Subsea AC Interconnector";
-    const capText = props.capacity_mw ? `${Number(props.capacity_mw).toLocaleString("en-GB")} MW` : "";
-    const subParts = [props.route, props.operator, props.note].filter(Boolean);
+    const capText = props.capacity_mw ? ` / ${Number(props.capacity_mw).toLocaleString("en-GB")} MW` : "";
+    const absMw = Number(props.abs_mw || 0);
+    const estMwText = absMw > 0 ? `~${Math.round(absMw).toLocaleString("en-GB")} MW${capText} (Est.)` : (props.capacity_mw ? `${Number(props.capacity_mw).toLocaleString("en-GB")} MW` : "");
+    const dirLine = props.dir_label || kvText;
+    const subParts = [props.route, props.basis_note || props.note || props.operator].filter(Boolean);
     hoverPopup
       .setLngLat(lngLat)
       .setHTML(
         `<div class="popup-name">${escapeHtml(props.name || "Subsea Interconnector")}</div>
          <div class="popup-meta">
            <span class="fuel-swatch" style="background:#22d3ee"></span>
-           <span>${escapeHtml(kvText)}</span>
-           ${capText ? `<span class="popup-mw">${escapeHtml(capText)}</span>` : ""}
+           <span>${escapeHtml(dirLine)}</span>
+           ${estMwText ? `<span class="popup-mw">${escapeHtml(estMwText)}</span>` : ""}
          </div>
          ${subParts.length ? `<div class="popup-sub">${escapeHtml(subParts.slice(0, 2).join(" · "))}</div>` : ""}`
       )
@@ -2255,6 +2259,7 @@ export function setStaticGridLines(map, geojson) {
   rawGridFeatures = geojson.features;
   const staticFeatures = [];
   rawInterconnectorFeatures = [];
+  rawSubseaAcFeatures = [];
   interconnectorMidpoints = new Map();
 
   for (const feat of geojson.features) {
@@ -2265,6 +2270,9 @@ export function setStaticGridLines(map, geojson) {
       if (code && Array.isArray(mid) && mid.length === 2) {
         interconnectorMidpoints.set(code, mid);
       }
+    } else if (feat?.properties?.hvdc_kind === "subsea_ac") {
+      rawSubseaAcFeatures.push(feat);
+      staticFeatures.push(feat);
     } else {
       staticFeatures.push(feat);
     }
@@ -3004,7 +3012,7 @@ export function updateBoundaryFlows(map, liveBoundaries) {
   }
 }
 
-export function updateInterconnectorFlows(map, liveInterconnectors) {
+export function updateInterconnectorFlows(map, liveInterconnectors, liveContext = {}) {
   if (!layersInitialized || !rawInterconnectorFeatures.length) return;
 
   const flowByCode = new Map();
@@ -3057,6 +3065,114 @@ export function updateInterconnectorFlows(map, liveInterconnectors) {
       },
     };
   });
+
+  // Annual-report-anchored, live-demand-scaled estimates for unmetered British Isles
+  // 90 kV AC subsea interconnectors (Isle of Man, Jersey Normandie 1–3, Guernsey GJ1).
+  if (rawSubseaAcFeatures.length) {
+    const supplyMw = Number(liveContext?.supplyMw || 31000);
+    const demandFactor = Math.max(0.55, Math.min(1.55, supplyMw / 31000));
+    const priceGbp =
+      liveContext?.imbalancePriceGbp != null ? Number(liveContext.imbalancePriceGbp) : null;
+
+    // Guernsey Electricity 2024/25: ~365 GWh/yr, ~91-92% imported via GJ1 (60 MW cap)
+    const guernseyMw = Math.min(58, Math.max(18, Math.round(38 * demandFactor)));
+    // Jersey Electricity 2024/25: ~625 GWh/yr, ~94% imported from EDF France (+ GJ1 transit)
+    const jerseyOwnMw = Math.max(32, Math.round(67 * demandFactor));
+    const normandieMw = Math.min(280, jerseyOwnMw + guernseyMw);
+
+    // Manx Utilities 2024/25: ~360 GWh/yr (~9% annual net import); Pulrose 87 MW CCGT
+    // exports surplus when GB prices are elevated (> £95/MWh) and imports when GB is cheap.
+    let iomMwToGb = -Math.max(4, Math.round(6 * demandFactor)); // negative = GB -> IoM
+    let iomReason = "Est. from Manx Utilities 2024/25 stats (~9% annual UK import)";
+    if (priceGbp != null && priceGbp >= 95) {
+      iomMwToGb = Math.min(36, Math.round(14 + (priceGbp - 95) * 0.1));
+      iomReason = `Est. Pulrose export at high GB price (£${Math.round(priceGbp)}/MWh) · Manx Utilities annual model`;
+    } else if (priceGbp != null && priceGbp <= 45) {
+      iomMwToGb = -Math.min(35, Math.round(18 * demandFactor));
+      iomReason = `Est. UK import at low GB price (£${Math.round(priceGbp)}/MWh) · Manx Utilities annual model`;
+    }
+
+    for (const feat of rawSubseaAcFeatures) {
+      const props = feat.properties || {};
+      const name = String(props.name || "");
+      const coords = feat.geometry?.coordinates || [];
+      if (coords.length < 2) continue;
+
+      let absMw = 0;
+      let flowDir = "import";
+      let reverseGeom = false;
+      let shortLabel = "";
+      let dirLabel = "";
+      let basisNote = "";
+
+      if (name.includes("Isle of Man")) {
+        // Raw coords go Bispham (GB) -> Douglas (IoM).
+        absMw = Math.abs(iomMwToGb);
+        if (iomMwToGb > 0) {
+          // IoM -> GB (reverse raw coords)
+          reverseGeom = true;
+          flowDir = "import";
+          dirLabel = "Est. Export IoM → GB (90 kV AC)";
+          shortLabel = `IoM ~${absMw} MW*`;
+        } else {
+          // GB -> IoM (forward raw coords)
+          reverseGeom = false;
+          flowDir = "export";
+          dirLabel = "Est. Import GB → IoM (90 kV AC)";
+          shortLabel = `IoM ~${absMw} MW*`;
+        }
+        basisNote = iomReason;
+      } else if (name.includes("Normandie")) {
+        // Raw coords go Normandy (FR) -> Jersey (always importing from EDF France)
+        absMw = normandieMw;
+        reverseGeom = false;
+        flowDir = "import";
+        dirLabel = "Est. Import FR → Jersey (90 kV AC)";
+        shortLabel = `Jersey ~${absMw} MW*`;
+        basisNote = `Est. ~${jerseyOwnMw} MW Jersey (~94% EDF) + ~${guernseyMw} MW GJ1 transit (JEC 2024/25 stats)`;
+      } else if (name.includes("GJ1")) {
+        // Raw coords go Jersey -> Guernsey (always importing from France via Jersey)
+        absMw = guernseyMw;
+        reverseGeom = false;
+        flowDir = "import";
+        dirLabel = "Est. Import JE → Guernsey (90 kV AC)";
+        shortLabel = `Guernsey ~${absMw} MW*`;
+        basisNote = "Est. from Guernsey Electricity 2024/25 stats (~91–92% cable import, 60 MW cap)";
+      } else {
+        continue;
+      }
+
+      const orientedGeom = reverseGeom ? reverseGeometryCoords(feat.geometry) : feat.geometry;
+      const midPt = coords[Math.floor(coords.length / 2)];
+      if (Array.isArray(midPt) && midPt.length === 2) {
+        const el = document.createElement("div");
+        el.className = `ic-flow-pill ${flowDir} est`;
+        el.innerHTML = `<span class="ic-pill-name">${escapeHtml(shortLabel.split(" ")[0])}</span><span class="ic-pill-mw">~${absMw} MW*</span>`;
+        el.title = `${name} (${dirLabel}): ~${absMw} MW estimated · ${basisNote}`;
+        if (!currentHvdcVisible) {
+          el.style.display = "none";
+        }
+        const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat(midPt)
+          .addTo(map);
+        interconnectorMarkers.push(marker);
+      }
+
+      liveFeatures.push({
+        type: "Feature",
+        geometry: orientedGeom,
+        properties: {
+          ...props,
+          mw: flowDir === "export" ? -absMw : absMw,
+          abs_mw: absMw,
+          flow_dir: flowDir,
+          dir_label: dirLabel,
+          basis_note: basisNote,
+          estimated: 1,
+        },
+      });
+    }
+  }
 
   const icSrc = map.getSource(IC_LIVE_SOURCE);
   if (icSrc) {

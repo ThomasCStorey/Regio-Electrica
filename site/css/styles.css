@@ -775,6 +775,13 @@ body {
   font-weight: 500;
 }
 
+.ic-flow-pill.est {
+  border-style: dashed;
+  opacity: 0.86;
+  font-size: 0.62rem;
+  padding: 2px 6px;
+}
+
 /* Constraint Boundary Callout Pills on Map */
 .boundary-pill {
   display: inline-flex;

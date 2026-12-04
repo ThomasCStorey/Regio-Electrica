@@ -773,7 +773,10 @@ function syncMapData() {
   }
   if (state.liveData) {
     updateStationData(map, state.liveData.stations || []);
-    updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || []);
+    updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || [], {
+      supplyMw: state.liveData.fuel_mix?.summary?.total_supply_mw,
+      imbalancePriceGbp: state.liveData.system?.imbalance_price_gbp_mwh,
+    });
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
@@ -944,7 +947,10 @@ function syncUI() {
 
   if (state.mapLoaded) {
     updateStationData(map, state.liveData.stations || []);
-    updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || []);
+    updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || [], {
+      supplyMw: state.liveData.fuel_mix?.summary?.total_supply_mw,
+      imbalancePriceGbp: state.liveData.system?.imbalance_price_gbp_mwh,
+    });
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
