@@ -1418,7 +1418,7 @@ def build_grid_lines(tolerance: float = 0.0015) -> dict[str, Any]:
             "geometry": {
                 "type": "LineString",
                 "coordinates": [
-                    [-3.025, 53.857],
+                    [-3.0296, 53.8494],
                     [-3.06, 53.858],
                     [-3.52, 53.958],
                     [-4.02, 54.052],

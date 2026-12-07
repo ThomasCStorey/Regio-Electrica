@@ -1,0 +1,2103 @@
+{
+  "generated_utc": "2026-12-07T14:04:05Z",
+  "description": "Physical OpenStreetMap junction/line coordinate alignments for offset ETYS/GSP nodes",
+  "count": 262,
+  "aligned": {
+    "ABHA1": {
+      "lat": 50.47108,
+      "lon": -3.72977,
+      "old_lat": 50.472,
+      "old_lon": -3.729,
+      "shift_km": 0.116,
+      "method": "osm_corner"
+    },
+    "ABNE_P": {
+      "lat": 56.33949,
+      "lon": -3.29406,
+      "old_lat": 56.339,
+      "old_lon": -3.294,
+      "shift_km": 0.055,
+      "method": "osm_corner"
+    },
+    "ALNE_P": {
+      "lat": 57.7084,
+      "lon": -4.2749,
+      "old_lat": 57.708,
+      "old_lon": -4.274,
+      "shift_km": 0.07,
+      "method": "osm_corner"
+    },
+    "ALVE1": {
+      "lat": 51.0054,
+      "lon": -4.1354,
+      "old_lat": 51.006,
+      "old_lon": -4.137,
+      "shift_km": 0.13,
+      "method": "osm_corner"
+    },
+    "AMEM_1": {
+      "lat": 51.66425,
+      "lon": -0.65512,
+      "old_lat": 51.664,
+      "old_lon": -0.655,
+      "shift_km": 0.029,
+      "method": "osm_corner"
+    },
+    "ANSU1": {
+      "lat": 56.1978,
+      "lon": -5.1448,
+      "old_lat": 56.19787,
+      "old_lon": -5.14502,
+      "shift_km": 0.016,
+      "method": "osm_corner"
+    },
+    "ARBR_P": {
+      "lat": 56.56393,
+      "lon": -2.61666,
+      "old_lat": 56.564,
+      "old_lon": -2.619,
+      "shift_km": 0.144,
+      "method": "osm_corner"
+    },
+    "ARMO_P": {
+      "lat": 57.5542,
+      "lon": -6.6456,
+      "old_lat": 57.554,
+      "old_lon": -6.645,
+      "shift_km": 0.042,
+      "method": "osm_corner"
+    },
+    "AXMI1": {
+      "lat": 50.7864,
+      "lon": -2.9238,
+      "old_lat": 50.787,
+      "old_lon": -2.924,
+      "shift_km": 0.068,
+      "method": "osm_corner"
+    },
+    "AXMI_H": {
+      "lat": 50.7864,
+      "lon": -2.9238,
+      "old_lat": 50.787,
+      "old_lon": -2.924,
+      "shift_km": 0.068,
+      "method": "osm_corner"
+    },
+    "AYRR": {
+      "lat": 55.45746,
+      "lon": -4.58795,
+      "old_lat": 55.457,
+      "old_lon": -4.587,
+      "shift_km": 0.079,
+      "method": "osm_corner"
+    },
+    "BAGA": {
+      "lat": 55.89992,
+      "lon": -3.67308,
+      "old_lat": 55.9,
+      "old_lon": -3.674,
+      "shift_km": 0.058,
+      "method": "osm_corner"
+    },
+    "BAIN": {
+      "lat": 56.01379,
+      "lon": -3.76841,
+      "old_lat": 56.014,
+      "old_lon": -3.768,
+      "shift_km": 0.035,
+      "method": "osm_corner"
+    },
+    "BARK2": {
+      "lat": 51.518,
+      "lon": 0.113,
+      "old_lat": 51.5175,
+      "old_lon": 0.1115,
+      "shift_km": 0.118,
+      "method": "osm_junction"
+    },
+    "BARK4": {
+      "lat": 51.518,
+      "lon": 0.113,
+      "old_lat": 51.5175,
+      "old_lon": 0.1115,
+      "shift_km": 0.118,
+      "method": "osm_junction"
+    },
+    "BARKC1": {
+      "lat": 51.518,
+      "lon": 0.113,
+      "old_lat": 51.5175,
+      "old_lon": 0.1115,
+      "shift_km": 0.118,
+      "method": "osm_junction"
+    },
+    "BARKW3": {
+      "lat": 51.518,
+      "lon": 0.113,
+      "old_lat": 51.5175,
+      "old_lon": 0.1115,
+      "shift_km": 0.118,
+      "method": "osm_junction"
+    },
+    "BEIN1": {
+      "lat": 57.15622,
+      "lon": -4.923301,
+      "old_lat": 57.15551,
+      "old_lon": -4.92296,
+      "shift_km": 0.082,
+      "method": "osm_line"
+    },
+    "BERB_P": {
+      "lat": 57.504425,
+      "lon": -3.599738,
+      "old_lat": 57.504,
+      "old_lon": -3.599,
+      "shift_km": 0.065,
+      "method": "osm_line"
+    },
+    "BERW": {
+      "lat": 55.77749,
+      "lon": -2.07909,
+      "old_lat": 55.777,
+      "old_lon": -2.079,
+      "shift_km": 0.055,
+      "method": "osm_corner"
+    },
+    "BIRK_1": {
+      "lat": 53.36549,
+      "lon": -3.06139,
+      "old_lat": 53.366,
+      "old_lon": -3.061,
+      "shift_km": 0.062,
+      "method": "osm_corner"
+    },
+    "BLAH1": {
+      "lat": 55.3168,
+      "lon": -4.1893,
+      "old_lat": 55.31798,
+      "old_lon": -4.18794,
+      "shift_km": 0.157,
+      "method": "osm_line"
+    },
+    "BOAG_P": {
+      "lat": 57.254616,
+      "lon": -3.728107,
+      "old_lat": 57.249,
+      "old_lon": -3.723,
+      "shift_km": 0.697,
+      "method": "osm_line"
+    },
+    "BRIM_1": {
+      "lat": 51.6636,
+      "lon": -0.0217,
+      "old_lat": 51.664,
+      "old_lon": -0.025,
+      "shift_km": 0.232,
+      "method": "osm_corner"
+    },
+    "BROA_P": {
+      "lat": 57.2478,
+      "lon": -5.9363,
+      "old_lat": 57.248,
+      "old_lon": -5.936,
+      "shift_km": 0.029,
+      "method": "osm_corner"
+    },
+    "BROR_P": {
+      "lat": 58.0201,
+      "lon": -3.8747,
+      "old_lat": 58.02,
+      "old_lon": -3.875,
+      "shift_km": 0.021,
+      "method": "osm_corner"
+    },
+    "BROX": {
+      "lat": 55.91953,
+      "lon": -3.45348,
+      "old_lat": 55.919,
+      "old_lon": -3.453,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "BUMU_P": {
+      "lat": 56.39663,
+      "lon": -3.48718,
+      "old_lat": 56.397,
+      "old_lon": -3.488,
+      "shift_km": 0.065,
+      "method": "osm_corner"
+    },
+    "BUSH_1": {
+      "lat": 52.63662,
+      "lon": -2.11432,
+      "old_lat": 52.636,
+      "old_lon": -2.115,
+      "shift_km": 0.083,
+      "method": "osm_corner"
+    },
+    "CAAD_P": {
+      "lat": 55.59091,
+      "lon": -5.50244,
+      "old_lat": 55.59,
+      "old_lon": -5.502,
+      "shift_km": 0.105,
+      "method": "osm_corner"
+    },
+    "CAFA": {
+      "lat": 55.1436,
+      "lon": -4.1922,
+      "old_lat": 55.144,
+      "old_lon": -4.189,
+      "shift_km": 0.208,
+      "method": "osm_corner"
+    },
+    "CAIF_P": {
+      "lat": 57.4522,
+      "lon": -2.8487,
+      "old_lat": 57.452,
+      "old_lon": -2.85,
+      "shift_km": 0.081,
+      "method": "osm_corner"
+    },
+    "CAMB_01": {
+      "lat": 53.7362,
+      "lon": -0.9924,
+      "old_lat": 53.73384,
+      "old_lon": -0.99414,
+      "shift_km": 0.287,
+      "method": "osm_junction"
+    },
+    "CANTN1": {
+      "lat": 51.2923,
+      "lon": 1.0942,
+      "old_lat": 51.292,
+      "old_lon": 1.094,
+      "shift_km": 0.036,
+      "method": "osm_junction"
+    },
+    "CARE_1": {
+      "lat": 51.49432,
+      "lon": -3.14415,
+      "old_lat": 51.495,
+      "old_lon": -3.145,
+      "shift_km": 0.096,
+      "method": "osm_corner"
+    },
+    "CATY": {
+      "lat": 55.8575,
+      "lon": -4.1977,
+      "old_lat": 55.857,
+      "old_lon": -4.197,
+      "shift_km": 0.071,
+      "method": "osm_corner"
+    },
+    "CEAN_P": {
+      "lat": 57.15418,
+      "lon": -4.93711,
+      "old_lat": 57.154,
+      "old_lon": -4.937,
+      "shift_km": 0.021,
+      "method": "osm_corner"
+    },
+    "CHAR_P": {
+      "lat": 56.4742,
+      "lon": -3.0448,
+      "old_lat": 56.474,
+      "old_lon": -3.045,
+      "shift_km": 0.025,
+      "method": "osm_corner"
+    },
+    "CHAS": {
+      "lat": 55.85519,
+      "lon": -4.23988,
+      "old_lat": 55.855,
+      "old_lon": -4.239,
+      "shift_km": 0.059,
+      "method": "osm_corner"
+    },
+    "CHSI_1": {
+      "lat": 51.3442,
+      "lon": -0.3224,
+      "old_lat": 51.343,
+      "old_lon": -0.323,
+      "shift_km": 0.14,
+      "method": "osm_corner"
+    },
+    "CHTE_1": {
+      "lat": 53.2242,
+      "lon": -1.3874,
+      "old_lat": 53.224,
+      "old_lon": -1.387,
+      "shift_km": 0.035,
+      "method": "osm_junction"
+    },
+    "CITR_1": {
+      "lat": 51.5304,
+      "lon": -0.0962,
+      "old_lat": 51.531,
+      "old_lon": -0.096,
+      "shift_km": 0.068,
+      "method": "osm_corner"
+    },
+    "CLAC_P": {
+      "lat": 56.276854,
+      "lon": -4.921707,
+      "old_lat": 56.277,
+      "old_lon": -4.922,
+      "shift_km": 0.024,
+      "method": "osm_line"
+    },
+    "CLAY_P": {
+      "lat": 57.14036,
+      "lon": -2.09912,
+      "old_lat": 57.14,
+      "old_lon": -2.099,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "CLEH": {
+      "lat": 51.339,
+      "lon": 0.9428,
+      "old_lat": 51.33793,
+      "old_lon": 0.94195,
+      "shift_km": 0.133,
+      "method": "osm_corner"
+    },
+    "CLT03": {
+      "lat": 51.8263,
+      "lon": 1.1794,
+      "old_lat": 51.826,
+      "old_lon": 1.179,
+      "shift_km": 0.043,
+      "method": "osm_corner"
+    },
+    "CONQA1": {
+      "lat": 53.2276,
+      "lon": -3.0726,
+      "old_lat": 53.22799,
+      "old_lon": -3.0715,
+      "shift_km": 0.085,
+      "method": "osm_junction"
+    },
+    "COUA_P": {
+      "lat": 56.538676,
+      "lon": -3.272093,
+      "old_lat": 56.538,
+      "old_lon": -3.273,
+      "shift_km": 0.094,
+      "method": "osm_line"
+    },
+    "COYL": {
+      "lat": 55.4472,
+      "lon": -4.4308,
+      "old_lat": 55.447,
+      "old_lon": -4.429,
+      "shift_km": 0.116,
+      "method": "osm_junction"
+    },
+    "COYL1": {
+      "lat": 55.4472,
+      "lon": -4.4308,
+      "old_lat": 55.447,
+      "old_lon": -4.429,
+      "shift_km": 0.116,
+      "method": "osm_junction"
+    },
+    "COYL2": {
+      "lat": 55.4472,
+      "lon": -4.4308,
+      "old_lat": 55.447,
+      "old_lon": -4.429,
+      "shift_km": 0.116,
+      "method": "osm_junction"
+    },
+    "COYT": {
+      "lat": 55.4472,
+      "lon": -4.4308,
+      "old_lat": 55.447,
+      "old_lon": -4.429,
+      "shift_km": 0.116,
+      "method": "osm_junction"
+    },
+    "COYW": {
+      "lat": 55.4472,
+      "lon": -4.4308,
+      "old_lat": 55.447,
+      "old_lon": -4.429,
+      "shift_km": 0.116,
+      "method": "osm_junction"
+    },
+    "CRAI_P": {
+      "lat": 57.131,
+      "lon": -2.1537,
+      "old_lat": 57.131,
+      "old_lon": -2.153,
+      "shift_km": 0.042,
+      "method": "osm_corner"
+    },
+    "CRAR1": {
+      "lat": 56.1318,
+      "lon": -5.2655,
+      "old_lat": 56.13186,
+      "old_lon": -5.2647,
+      "shift_km": 0.05,
+      "method": "osm_corner"
+    },
+    "CREB2": {
+      "lat": 53.801,
+      "lon": -0.4145,
+      "old_lat": 53.801,
+      "old_lon": -0.414,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "CREB4": {
+      "lat": 53.801,
+      "lon": -0.4145,
+      "old_lat": 53.801,
+      "old_lon": -0.414,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "CREB_1": {
+      "lat": 53.801,
+      "lon": -0.4145,
+      "old_lat": 53.801,
+      "old_lon": -0.414,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "CRUA2": {
+      "lat": 56.39666,
+      "lon": -5.105653,
+      "old_lat": 56.39402,
+      "old_lon": -5.11304,
+      "shift_km": 0.542,
+      "method": "osm_line"
+    },
+    "CULJ": {
+      "lat": 51.6619,
+      "lon": -1.2373,
+      "old_lat": 51.6622,
+      "old_lon": -1.23461,
+      "shift_km": 0.189,
+      "method": "osm_corner"
+    },
+    "CULL1": {
+      "lat": 57.4276,
+      "lon": -4.7038,
+      "old_lat": 57.42556,
+      "old_lon": -4.70271,
+      "shift_km": 0.236,
+      "method": "osm_corner"
+    },
+    "CUMB": {
+      "lat": 55.94687,
+      "lon": -3.96418,
+      "old_lat": 55.947,
+      "old_lon": -3.964,
+      "shift_km": 0.018,
+      "method": "osm_corner"
+    },
+    "CUPA": {
+      "lat": 56.31469,
+      "lon": -3.03492,
+      "old_lat": 56.314,
+      "old_lon": -3.035,
+      "shift_km": 0.077,
+      "method": "osm_corner"
+    },
+    "DALL2": {
+      "lat": 56.409414,
+      "lon": -4.98131,
+      "old_lat": 56.39874,
+      "old_lon": -4.99012,
+      "shift_km": 1.306,
+      "method": "osm_line"
+    },
+    "DALL_P": {
+      "lat": 57.5566,
+      "lon": -3.4206,
+      "old_lat": 57.557,
+      "old_lon": -3.42,
+      "shift_km": 0.057,
+      "method": "osm_corner"
+    },
+    "DEVO": {
+      "lat": 56.1374,
+      "lon": -3.7784,
+      "old_lat": 56.137,
+      "old_lon": -3.779,
+      "shift_km": 0.058,
+      "method": "osm_corner"
+    },
+    "DEWP": {
+      "lat": 55.9471,
+      "lon": -3.2102,
+      "old_lat": 55.947,
+      "old_lon": -3.209,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "DRAX_1": {
+      "lat": 53.7362,
+      "lon": -0.9924,
+      "old_lat": 53.73384,
+      "old_lon": -0.99414,
+      "shift_km": 0.287,
+      "method": "osm_junction"
+    },
+    "DRUM": {
+      "lat": 55.9164,
+      "lon": -4.3496,
+      "old_lat": 55.916,
+      "old_lon": -4.349,
+      "shift_km": 0.058,
+      "method": "osm_corner"
+    },
+    "DUBE1": {
+      "lat": 58.260246,
+      "lon": -3.438137,
+      "old_lat": 58.25928,
+      "old_lon": -3.43218,
+      "shift_km": 0.365,
+      "method": "osm_line"
+    },
+    "DUBE_P": {
+      "lat": 58.260246,
+      "lon": -3.438137,
+      "old_lat": 58.25928,
+      "old_lon": -3.43218,
+      "shift_km": 0.365,
+      "method": "osm_line"
+    },
+    "DUDH_P": {
+      "lat": 56.4632,
+      "lon": -2.9783,
+      "old_lat": 56.46311,
+      "old_lon": -2.97852,
+      "shift_km": 0.017,
+      "method": "osm_corner"
+    },
+    "DUGR_P": {
+      "lat": 57.4289,
+      "lon": -6.5378,
+      "old_lat": 57.428,
+      "old_lon": -6.531,
+      "shift_km": 0.42,
+      "method": "osm_corner"
+    },
+    "DUMF": {
+      "lat": 55.0602,
+      "lon": -3.5816,
+      "old_lat": 55.062,
+      "old_lon": -3.583,
+      "shift_km": 0.219,
+      "method": "osm_corner"
+    },
+    "DUNB": {
+      "lat": 55.97735,
+      "lon": -2.5738,
+      "old_lat": 55.977,
+      "old_lon": -2.573,
+      "shift_km": 0.063,
+      "method": "osm_corner"
+    },
+    "DUNB_A": {
+      "lat": 55.97735,
+      "lon": -2.5738,
+      "old_lat": 55.977,
+      "old_lon": -2.573,
+      "shift_km": 0.063,
+      "method": "osm_corner"
+    },
+    "DUNB_B": {
+      "lat": 55.97735,
+      "lon": -2.5738,
+      "old_lat": 55.977,
+      "old_lon": -2.573,
+      "shift_km": 0.063,
+      "method": "osm_corner"
+    },
+    "DUNE1": {
+      "lat": 55.8051,
+      "lon": -2.8409,
+      "old_lat": 55.80491,
+      "old_lon": -2.84171,
+      "shift_km": 0.055,
+      "method": "osm_corner"
+    },
+    "DUNF": {
+      "lat": 56.0901,
+      "lon": -3.4497,
+      "old_lat": 56.09,
+      "old_lon": -3.449,
+      "shift_km": 0.045,
+      "method": "osm_corner"
+    },
+    "DYCE_P": {
+      "lat": 57.211662,
+      "lon": -2.180155,
+      "old_lat": 57.211,
+      "old_lon": -2.181,
+      "shift_km": 0.09,
+      "method": "osm_line"
+    },
+    "ECCL": {
+      "lat": 55.6683,
+      "lon": -2.3275,
+      "old_lat": 55.668,
+      "old_lon": -2.328,
+      "shift_km": 0.046,
+      "method": "osm_junction"
+    },
+    "ECCL4": {
+      "lat": 55.6683,
+      "lon": -2.3275,
+      "old_lat": 55.668,
+      "old_lon": -2.328,
+      "shift_km": 0.046,
+      "method": "osm_junction"
+    },
+    "EEST1": {
+      "lat": 55.9062,
+      "lon": -4.3517,
+      "old_lat": 55.90601,
+      "old_lon": -4.35405,
+      "shift_km": 0.148,
+      "method": "osm_corner"
+    },
+    "EKIL": {
+      "lat": 55.78534,
+      "lon": -4.1933,
+      "old_lat": 55.785,
+      "old_lon": -4.192,
+      "shift_km": 0.09,
+      "method": "osm_corner"
+    },
+    "ELDE": {
+      "lat": 55.8406,
+      "lon": -4.4642,
+      "old_lat": 55.84,
+      "old_lon": -4.463,
+      "shift_km": 0.1,
+      "method": "osm_corner"
+    },
+    "ENDE_1": {
+      "lat": 52.59726,
+      "lon": -1.21548,
+      "old_lat": 52.598,
+      "old_lon": -1.215,
+      "shift_km": 0.089,
+      "method": "osm_corner"
+    },
+    "ERRO1": {
+      "lat": 56.706,
+      "lon": -4.016,
+      "old_lat": 56.70624,
+      "old_lon": -4.01501,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "EXET1": {
+      "lat": 50.767,
+      "lon": -3.404,
+      "old_lat": 50.767,
+      "old_lon": -3.406,
+      "shift_km": 0.141,
+      "method": "osm_junction"
+    },
+    "FALL4-": {
+      "lat": 55.824078,
+      "lon": -2.6643,
+      "old_lat": 55.82482,
+      "old_lon": -2.66441,
+      "shift_km": 0.083,
+      "method": "osm_line"
+    },
+    "FECK2": {
+      "lat": 52.2519,
+      "lon": -1.9724,
+      "old_lat": 52.252,
+      "old_lon": -1.972,
+      "shift_km": 0.029,
+      "method": "osm_junction"
+    },
+    "FECK4": {
+      "lat": 52.2519,
+      "lon": -1.9724,
+      "old_lat": 52.252,
+      "old_lon": -1.972,
+      "shift_km": 0.029,
+      "method": "osm_junction"
+    },
+    "FECK_6": {
+      "lat": 52.2519,
+      "lon": -1.9724,
+      "old_lat": 52.252,
+      "old_lon": -1.972,
+      "shift_km": 0.029,
+      "method": "osm_junction"
+    },
+    "FENW4": {
+      "lat": 53.7362,
+      "lon": -0.9924,
+      "old_lat": 53.73384,
+      "old_lon": -0.99414,
+      "shift_km": 0.287,
+      "method": "osm_junction"
+    },
+    "FERR2": {
+      "lat": 53.722,
+      "lon": -1.278,
+      "old_lat": 53.7208,
+      "old_lon": -1.275,
+      "shift_km": 0.239,
+      "method": "osm_junction"
+    },
+    "FERR4": {
+      "lat": 53.722,
+      "lon": -1.278,
+      "old_lat": 53.7208,
+      "old_lon": -1.275,
+      "shift_km": 0.239,
+      "method": "osm_junction"
+    },
+    "FERRA2": {
+      "lat": 53.722,
+      "lon": -1.278,
+      "old_lat": 53.7208,
+      "old_lon": -1.275,
+      "shift_km": 0.239,
+      "method": "osm_junction"
+    },
+    "FERRB1": {
+      "lat": 53.722,
+      "lon": -1.278,
+      "old_lat": 53.7208,
+      "old_lon": -1.275,
+      "shift_km": 0.239,
+      "method": "osm_junction"
+    },
+    "FERRB_M": {
+      "lat": 53.722,
+      "lon": -1.278,
+      "old_lat": 53.7208,
+      "old_lon": -1.275,
+      "shift_km": 0.239,
+      "method": "osm_junction"
+    },
+    "FFES4": {
+      "lat": 52.9665,
+      "lon": -3.9262,
+      "old_lat": 52.96899,
+      "old_lon": -3.93013,
+      "shift_km": 0.382,
+      "method": "osm_corner"
+    },
+    "FIDD_P": {
+      "lat": 56.923812,
+      "lon": -2.30613,
+      "old_lat": 56.921,
+      "old_lon": -2.292,
+      "shift_km": 0.914,
+      "method": "osm_line"
+    },
+    "FIDF_1": {
+      "lat": 53.37103,
+      "lon": -2.68771,
+      "old_lat": 53.372,
+      "old_lon": -2.688,
+      "shift_km": 0.11,
+      "method": "osm_corner"
+    },
+    "FINN": {
+      "lat": 55.8634,
+      "lon": -4.28609,
+      "old_lat": 55.863,
+      "old_lon": -4.286,
+      "shift_km": 0.045,
+      "method": "osm_corner"
+    },
+    "FLEE_1": {
+      "lat": 51.25075,
+      "lon": -0.88184,
+      "old_lat": 51.25,
+      "old_lon": -0.881,
+      "shift_km": 0.102,
+      "method": "osm_corner"
+    },
+    "FLIB4": {
+      "lat": 53.2276,
+      "lon": -3.0726,
+      "old_lat": 53.22799,
+      "old_lon": -3.0715,
+      "shift_km": 0.085,
+      "method": "osm_junction"
+    },
+    "FOGG1": {
+      "lat": 57.1242,
+      "lon": -2.2244,
+      "old_lat": 57.1225,
+      "old_lon": -2.22418,
+      "shift_km": 0.19,
+      "method": "osm_corner"
+    },
+    "FOUR_1": {
+      "lat": 55.01175,
+      "lon": -2.16266,
+      "old_lat": 55.012,
+      "old_lon": -2.163,
+      "shift_km": 0.035,
+      "method": "osm_corner"
+    },
+    "FOYE2": {
+      "lat": 57.2624,
+      "lon": -4.4831,
+      "old_lat": 57.25518,
+      "old_lon": -4.49268,
+      "shift_km": 0.989,
+      "method": "osm_line"
+    },
+    "FROD2": {
+      "lat": 53.3093,
+      "lon": -2.7154,
+      "old_lat": 53.309,
+      "old_lon": -2.717,
+      "shift_km": 0.112,
+      "method": "osm_junction"
+    },
+    "FROD4": {
+      "lat": 53.3093,
+      "lon": -2.7154,
+      "old_lat": 53.309,
+      "old_lon": -2.717,
+      "shift_km": 0.112,
+      "method": "osm_junction"
+    },
+    "FROD_1": {
+      "lat": 53.3093,
+      "lon": -2.7154,
+      "old_lat": 53.309,
+      "old_lon": -2.717,
+      "shift_km": 0.112,
+      "method": "osm_junction"
+    },
+    "GARB1": {
+      "lat": 56.090139,
+      "lon": -4.829503,
+      "old_lat": 56.08319,
+      "old_lon": -4.8303,
+      "shift_km": 0.775,
+      "method": "osm_line"
+    },
+    "GARE1": {
+      "lat": 56.090139,
+      "lon": -4.829503,
+      "old_lat": 56.08319,
+      "old_lon": -4.8303,
+      "shift_km": 0.775,
+      "method": "osm_line"
+    },
+    "GART4": {
+      "lat": 53.611,
+      "lon": -0.1916,
+      "old_lat": 53.61047,
+      "old_lon": -0.20212,
+      "shift_km": 0.697,
+      "method": "osm_line"
+    },
+    "GIFF": {
+      "lat": 55.797,
+      "lon": -4.2992,
+      "old_lat": 55.798,
+      "old_lon": -4.298,
+      "shift_km": 0.134,
+      "method": "osm_corner"
+    },
+    "GLAG1": {
+      "lat": 56.4617,
+      "lon": -2.9968,
+      "old_lat": 56.4619,
+      "old_lon": -2.99634,
+      "shift_km": 0.036,
+      "method": "osm_corner"
+    },
+    "GLEF_P": {
+      "lat": 57.4157,
+      "lon": -3.3152,
+      "old_lat": 57.416,
+      "old_lon": -3.316,
+      "shift_km": 0.058,
+      "method": "osm_corner"
+    },
+    "GLLU": {
+      "lat": 54.883265,
+      "lon": -4.805239,
+      "old_lat": 54.877,
+      "old_lon": -4.798,
+      "shift_km": 0.837,
+      "method": "osm_line"
+    },
+    "GOVA": {
+      "lat": 55.8552,
+      "lon": -4.3169,
+      "old_lat": 55.854,
+      "old_lon": -4.314,
+      "shift_km": 0.225,
+      "method": "osm_corner"
+    },
+    "GREN_1": {
+      "lat": 52.2433,
+      "lon": -0.7272,
+      "old_lat": 52.243,
+      "old_lon": -0.726,
+      "shift_km": 0.088,
+      "method": "osm_corner"
+    },
+    "GRIW_1": {
+      "lat": 53.56499,
+      "lon": -0.15065,
+      "old_lat": 53.566,
+      "old_lon": -0.151,
+      "shift_km": 0.115,
+      "method": "osm_corner"
+    },
+    "GRNA1": {
+      "lat": 55.0315,
+      "lon": -3.0522,
+      "old_lat": 55.03192,
+      "old_lon": -3.05067,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "GRNA4": {
+      "lat": 55.0315,
+      "lon": -3.0522,
+      "old_lat": 55.03192,
+      "old_lon": -3.05067,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_1": {
+      "lat": 55.0602,
+      "lon": -3.5816,
+      "old_lat": 55.062,
+      "old_lon": -3.583,
+      "shift_km": 0.219,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_10": {
+      "lat": 55.821,
+      "lon": -4.365,
+      "old_lat": 55.821,
+      "old_lon": -4.364,
+      "shift_km": 0.063,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_11": {
+      "lat": 55.821,
+      "lon": -4.365,
+      "old_lat": 55.821,
+      "old_lon": -4.364,
+      "shift_km": 0.063,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_2": {
+      "lat": 55.0602,
+      "lon": -3.5816,
+      "old_lat": 55.062,
+      "old_lon": -3.583,
+      "shift_km": 0.219,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_3": {
+      "lat": 55.0602,
+      "lon": -3.5816,
+      "old_lat": 55.062,
+      "old_lon": -3.583,
+      "shift_km": 0.219,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_8": {
+      "lat": 55.6469,
+      "lon": -4.79668,
+      "old_lat": 55.646,
+      "old_lon": -4.794,
+      "shift_km": 0.196,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_9": {
+      "lat": 55.6469,
+      "lon": -4.79668,
+      "old_lat": 55.646,
+      "old_lon": -4.794,
+      "shift_km": 0.196,
+      "method": "osm_corner"
+    },
+    "HACK2": {
+      "lat": 51.5593,
+      "lon": -0.0427,
+      "old_lat": 51.55925,
+      "old_lon": -0.04175,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "HACK4": {
+      "lat": 51.5593,
+      "lon": -0.0427,
+      "old_lat": 51.55925,
+      "old_lon": -0.04175,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "HACK_1": {
+      "lat": 51.5593,
+      "lon": -0.0427,
+      "old_lat": 51.55925,
+      "old_lon": -0.04175,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "HACK_6": {
+      "lat": 51.5593,
+      "lon": -0.0427,
+      "old_lat": 51.55925,
+      "old_lon": -0.04175,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "HAMB4": {
+      "lat": 53.875,
+      "lon": -2.9358,
+      "old_lat": 53.8751,
+      "old_lon": -2.95318,
+      "shift_km": 1.141,
+      "method": "osm_junction"
+    },
+    "HAWI": {
+      "lat": 55.4329,
+      "lon": -2.8017,
+      "old_lat": 55.428,
+      "old_lon": -2.791,
+      "shift_km": 0.869,
+      "method": "osm_line"
+    },
+    "HAWP2": {
+      "lat": 54.8053,
+      "lon": -1.4015,
+      "old_lat": 54.806,
+      "old_lon": -1.402,
+      "shift_km": 0.084,
+      "method": "osm_junction"
+    },
+    "HAWP_6": {
+      "lat": 54.8053,
+      "lon": -1.4015,
+      "old_lat": 54.806,
+      "old_lon": -1.402,
+      "shift_km": 0.084,
+      "method": "osm_junction"
+    },
+    "HELE": {
+      "lat": 56.019317,
+      "lon": -4.702424,
+      "old_lat": 56.02,
+      "old_lon": -4.701,
+      "shift_km": 0.117,
+      "method": "osm_line"
+    },
+    "HEYS1": {
+      "lat": 54.0327,
+      "lon": -2.889,
+      "old_lat": 54.03337,
+      "old_lon": -2.8883,
+      "shift_km": 0.088,
+      "method": "osm_junction"
+    },
+    "HEYS41": {
+      "lat": 54.0327,
+      "lon": -2.889,
+      "old_lat": 54.03337,
+      "old_lon": -2.8883,
+      "shift_km": 0.088,
+      "method": "osm_junction"
+    },
+    "HEYS_1": {
+      "lat": 54.0327,
+      "lon": -2.889,
+      "old_lat": 54.03337,
+      "old_lon": -2.8883,
+      "shift_km": 0.088,
+      "method": "osm_junction"
+    },
+    "HIBU4": {
+      "lat": 51.560791,
+      "lon": -0.112953,
+      "old_lat": 51.56125,
+      "old_lon": -0.11349,
+      "shift_km": 0.063,
+      "method": "osm_line"
+    },
+    "HURS_1": {
+      "lat": 51.4332,
+      "lon": 0.1557,
+      "old_lat": 51.436,
+      "old_lon": 0.154,
+      "shift_km": 0.333,
+      "method": "osm_corner"
+    },
+    "INKE": {
+      "lat": 56.04232,
+      "lon": -3.39001,
+      "old_lat": 56.042,
+      "old_lon": -3.39,
+      "shift_km": 0.036,
+      "method": "osm_corner"
+    },
+    "INNE_P": {
+      "lat": 57.45203,
+      "lon": -4.2414,
+      "old_lat": 57.452,
+      "old_lon": -4.241,
+      "shift_km": 0.024,
+      "method": "osm_corner"
+    },
+    "INVB2": {
+      "lat": 56.324,
+      "lon": -4.7245,
+      "old_lat": 56.32462,
+      "old_lon": -4.724,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "INVR1": {
+      "lat": 56.324,
+      "lon": -4.7245,
+      "old_lat": 56.32462,
+      "old_lon": -4.724,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "INVR2": {
+      "lat": 56.324,
+      "lon": -4.7245,
+      "old_lat": 56.32462,
+      "old_lon": -4.724,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "INWI1": {
+      "lat": 55.95865,
+      "lon": -2.448968,
+      "old_lat": 55.95804,
+      "old_lon": -2.44878,
+      "shift_km": 0.069,
+      "method": "osm_line"
+    },
+    "IROA1": {
+      "lat": 51.56933,
+      "lon": -2.47937,
+      "old_lat": 51.569,
+      "old_lon": -2.481,
+      "shift_km": 0.119,
+      "method": "osm_corner"
+    },
+    "ISLI_1": {
+      "lat": 51.560791,
+      "lon": -0.112953,
+      "old_lat": 51.56125,
+      "old_lon": -0.11349,
+      "shift_km": 0.063,
+      "method": "osm_line"
+    },
+    "IVER2": {
+      "lat": 51.542,
+      "lon": -0.498,
+      "old_lat": 51.54175,
+      "old_lon": -0.49775,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "IVER4": {
+      "lat": 51.542,
+      "lon": -0.498,
+      "old_lat": 51.54175,
+      "old_lon": -0.49775,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "IVER_1": {
+      "lat": 51.542,
+      "lon": -0.498,
+      "old_lat": 51.54175,
+      "old_lon": -0.49775,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "IVER_6": {
+      "lat": 51.542,
+      "lon": -0.498,
+      "old_lat": 51.54175,
+      "old_lon": -0.49775,
+      "shift_km": 0.033,
+      "method": "osm_junction"
+    },
+    "JUNV1": {
+      "lat": 54.996537,
+      "lon": -2.79809,
+      "old_lat": 55.0,
+      "old_lon": -2.8,
+      "shift_km": 0.404,
+      "method": "osm_line"
+    },
+    "KEOO": {
+      "lat": 55.1635,
+      "lon": -4.1905,
+      "old_lat": 55.161,
+      "old_lon": -4.181,
+      "shift_km": 0.665,
+      "method": "osm_line"
+    },
+    "KIER": {
+      "lat": 55.9033,
+      "lon": -4.3097,
+      "old_lat": 55.903,
+      "old_lon": -4.31,
+      "shift_km": 0.038,
+      "method": "osm_corner"
+    },
+    "KIIN_P": {
+      "lat": 56.475,
+      "lon": -4.325,
+      "old_lat": 56.47613,
+      "old_lon": -4.32531,
+      "shift_km": 0.127,
+      "method": "osm_corner"
+    },
+    "KILC1": {
+      "lat": 56.475,
+      "lon": -4.325,
+      "old_lat": 56.47613,
+      "old_lon": -4.32531,
+      "shift_km": 0.127,
+      "method": "osm_corner"
+    },
+    "KNAR": {
+      "lat": 54.03121,
+      "lon": -1.48784,
+      "old_lat": 54.031,
+      "old_lon": -1.488,
+      "shift_km": 0.026,
+      "method": "osm_corner"
+    },
+    "LAGA": {
+      "lat": 50.3895,
+      "lon": -4.0119,
+      "old_lat": 50.38899,
+      "old_lon": -4.01265,
+      "shift_km": 0.078,
+      "method": "osm_corner"
+    },
+    "LAND1": {
+      "lat": 50.44447,
+      "lon": -4.24153,
+      "old_lat": 50.444,
+      "old_lon": -4.242,
+      "shift_km": 0.062,
+      "method": "osm_corner"
+    },
+    "LEGA_1": {
+      "lat": 53.02823,
+      "lon": -3.05246,
+      "old_lat": 53.029,
+      "old_lon": -3.052,
+      "shift_km": 0.091,
+      "method": "osm_corner"
+    },
+    "LEIB4": {
+      "lat": 51.9047,
+      "lon": -0.6777,
+      "old_lat": 51.90375,
+      "old_lon": -0.67756,
+      "shift_km": 0.106,
+      "method": "osm_corner"
+    },
+    "LEIS4": {
+      "lat": 52.2077,
+      "lon": 1.6126,
+      "old_lat": 52.20813,
+      "old_lon": 1.61127,
+      "shift_km": 0.103,
+      "method": "osm_corner"
+    },
+    "LHOR": {
+      "lat": 50.942909,
+      "lon": 0.1207,
+      "old_lat": 50.94137,
+      "old_lon": 0.12063,
+      "shift_km": 0.171,
+      "method": "osm_line"
+    },
+    "LODR_6": {
+      "lat": 51.5275,
+      "lon": -0.1704,
+      "old_lat": 51.5275,
+      "old_lon": -0.1715,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "LOFI": {
+      "lat": 51.407484,
+      "lon": 0.294692,
+      "old_lat": 51.39861,
+      "old_lon": 0.30345,
+      "shift_km": 1.16,
+      "method": "osm_line"
+    },
+    "LOUD_H": {
+      "lat": 51.66425,
+      "lon": -0.65512,
+      "old_lat": 51.664,
+      "old_lon": -0.655,
+      "shift_km": 0.029,
+      "method": "osm_corner"
+    },
+    "LOVE_1": {
+      "lat": 50.9168,
+      "lon": -1.0385,
+      "old_lat": 50.916,
+      "old_lon": -1.04,
+      "shift_km": 0.138,
+      "method": "osm_junction"
+    },
+    "LUIC1": {
+      "lat": 57.5776,
+      "lon": -4.6895,
+      "old_lat": 57.5756,
+      "old_lon": -4.68905,
+      "shift_km": 0.224,
+      "method": "osm_corner"
+    },
+    "LUNA_P": {
+      "lat": 56.6542,
+      "lon": -2.8657,
+      "old_lat": 56.654,
+      "old_lon": -2.865,
+      "shift_km": 0.048,
+      "method": "osm_corner"
+    },
+    "LUND1": {
+      "lat": 56.7499,
+      "lon": -5.1167,
+      "old_lat": 56.749,
+      "old_lon": -5.13012,
+      "shift_km": 0.825,
+      "method": "osm_line"
+    },
+    "LYND_P": {
+      "lat": 56.48107,
+      "lon": -3.01726,
+      "old_lat": 56.481,
+      "old_lon": -3.017,
+      "shift_km": 0.018,
+      "method": "osm_corner"
+    },
+    "MACD_P": {
+      "lat": 57.661827,
+      "lon": -2.500548,
+      "old_lat": 57.659,
+      "old_lon": -2.491,
+      "shift_km": 0.65,
+      "method": "osm_line"
+    },
+    "MAYB": {
+      "lat": 55.33711,
+      "lon": -4.676772,
+      "old_lat": 55.337,
+      "old_lon": -4.677,
+      "shift_km": 0.019,
+      "method": "osm_line"
+    },
+    "MELG4": {
+      "lat": 57.028248,
+      "lon": -4.469445,
+      "old_lat": 57.02721,
+      "old_lon": -4.46987,
+      "shift_km": 0.118,
+      "method": "osm_line"
+    },
+    "MIDL4": {
+      "lat": 54.0327,
+      "lon": -2.889,
+      "old_lat": 54.03337,
+      "old_lon": -2.8883,
+      "shift_km": 0.088,
+      "method": "osm_junction"
+    },
+    "MILC_P": {
+      "lat": 56.4757,
+      "lon": -2.9248,
+      "old_lat": 56.469,
+      "old_lon": -2.917,
+      "shift_km": 0.887,
+      "method": "osm_line"
+    },
+    "MILW1": {
+      "lat": 57.15622,
+      "lon": -4.923301,
+      "old_lat": 57.15551,
+      "old_lon": -4.92296,
+      "shift_km": 0.082,
+      "method": "osm_line"
+    },
+    "MITY_1": {
+      "lat": 51.60728,
+      "lon": -2.00116,
+      "old_lat": 51.607,
+      "old_lon": -2.001,
+      "shift_km": 0.033,
+      "method": "osm_corner"
+    },
+    "MOTA1": {
+      "lat": 57.511137,
+      "lon": -4.479026,
+      "old_lat": 57.50885,
+      "old_lon": -4.48858,
+      "shift_km": 0.625,
+      "method": "osm_line"
+    },
+    "NAIR_P": {
+      "lat": 57.5765,
+      "lon": -3.8485,
+      "old_lat": 57.574,
+      "old_lon": -3.845,
+      "shift_km": 0.348,
+      "method": "osm_corner"
+    },
+    "NECT4": {
+      "lat": 52.661823,
+      "lon": 0.794581,
+      "old_lat": 52.6606,
+      "old_lon": 0.79355,
+      "shift_km": 0.153,
+      "method": "osm_line"
+    },
+    "NEEP2": {
+      "lat": 53.40642,
+      "lon": -1.48696,
+      "old_lat": 53.406,
+      "old_lon": -1.489,
+      "shift_km": 0.143,
+      "method": "osm_corner"
+    },
+    "NEEP4": {
+      "lat": 53.40642,
+      "lon": -1.48696,
+      "old_lat": 53.406,
+      "old_lon": -1.489,
+      "shift_km": 0.143,
+      "method": "osm_corner"
+    },
+    "NEEP_3": {
+      "lat": 53.40642,
+      "lon": -1.48696,
+      "old_lat": 53.406,
+      "old_lon": -1.489,
+      "shift_km": 0.143,
+      "method": "osm_corner"
+    },
+    "NETS": {
+      "lat": 54.9534,
+      "lon": -4.4983,
+      "old_lat": 54.948,
+      "old_lon": -4.491,
+      "shift_km": 0.761,
+      "method": "osm_line"
+    },
+    "NINF_1": {
+      "lat": 50.88089,
+      "lon": 0.44941,
+      "old_lat": 50.881,
+      "old_lon": 0.45,
+      "shift_km": 0.043,
+      "method": "osm_corner"
+    },
+    "OLDB2": {
+      "lat": 52.4996,
+      "lon": -2.0235,
+      "old_lat": 52.499,
+      "old_lon": -2.022,
+      "shift_km": 0.122,
+      "method": "osm_corner"
+    },
+    "OLDB4": {
+      "lat": 52.4996,
+      "lon": -2.0235,
+      "old_lat": 52.499,
+      "old_lon": -2.022,
+      "shift_km": 0.122,
+      "method": "osm_corner"
+    },
+    "OLDB_1": {
+      "lat": 52.4996,
+      "lon": -2.0235,
+      "old_lat": 52.499,
+      "old_lon": -2.022,
+      "shift_km": 0.122,
+      "method": "osm_corner"
+    },
+    "ORMO": {
+      "lat": 54.0327,
+      "lon": -2.889,
+      "old_lat": 54.03337,
+      "old_lon": -2.8883,
+      "shift_km": 0.088,
+      "method": "osm_junction"
+    },
+    "ORRI_P": {
+      "lat": 57.552966,
+      "lon": -4.616833,
+      "old_lat": 57.554,
+      "old_lon": -4.616,
+      "shift_km": 0.125,
+      "method": "osm_line"
+    },
+    "PART": {
+      "lat": 55.8697,
+      "lon": -4.3158,
+      "old_lat": 55.87,
+      "old_lon": -4.316,
+      "shift_km": 0.036,
+      "method": "osm_corner"
+    },
+    "PEHG_P": {
+      "lat": 57.5087,
+      "lon": -1.8059,
+      "old_lat": 57.5065,
+      "old_lon": -1.784,
+      "shift_km": 1.332,
+      "method": "osm_line"
+    },
+    "PEHS_P": {
+      "lat": 57.5087,
+      "lon": -1.8059,
+      "old_lat": 57.5065,
+      "old_lon": -1.784,
+      "shift_km": 1.332,
+      "method": "osm_line"
+    },
+    "PENN2": {
+      "lat": 52.5566,
+      "lon": -2.2084,
+      "old_lat": 52.556,
+      "old_lon": -2.208,
+      "shift_km": 0.072,
+      "method": "osm_junction"
+    },
+    "PENN4": {
+      "lat": 52.5566,
+      "lon": -2.2084,
+      "old_lat": 52.556,
+      "old_lon": -2.208,
+      "shift_km": 0.072,
+      "method": "osm_junction"
+    },
+    "PENN_1": {
+      "lat": 52.5566,
+      "lon": -2.2084,
+      "old_lat": 52.556,
+      "old_lon": -2.208,
+      "shift_km": 0.072,
+      "method": "osm_junction"
+    },
+    "PERS2": {
+      "lat": 57.17446,
+      "lon": -2.13725,
+      "old_lat": 57.174,
+      "old_lon": -2.138,
+      "shift_km": 0.068,
+      "method": "osm_corner"
+    },
+    "PERS_P": {
+      "lat": 57.17446,
+      "lon": -2.13725,
+      "old_lat": 57.174,
+      "old_lon": -2.138,
+      "shift_km": 0.068,
+      "method": "osm_corner"
+    },
+    "POOB": {
+      "lat": 55.95296,
+      "lon": -3.12399,
+      "old_lat": 55.952,
+      "old_lon": -3.123,
+      "shift_km": 0.123,
+      "method": "osm_corner"
+    },
+    "PORD": {
+      "lat": 55.8683,
+      "lon": -4.2601,
+      "old_lat": 55.873,
+      "old_lon": -4.254,
+      "shift_km": 0.647,
+      "method": "osm_junction"
+    },
+    "QUER4": {
+      "lat": 54.0134,
+      "lon": -2.7585,
+      "old_lat": 54.01507,
+      "old_lon": -2.75545,
+      "shift_km": 0.273,
+      "method": "osm_junction"
+    },
+    "RATS2": {
+      "lat": 52.8634,
+      "lon": -1.2544,
+      "old_lat": 52.863,
+      "old_lon": -1.253,
+      "shift_km": 0.104,
+      "method": "osm_junction"
+    },
+    "RATS4": {
+      "lat": 52.8634,
+      "lon": -1.2544,
+      "old_lat": 52.863,
+      "old_lon": -1.253,
+      "shift_km": 0.104,
+      "method": "osm_junction"
+    },
+    "RATS_1": {
+      "lat": 52.8634,
+      "lon": -1.2544,
+      "old_lat": 52.863,
+      "old_lon": -1.253,
+      "shift_km": 0.104,
+      "method": "osm_junction"
+    },
+    "RAYL_1": {
+      "lat": 51.59355,
+      "lon": 0.56816,
+      "old_lat": 51.594,
+      "old_lon": 0.569,
+      "shift_km": 0.077,
+      "method": "osm_corner"
+    },
+    "REDM_P": {
+      "lat": 57.1084,
+      "lon": -2.092,
+      "old_lat": 57.108,
+      "old_lon": -2.092,
+      "shift_km": 0.045,
+      "method": "osm_corner"
+    },
+    "ROCH2": {
+      "lat": 53.6217,
+      "lon": -2.21535,
+      "old_lat": 53.622,
+      "old_lon": -2.215,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "ROCH4": {
+      "lat": 53.6217,
+      "lon": -2.21535,
+      "old_lat": 53.622,
+      "old_lon": -2.215,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "ROCH_1": {
+      "lat": 53.6217,
+      "lon": -2.21535,
+      "old_lat": 53.622,
+      "old_lon": -2.215,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "RYHA4": {
+      "lat": 52.687886,
+      "lon": -0.453305,
+      "old_lat": 52.68844,
+      "old_lon": -0.45233,
+      "shift_km": 0.09,
+      "method": "osm_line"
+    },
+    "SALT_1": {
+      "lat": 53.74277,
+      "lon": -0.23808,
+      "old_lat": 53.743,
+      "old_lon": -0.238,
+      "shift_km": 0.026,
+      "method": "osm_corner"
+    },
+    "SBAR": {
+      "lat": 52.9603,
+      "lon": -1.0509,
+      "old_lat": 52.96,
+      "old_lon": -1.051,
+      "shift_km": 0.034,
+      "method": "osm_corner"
+    },
+    "SEAB1": {
+      "lat": 51.5364,
+      "lon": -2.6687,
+      "old_lat": 51.536,
+      "old_lon": -2.67,
+      "shift_km": 0.1,
+      "method": "osm_corner"
+    },
+    "SFEG_P": {
+      "lat": 57.5741,
+      "lon": -1.8489,
+      "old_lat": 57.579,
+      "old_lon": -1.841,
+      "shift_km": 0.721,
+      "method": "osm_junction"
+    },
+    "SHIN_P": {
+      "lat": 57.937154,
+      "lon": -4.4087,
+      "old_lat": 57.938,
+      "old_lon": -4.404,
+      "shift_km": 0.293,
+      "method": "osm_line"
+    },
+    "SHRW_1": {
+      "lat": 52.7096,
+      "lon": -2.6936,
+      "old_lat": 52.71,
+      "old_lon": -2.693,
+      "shift_km": 0.06,
+      "method": "osm_corner"
+    },
+    "SING": {
+      "lat": 51.4053,
+      "lon": 0.3915,
+      "old_lat": 51.40488,
+      "old_lon": 0.39301,
+      "shift_km": 0.115,
+      "method": "osm_corner"
+    },
+    "SJOW_1": {
+      "lat": 51.5275,
+      "lon": -0.1704,
+      "old_lat": 51.5275,
+      "old_lon": -0.1715,
+      "shift_km": 0.076,
+      "method": "osm_corner"
+    },
+    "SKLGB1": {
+      "lat": 53.7753,
+      "lon": -1.4959,
+      "old_lat": 53.776,
+      "old_lon": -1.496,
+      "shift_km": 0.078,
+      "method": "osm_corner"
+    },
+    "SLKB1": {
+      "lat": 57.446858,
+      "lon": -4.200305,
+      "old_lat": 57.4484,
+      "old_lon": -4.20072,
+      "shift_km": 0.173,
+      "method": "osm_line"
+    },
+    "SLOY1": {
+      "lat": 56.250288,
+      "lon": -4.713971,
+      "old_lat": 56.246,
+      "old_lon": -4.704,
+      "shift_km": 0.78,
+      "method": "osm_line"
+    },
+    "SLOY_P": {
+      "lat": 56.250288,
+      "lon": -4.713971,
+      "old_lat": 56.246,
+      "old_lon": -4.704,
+      "shift_km": 0.78,
+      "method": "osm_line"
+    },
+    "STAH_1": {
+      "lat": 53.87966,
+      "lon": -2.98977,
+      "old_lat": 53.88,
+      "old_lon": -2.99,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "STAY_1": {
+      "lat": 53.0772,
+      "lon": -0.8674,
+      "old_lat": 53.077,
+      "old_lon": -0.869,
+      "shift_km": 0.109,
+      "method": "osm_junction"
+    },
+    "STEN_1": {
+      "lat": 54.9813,
+      "lon": -1.7249,
+      "old_lat": 54.978,
+      "old_lon": -1.724,
+      "shift_km": 0.372,
+      "method": "osm_corner"
+    },
+    "STES_1": {
+      "lat": 54.977,
+      "lon": -1.7355,
+      "old_lat": 54.974,
+      "old_lon": -1.733,
+      "shift_km": 0.37,
+      "method": "osm_junction"
+    },
+    "STSB4": {
+      "lat": 53.485744,
+      "lon": -1.586287,
+      "old_lat": 53.47948,
+      "old_lon": -1.58988,
+      "shift_km": 0.737,
+      "method": "osm_line"
+    },
+    "TARL_P": {
+      "lat": 57.1514,
+      "lon": -2.78839,
+      "old_lat": 57.152,
+      "old_lon": -2.788,
+      "shift_km": 0.071,
+      "method": "osm_corner"
+    },
+    "TAUN1": {
+      "lat": 51.0164,
+      "lon": -3.1539,
+      "old_lat": 51.017,
+      "old_lon": -3.153,
+      "shift_km": 0.092,
+      "method": "osm_junction"
+    },
+    "TAYN_P": {
+      "lat": 56.43039,
+      "lon": -5.21426,
+      "old_lat": 56.43,
+      "old_lon": -5.214,
+      "shift_km": 0.046,
+      "method": "osm_corner"
+    },
+    "TEMP_3": {
+      "lat": 53.412319,
+      "lon": -1.404726,
+      "old_lat": 53.412,
+      "old_lon": -1.385,
+      "shift_km": 1.309,
+      "method": "osm_line"
+    },
+    "THOM2": {
+      "lat": 53.5784,
+      "lon": -1.0855,
+      "old_lat": 53.579,
+      "old_lon": -1.087,
+      "shift_km": 0.12,
+      "method": "osm_junction"
+    },
+    "THOM4": {
+      "lat": 53.5784,
+      "lon": -1.0855,
+      "old_lat": 53.579,
+      "old_lon": -1.087,
+      "shift_km": 0.12,
+      "method": "osm_junction"
+    },
+    "THOM_6": {
+      "lat": 53.5784,
+      "lon": -1.0855,
+      "old_lat": 53.579,
+      "old_lon": -1.087,
+      "shift_km": 0.12,
+      "method": "osm_junction"
+    },
+    "THSO_P": {
+      "lat": 58.5642,
+      "lon": -3.5111,
+      "old_lat": 58.572,
+      "old_lon": -3.509,
+      "shift_km": 0.877,
+      "method": "osm_line"
+    },
+    "TONG": {
+      "lat": 54.857006,
+      "lon": -4.023511,
+      "old_lat": 54.855,
+      "old_lon": -4.026,
+      "shift_km": 0.274,
+      "method": "osm_line"
+    },
+    "TUMB_P": {
+      "lat": 56.706,
+      "lon": -4.016,
+      "old_lat": 56.70624,
+      "old_lon": -4.01501,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "TUMM1": {
+      "lat": 56.706,
+      "lon": -4.016,
+      "old_lat": 56.70624,
+      "old_lon": -4.01501,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "TUMM2": {
+      "lat": 56.706,
+      "lon": -4.016,
+      "old_lat": 56.70624,
+      "old_lon": -4.01501,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "TUMM4": {
+      "lat": 56.706,
+      "lon": -4.016,
+      "old_lat": 56.70624,
+      "old_lon": -4.01501,
+      "shift_km": 0.066,
+      "method": "osm_corner"
+    },
+    "TYNE_1": {
+      "lat": 55.0236,
+      "lon": -1.49902,
+      "old_lat": 55.024,
+      "old_lon": -1.499,
+      "shift_km": 0.045,
+      "method": "osm_corner"
+    },
+    "TYNE_2": {
+      "lat": 55.0236,
+      "lon": -1.49902,
+      "old_lat": 55.024,
+      "old_lon": -1.499,
+      "shift_km": 0.045,
+      "method": "osm_corner"
+    },
+    "WABO": {
+      "lat": 53.87966,
+      "lon": -2.98977,
+      "old_lat": 53.88,
+      "old_lon": -2.99,
+      "shift_km": 0.041,
+      "method": "osm_corner"
+    },
+    "WALP_1": {
+      "lat": 52.7278,
+      "lon": 0.1989,
+      "old_lat": 52.728,
+      "old_lon": 0.199,
+      "shift_km": 0.023,
+      "method": "osm_junction"
+    },
+    "WALP_B": {
+      "lat": 52.7278,
+      "lon": 0.1989,
+      "old_lat": 52.728,
+      "old_lon": 0.199,
+      "shift_km": 0.023,
+      "method": "osm_junction"
+    },
+    "WASF_1": {
+      "lat": 53.5624,
+      "lon": -2.8191,
+      "old_lat": 53.562,
+      "old_lon": -2.82,
+      "shift_km": 0.074,
+      "method": "osm_corner"
+    },
+    "WBUR_1": {
+      "lat": 53.3589,
+      "lon": -0.8078,
+      "old_lat": 53.36,
+      "old_lon": -0.807,
+      "shift_km": 0.133,
+      "method": "osm_junction"
+    },
+    "WHAM_1": {
+      "lat": 51.5191,
+      "lon": 0.0024,
+      "old_lat": 51.52,
+      "old_lon": 0.002,
+      "shift_km": 0.104,
+      "method": "osm_junction"
+    },
+    "WHHO": {
+      "lat": 55.9311,
+      "lon": -3.1999,
+      "old_lat": 55.93,
+      "old_lon": -3.199,
+      "shift_km": 0.135,
+      "method": "osm_corner"
+    },
+    "WHTB1": {
+      "lat": 56.089272,
+      "lon": -4.840422,
+      "old_lat": 56.08963,
+      "old_lon": -4.84078,
+      "shift_km": 0.046,
+      "method": "osm_line"
+    },
+    "WHTL1": {
+      "lat": 56.089272,
+      "lon": -4.840422,
+      "old_lat": 56.08963,
+      "old_lon": -4.84078,
+      "shift_km": 0.046,
+      "method": "osm_line"
+    },
+    "WIBA_3": {
+      "lat": 53.4169,
+      "lon": -1.4066,
+      "old_lat": 53.413,
+      "old_lon": -1.418,
+      "shift_km": 0.872,
+      "method": "osm_line"
+    },
+    "WIMB2": {
+      "lat": 51.4301,
+      "lon": -0.1886,
+      "old_lat": 51.431,
+      "old_lon": -0.188,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "WIMB4": {
+      "lat": 51.4301,
+      "lon": -0.1886,
+      "old_lat": 51.431,
+      "old_lon": -0.188,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "WIMBN1": {
+      "lat": 51.4301,
+      "lon": -0.1886,
+      "old_lat": 51.431,
+      "old_lon": -0.188,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "WIMBS1": {
+      "lat": 51.4301,
+      "lon": -0.1886,
+      "old_lat": 51.431,
+      "old_lon": -0.188,
+      "shift_km": 0.108,
+      "method": "osm_corner"
+    },
+    "WYLF_1": {
+      "lat": 53.41364,
+      "lon": -4.48228,
+      "old_lat": 53.414,
+      "old_lon": -4.482,
+      "shift_km": 0.044,
+      "method": "osm_corner"
+    }
+  }
+}

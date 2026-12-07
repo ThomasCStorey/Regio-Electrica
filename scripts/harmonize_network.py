@@ -38,6 +38,8 @@ PRIMARY_SUBS_PATH = STATIC_DIR / "primary_substations.json"
 STATIONS_PATH = STATIC_DIR / "stations.json"
 FLOW_MODEL_PATH = STATIC_DIR / "flow_model.json"
 STATION_SPURS_OUT = STATIC_DIR / "station_spurs.geojson"
+OVERRIDES_PATH = REPO_ROOT / "data" / "etys" / "coord_overrides.json"
+OSM_ALIGNED_OUT = REPO_ROOT / "data" / "etys" / "osm_aligned_coords.json"
 
 
 def dist_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -487,7 +489,248 @@ def build_station_spurs(
     return payload["stats"]
 
 
+def _pt_to_seg_km(lat: float, lon: float, a: list[float], b: list[float]) -> tuple[float, list[float]]:
+    cos_lat = max(0.35, math.cos(math.radians(lat)))
+    px, py = lon * 111.32 * cos_lat, lat * 111.32
+    ax, ay = a[0] * 111.32 * cos_lat, a[1] * 111.32
+    bx, by = b[0] * 111.32 * cos_lat, b[1] * 111.32
+    dx, dy = bx - ax, by - ay
+    denom = dx * dx + dy * dy
+    if denom < 1e-12:
+        return math.hypot(px - ax, py - ay), [a[0], a[1]]
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / denom))
+    cx, cy = ax + t * dx, ay + t * dy
+    return math.hypot(px - cx, py - cy), [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]
+
+
+def _extract_osm_anchors(
+    features: list[dict[str, Any]], allowed_layers: set[str] | None = None
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[list[float], list[float]]]]:
+    """Extract true physical OSM junctions (deg>=3), sharp corners/terminals, and segments."""
+    vert_deg: dict[tuple[float, float], int] = {}
+    corners: list[tuple[float, float]] = []
+    segs: list[tuple[list[float], list[float]]] = []
+
+    for f in features:
+        props = f.get("properties") or {}
+        if allowed_layers is not None and props.get("layer") not in allowed_layers:
+            continue
+        if props.get("hvdc_kind") in ("interconnector", "subsea_ac"):
+            continue
+        geom = f.get("geometry") or {}
+        parts = [geom["coordinates"]] if geom.get("type") == "LineString" else (geom.get("coordinates") or [])
+        for ls in parts:
+            if len(ls) < 2:
+                continue
+            for i in range(len(ls) - 1):
+                segs.append((ls[i], ls[i + 1]))
+            # Track vertex degree & endpoints/sharp corners
+            for i, pt in enumerate(ls):
+                key = (round(float(pt[0]), 4), round(float(pt[1]), 4))
+                deg_add = 1 if (i == 0 or i == len(ls) - 1) else 2
+                vert_deg[key] = vert_deg.get(key, 0) + deg_add
+                if i == 0 or i == len(ls) - 1:
+                    corners.append((float(pt[1]), float(pt[0])))
+                else:
+                    # Detect sharp bends (> 38 deg) such as underground cable loop turnarounds
+                    v1x, v1y = ls[i][0] - ls[i - 1][0], ls[i][1] - ls[i - 1][1]
+                    v2x, v2y = ls[i + 1][0] - ls[i][0], ls[i + 1][1] - ls[i][1]
+                    n1, n2 = math.hypot(v1x, v1y), math.hypot(v2x, v2y)
+                    if n1 > 1e-6 and n2 > 1e-6:
+                        cos_a = max(-1.0, min(1.0, (v1x * v2x + v1y * v2y) / (n1 * n2)))
+                        if math.degrees(math.acos(cos_a)) >= 38.0:
+                            corners.append((float(pt[1]), float(pt[0])))
+
+    junctions = [(lat, lon) for (lon, lat), deg in vert_deg.items() if deg >= 3]
+    return junctions, corners, segs
+
+
+def align_nodes_to_physical_osm() -> dict[str, int]:
+    """Snap village-geocoded or rounded ETYS/GSP nodes onto physical OSM junctions and lines.
+
+    Treats OpenStreetMap line geometry as physical ground truth and ETYS as electrical
+    connectivity ground truth, saving all alignments to `data/etys/osm_aligned_coords.json`
+    so `build_etys.py` preserves them deterministically.
+    """
+    grid_feats = json.loads(GRID_LINES_PATH.read_text(encoding="utf-8")).get("features", [])
+    subtx_feats = json.loads(SUBTX_132KV_PATH.read_text(encoding="utf-8")).get("features", [])
+    etys_payload = json.loads(ETYS_SUBS_PATH.read_text(encoding="utf-8"))
+    gsps_payload = json.loads(GSPS_PATH.read_text(encoding="utf-8"))
+    overrides = (
+        json.loads(OVERRIDES_PATH.read_text(encoding="utf-8")).get("overrides", {})
+        if OVERRIDES_PATH.exists()
+        else {}
+    )
+
+    junc_400, corn_400, segs_400 = _extract_osm_anchors(grid_feats, {"400kv"})
+    junc_tx, corn_tx, segs_tx = _extract_osm_anchors(grid_feats, {"400kv", "275kv", "hvdc"})
+    junc_132, corn_132, segs_132 = _extract_osm_anchors(subtx_feats, None)
+
+    sites: list[dict[str, Any]] = etys_payload.get("sites") or []
+    gsps: list[dict[str, Any]] = gsps_payload.get("gsps") or []
+    gsp_by_id = {g["id"]: g for g in gsps}
+
+    def nearest_seg_pt(lat: float, lon: float, segs: list[tuple[list[float], list[float]]], max_km: float):
+        best_d = max_km
+        best_pt = None
+        for a, b in segs:
+            if abs(lat - a[1]) > max_km / 80.0 and abs(lat - b[1]) > max_km / 80.0:
+                continue
+            if abs(lon - a[0]) > max_km / 45.0 and abs(lon - b[0]) > max_km / 45.0:
+                continue
+            d, pt = _pt_to_seg_km(lat, lon, a, b)
+            if d < best_d:
+                best_d, best_pt = d, pt
+        return best_d, best_pt
+
+    def nearest_anchor(lat: float, lon: float, anchors: list[tuple[float, float]], max_km: float):
+        best_d = max_km
+        best_pt = None
+        for alat, alon in anchors:
+            if abs(lat - alat) > max_km / 80.0 or abs(lon - alon) > max_km / 45.0:
+                continue
+            d = dist_km(lat, lon, alat, alon)
+            if d < best_d:
+                best_d, best_pt = d, (alat, alon)
+        return best_d, best_pt
+
+    # Keep track of all site positions to prevent collapsing two distinct substations onto 1 spot
+    all_site_coords = [(s["id"], float(s["lat"]), float(s["lon"])) for s in sites]
+    claimed_junctions: set[tuple[int, int]] = set()
+    aligned_map: dict[str, dict[str, Any]] = (
+        json.loads(OSM_ALIGNED_OUT.read_text(encoding="utf-8")).get("aligned", {})
+        if OSM_ALIGNED_OUT.exists()
+        else {}
+    )
+    stats = {"junction_snaps": 0, "corner_snaps": 0, "line_snaps": 0, "already_aligned": 0}
+
+    def collides(site_id: str, nlat: float, nlon: float, min_sep_km: float = 0.28) -> bool:
+        for oid, olat, olon in all_site_coords:
+            if oid == site_id:
+                continue
+            if abs(nlat - olat) < 0.005 and abs(nlon - olon) < 0.008:
+                if dist_km(nlat, nlon, olat, olon) < min_sep_km:
+                    return True
+        return False
+
+    for idx_s, s in enumerate(sites):
+        sid = s["id"]
+        bus_ids = list(s.get("bus_ids") or [sid])
+        gsp_ids = list(s.get("gsp_ids") or [])
+        if any(bid in overrides for bid in bus_ids) or sid in overrides:
+            continue
+
+        lat, lon = float(s["lat"]), float(s["lon"])
+        max_kv = int(s.get("max_kv") or 132)
+        pref_juncs = junc_400 if max_kv >= 400 else (junc_tx if max_kv >= 275 else junc_132)
+        pref_corns = corn_400 if max_kv >= 400 else (corn_tx if max_kv >= 275 else corn_132)
+        pref_segs = segs_400 if max_kv >= 400 else (segs_tx if max_kv >= 275 else segs_132)
+
+        # Check current distance to ANY matching physical OSM line (including 275/132 fallback)
+        d_pref, pt_pref = nearest_seg_pt(lat, lon, pref_segs, max_km=1.6)
+        d_tx, pt_tx = (d_pref, pt_pref) if max_kv < 400 else nearest_seg_pt(lat, lon, segs_tx, max_km=1.6)
+        d_132, pt_132 = nearest_seg_pt(lat, lon, segs_132, max_km=1.2)
+        best_curr = min(d_pref, d_tx if max_kv >= 275 else 999.0, d_132 if max_kv < 275 else 999.0)
+        if best_curr <= 0.025:
+            stats["already_aligned"] += 1
+            continue
+
+        new_lat, new_lon, method = None, None, None
+
+        # Priority 1: Physical OSM T-junction / 4-way junction (deg >= 3) within 1.8 km
+        # (e.g., Hambleton village -> Hambleton Moss Side 400 kV 4-way junction!)
+        dj, jpt = nearest_anchor(lat, lon, pref_juncs, max_km=1.8)
+        if jpt is None and max_kv >= 400:
+            dj, jpt = nearest_anchor(lat, lon, junc_tx, max_km=1.5)
+        if jpt is not None:
+            jkey = (int(round(jpt[0] * 1000)), int(round(jpt[1] * 1000)))
+            if jkey not in claimed_junctions and not collides(sid, jpt[0], jpt[1]):
+                # Verify no other ETYS site is closer to this junction
+                closer_other = any(
+                    oid != sid and dist_km(olat, olon, jpt[0], jpt[1]) < dj - 0.05
+                    for oid, olat, olon in all_site_coords
+                )
+                if not closer_other:
+                    new_lat, new_lon, method = jpt[0], jpt[1], "osm_junction"
+                    claimed_junctions.add(jkey)
+                    stats["junction_snaps"] += 1
+
+        # Priority 2: Sharp corner / cable-loop terminal vertex within 0.55 km
+        # (e.g., West George Street 275 kV Glasgow cable turnaround!)
+        if new_lat is None:
+            dc, cpt = nearest_anchor(lat, lon, pref_corns, max_km=0.55)
+            if cpt is None and max_kv >= 275:
+                dc, cpt = nearest_anchor(lat, lon, corn_tx, max_km=0.55)
+            if cpt is None:
+                dc, cpt = nearest_anchor(lat, lon, corn_132, max_km=0.45)
+            if cpt is not None and not collides(sid, cpt[0], cpt[1]):
+                new_lat, new_lon, method = cpt[0], cpt[1], "osm_corner"
+                stats["corner_snaps"] += 1
+
+        # Priority 3: Nearest projected point on physical OSM line (1.4 km TX, 1.0 km 132 kV)
+        if new_lat is None:
+            cand_pt = None
+            if pt_pref is not None and d_pref <= 1.4:
+                cand_pt = (pt_pref[1], pt_pref[0])
+            elif pt_tx is not None and d_tx <= 1.4:
+                cand_pt = (pt_tx[1], pt_tx[0])
+            elif pt_132 is not None and d_132 <= 1.0:
+                cand_pt = (pt_132[1], pt_132[0])
+            if cand_pt is not None and not collides(sid, cand_pt[0], cand_pt[1]):
+                new_lat, new_lon, method = cand_pt[0], cand_pt[1], "osm_line"
+                stats["line_snaps"] += 1
+
+        if new_lat is not None and new_lon is not None:
+            shift_km = round(dist_km(lat, lon, new_lat, new_lon), 3)
+            if shift_km > 0.015:
+                nlat_r, nlon_r = round(new_lat, 6), round(new_lon, 6)
+                s["lat"] = nlat_r
+                s["lon"] = nlon_r
+                all_site_coords[idx_s] = (sid, nlat_r, nlon_r)
+                for gid in gsp_ids:
+                    if gid in gsp_by_id:
+                        gsp_by_id[gid]["lat"] = nlat_r
+                        gsp_by_id[gid]["lon"] = nlon_r
+                rec = {
+                    "lat": nlat_r,
+                    "lon": nlon_r,
+                    "old_lat": round(lat, 6),
+                    "old_lon": round(lon, 6),
+                    "shift_km": shift_km,
+                    "method": method,
+                }
+                for key_id in set(bus_ids + gsp_ids + [sid]):
+                    aligned_map[key_id] = rec
+
+    ETYS_SUBS_PATH.write_text(
+        json.dumps(etys_payload, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    GSPS_PATH.write_text(
+        json.dumps(gsps_payload, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    OSM_ALIGNED_OUT.write_text(
+        json.dumps(
+            {
+                "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "description": "Physical OpenStreetMap junction/line coordinate alignments for offset ETYS/GSP nodes",
+                "count": len(aligned_map),
+                "aligned": dict(sorted(aligned_map.items())),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return stats
+
+
 def main() -> None:
+    align_stats = align_nodes_to_physical_osm()
+    print(f"Aligned ETYS/GSP nodes to physical OSM geometry: {align_stats}")
+
     tx_hubs, standalone_bsps, all_nodes = load_visible_nodes()
     print(
         f"Loaded visible GB nodes: {len(tx_hubs)} transmission hubs (GSP + non-GSP ETYS), "

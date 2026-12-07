@@ -32,6 +32,7 @@ FES_GSP_CSV = ETYS_DIR / "fes2022_regional_breakdown_gsp_info.csv"
 GROUP_CONN_JSON = ETYS_DIR / "group_connections.json"
 WITHIN_CONN_JSON = ETYS_DIR / "within_group_connections.json"
 OVERRIDES_JSON = ETYS_DIR / "coord_overrides.json"
+OSM_ALIGNED_JSON = ETYS_DIR / "osm_aligned_coords.json"
 
 GSPS_PATH = STATIC_DIR / "gsps.json"
 STATIONS_PATH = STATIC_DIR / "stations.json"
@@ -917,6 +918,10 @@ def build_etys_assets() -> dict[str, Any]:
 
     overrides_raw = json.loads(OVERRIDES_JSON.read_text(encoding="utf-8")) if OVERRIDES_JSON.exists() else {}
     coord_overrides: dict[str, dict[str, Any]] = overrides_raw.get("overrides") or {}
+    osm_aligned_raw = (
+        json.loads(OSM_ALIGNED_JSON.read_text(encoding="utf-8")) if OSM_ALIGNED_JSON.exists() else {}
+    )
+    osm_aligned: dict[str, dict[str, Any]] = osm_aligned_raw.get("aligned") or {}
 
     # 1. Load FES Minor FLOP mapping per GSP ID
     fes_meta: dict[str, dict[str, Any]] = {}
@@ -947,6 +952,15 @@ def build_etys_assets() -> dict[str, Any]:
                 "lon": float(ov["lon"]),
                 "name": ov.get("name") or clean_substation_name(raw_name, gid),
                 "note": note or "override",
+            }
+            continue
+        if gid in osm_aligned:
+            al = osm_aligned[gid]
+            node_coords[gid] = {
+                "lat": float(al["lat"]),
+                "lon": float(al["lon"]),
+                "name": clean_substation_name(raw_name, gid),
+                "note": note or f"osm_{al.get('method', 'aligned')}",
             }
             continue
         try:
@@ -1040,7 +1054,7 @@ def build_etys_assets() -> dict[str, Any]:
         if gid in node_coords:
             nc = node_coords[gid]
             dist = haversine_km(g["lat"], g["lon"], nc["lat"], nc["lon"])
-            if dist > 0.15:
+            if dist > 0.005:
                 g["lat"] = round(nc["lat"], 6)
                 g["lon"] = round(nc["lon"], 6)
                 updated_gsp_coords += 1
