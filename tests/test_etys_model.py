@@ -4,6 +4,7 @@ import time
 import unittest
 from pathlib import Path
 
+from scripts.build_etys import crosses_major_estuary
 from scripts.fetch_grid import solve_dc_power_flow_detailed
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +114,7 @@ class TestEtysTransmissionModel(unittest.TestCase):
         bridges = [f for f in inferred["features"] if f["properties"].get("kind") == "healed_bridge"]
         cones = [f for f in inferred["features"] if f["properties"].get("kind") == "underground_cone"]
         pulses = [f for f in inferred["features"] if f["properties"].get("kind") == "underground_pulse"]
+        ug_tx = [f for f in inferred["features"] if f["properties"].get("kind") == "underground_tx"]
 
         self.assertGreater(len(bridges), 40)
         for b in bridges:
@@ -125,6 +127,17 @@ class TestEtysTransmissionModel(unittest.TestCase):
             ring = c["geometry"]["coordinates"][0]
             self.assertGreaterEqual(len(ring), 6)
             self.assertEqual(ring[0], ring[-1])
+            self.assertLessEqual(float(c["properties"].get("dist_km", 0)), 7.5)
+            p0, p1 = ring[0], ring[len(ring) // 2]
+            self.assertFalse(
+                crosses_major_estuary(p0[0], p0[1], p1[0], p1[1]),
+                f"Underground BSP cone crosses major estuary: {c['properties']}",
+            )
+
+        self.assertGreaterEqual(len(ug_tx), 25)
+        ug_ids = {f["properties"].get("id", "") for f in ug_tx}
+        self.assertTrue(any("KILB1" in uid for uid in ug_ids), "Kilbowie buried feeder missing")
+        self.assertTrue(any("DINO4" in uid for uid in ug_ids), "Dinorwig buried feeder missing")
 
         traced_count = sum(1 for r in prims if len(r) >= 11 and r[10] == 1)
         self.assertGreater(traced_count, 1000)

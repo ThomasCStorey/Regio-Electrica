@@ -211,6 +211,8 @@ function buildEtysIsolationLinks(site, corridorFlows) {
     if (outMw < -0.5) {
       links.push({
         dir: "in",
+        edge_id: Number(c.edge_id),
+        raw_flow_mw: rawMw,
         from: [peer.lon, peer.lat],
         to: [site.lon, site.lat],
         mw: absMw,
@@ -222,6 +224,8 @@ function buildEtysIsolationLinks(site, corridorFlows) {
     } else if (outMw > 0.5) {
       links.push({
         dir: "out",
+        edge_id: Number(c.edge_id),
+        raw_flow_mw: rawMw,
         from: [site.lon, site.lat],
         to: [peer.lon, peer.lat],
         mw: absMw,
@@ -233,6 +237,8 @@ function buildEtysIsolationLinks(site, corridorFlows) {
     } else {
       links.push({
         dir: "idle",
+        edge_id: Number(c.edge_id),
+        raw_flow_mw: 0,
         from: [site.lon, site.lat],
         to: [peer.lon, peer.lat],
         mw: 0,
@@ -373,6 +379,8 @@ function selectPrimarySub(subId) {
       if (peer) {
         isoLinks.push({
           dir: "in",
+          edge_id: Number(feeder.edge_id),
+          raw_flow_mw: Number(corridorFlows[String(feeder.edge_id)] ?? 0),
           from: [peer.lon, peer.lat],
           to: [parentGsp.lon, parentGsp.lat],
           mw: feeder.absMw,
@@ -515,23 +523,29 @@ function selectGsp(gspId) {
   const etysSiteFlow = etysSite ? state.liveData?.etys_site_flows?.[etysSite.id] || null : null;
   const corridorFlows = state.liveData?.corridor_flows || {};
 
-  // Isolate both ETYS transmission flows (green in / amber out) AND downstream BSP/Primary feeders
+  // Isolate real OSM ETYS transmission lines (green in / amber out) + real wire-traced 132 kV
+  // feeders from this GSP, plus nearby unwired downstream BSPs (within 6 km).
   const isoLinks = buildEtysIsolationLinks(etysSite, corridorFlows);
   const sortedDownstream = [...childSubs]
-    .sort((a, b) => (a.tier === "bsp" ? 0 : 1) - (b.tier === "bsp" ? 0 : 1) || b.kv - a.kv)
-    .slice(0, 14);
+    .filter((c) => !c.traced && c.tier === "bsp")
+    .slice(0, 8);
   for (const child of sortedDownstream) {
     isoLinks.push({
       dir: "out",
       from: [gsp.lon, gsp.lat],
       to: [child.lon, child.lat],
-      mw: child.tier === "bsp" ? 45 : 20,
+      mw: 45,
       title: `${gsp.name} GSP → ${child.name}`,
       mw_label: child.v_label || `${child.kv} kV`,
-      sub: `Downstream ${child.tier === "bsp" ? "132 kV BSP" : "Primary Substation"}`,
+      sub: "Downstream 132 kV BSP (buried feeder)",
     });
   }
-  setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
+  setNodeFlowIsolation(map, {
+    dimBackground: state.spotlightDim,
+    links: isoLinks,
+    gspId: gsp.id,
+    gspName: gsp.name,
+  });
 
   renderGspDrawer(drawerEl, drawerContentEl, gsp, demandMw, dsoData, {
     onClose: () => selectGsp(null),

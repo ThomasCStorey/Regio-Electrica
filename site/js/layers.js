@@ -67,6 +67,7 @@ const LAYER_132KV_SCOTLAND = "grid-132kv-scotland";
 const LAYER_132KV_SCOTLAND_ANIM = "grid-132kv-scotland-flow-anim";
 const LAYER_132KV_BRIDGES = "grid-132kv-healed-bridges";
 const LAYER_132KV_BRIDGES_ANIM = "grid-132kv-healed-bridges-anim";
+const LAYER_UG_TX = "grid-ug-tx-cables";
 const LAYER_UG_CONES = "grid-132kv-ug-cones";
 const LAYER_UG_PULSES = "grid-132kv-ug-pulses";
 const LAYER_PRIMARY_CONES = "grid-primary-cones";
@@ -830,6 +831,27 @@ export function initGridAndStationLayers(
         12.2, 0.64,
       ],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  // Subtle dashed underground transmission feeders linking marooned buried substations (e.g. Kilbowie, Dinorwig, Dumbarton)
+  map.addLayer({
+    id: LAYER_UG_TX,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 6.2,
+    filter: ["==", ["get", "kind"], "underground_tx"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": [
+        "case",
+        [">=", ["get", "kv"], 380], "#38bdf8",
+        [">=", ["get", "kv"], 250], "#a78bfa",
+        "#2dd4bf",
+      ],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 0.9, 9.5, 1.8, 12.5, 2.6],
+      "line-dasharray": [3, 3],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.42, 10.5, 0.72],
     },
   });
 
@@ -1850,6 +1872,7 @@ export function initGridAndStationLayers(
     LAYER_132KV_DSO_ANIM,
     LAYER_132KV_DSO,
     LAYER_132KV_BRIDGES,
+    LAYER_UG_TX,
     LAYER_UG_PULSES,
     LAYER_PRIMARY_PULSES,
   ];
@@ -2278,6 +2301,25 @@ function showLineHoverPopup(map, lngLat, feature) {
            <span class="popup-mw">~${absMw.toLocaleString("en-GB")} MW</span>
          </div>
          <div class="popup-sub">${subNote}</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
+  if (props.kind === "underground_tx") {
+    const kv = Number(props.kv || 132);
+    const color = kv >= 380 ? "#38bdf8" : kv >= 250 ? "#a78bfa" : "#2dd4bf";
+    const distKm = props.dist_km != null ? `${Number(props.dist_km).toFixed(1)} km` : "";
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.name || "Underground Transmission Feeder")}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${kv} kV Buried Feeder (ETYS)</span>
+           ${distKm ? `<span class="popup-mw">${escapeHtml(distKm)}</span>` : ""}
+         </div>
+         <div class="popup-sub">${escapeHtml(props.note || "Underground transmission link (buried route not mapped in OSM)")}</div>`
       )
       .addTo(map);
     return;
@@ -2745,21 +2787,164 @@ function buildCurvedArc(fromLonLat, toLonLat, bowFraction = 0.06, steps = 12) {
 }
 
 const SPOTLIGHT_DIM_TARGETS = [
-  [LAYER_400KV, "line-opacity", 0.16],
-  [LAYER_400KV_GLOW, "line-opacity", 0.04],
-  [LAYER_275KV, "line-opacity", 0.12],
-  [LAYER_132KV_SCOTLAND, "line-opacity", 0.12],
-  [LAYER_132KV_DSO, "line-opacity", 0.1],
-  [LAYER_132KV_BRIDGES, "line-opacity", 0.1],
-  [LAYER_HVDC_DOMESTIC, "line-opacity", 0.18],
-  [LAYER_CORRIDOR_FLOW_ANIM, "line-opacity", 0.14],
-  [LAYER_132KV_SCOTLAND_ANIM, "line-opacity", 0.12],
-  [LAYER_132KV_DSO_ANIM, "line-opacity", 0.1],
-  [LAYER_UG_CONES, "fill-opacity", 0.03],
-  [LAYER_UG_PULSES, "line-opacity", 0.08],
-  [LAYER_PRIMARY_CONES, "fill-opacity", 0.02],
-  [LAYER_PRIMARY_PULSES, "line-opacity", 0.08],
+  [LAYER_400KV, "line-opacity", 0.14],
+  [LAYER_400KV_GLOW, "line-opacity", 0.03],
+  [LAYER_275KV, "line-opacity", 0.1],
+  [LAYER_132KV_SCOTLAND, "line-opacity", 0.1],
+  [LAYER_132KV_DSO, "line-opacity", 0.08],
+  [LAYER_132KV_BRIDGES, "line-opacity", 0.08],
+  [LAYER_132KV_BRIDGES_ANIM, "line-opacity", 0.08],
+  [LAYER_UG_TX, "line-opacity", 0.1],
+  [LAYER_HVDC_DOMESTIC, "line-opacity", 0.14],
+  [LAYER_CORRIDOR_FLOW_ANIM, "line-opacity", 0.1],
+  [LAYER_132KV_SCOTLAND_ANIM, "line-opacity", 0.08],
+  [LAYER_132KV_DSO_ANIM, "line-opacity", 0.08],
+  [LAYER_UG_CONES, "fill-opacity", 0.02],
+  [LAYER_UG_PULSES, "line-opacity", 0.06],
+  [LAYER_PRIMARY_CONES, "fill-opacity", 0.015],
+  [LAYER_PRIMARY_PULSES, "line-opacity", 0.06],
+  [LAYER_STATION_SPURS, "line-opacity", 0.08],
+  [LAYER_STATION_SPURS_ANIM, "line-opacity", 0.06],
+  [LAYER_STATION_SPURS_OFFLINE, "line-opacity", 0.06],
 ];
+
+// Major GB estuary / strait barrier polylines — prevent inferred distribution cones crossing open water
+const GB_ESTUARY_BARRIERS = [
+  // Firth of Clyde (Clydebank/Renfrew -> Erskine Bridge -> Bowling, Dumbarton, Greenock, Gourock)
+  [[-4.38, 55.885], [-4.42, 55.895], [-4.46, 55.92], [-4.56, 55.935], [-4.68, 55.965], [-4.86, 55.975], [-4.95, 55.91]],
+  // Firth of Forth (Kincardine -> Forth Bridges -> Inchkeith -> outer Firth)
+  [[-3.72, 56.07], [-3.40, 56.00], [-3.15, 56.04], [-2.75, 56.13]],
+  // Severn Estuary (Severn Crossing -> Avonmouth -> Cardiff -> Weston -> Barry)
+  [[-2.62, 51.62], [-2.76, 51.51], [-3.02, 51.40], [-3.35, 51.31]],
+  // Humber Estuary (Humber Bridge -> Hull -> Immingham -> Spurn)
+  [[-0.45, 53.71], [-0.25, 53.72], [-0.08, 53.64], [0.14, 53.56]],
+  // Mersey Estuary (Runcorn -> Garston -> Liverpool/Birkenhead -> mouth)
+  [[-2.74, 53.35], [-2.91, 53.34], [-3.01, 53.40], [-3.05, 53.46]],
+  // The Solent (Hurst Point -> Cowes -> Spithead)
+  [[-1.56, 50.71], [-1.31, 50.77], [-1.05, 50.75]],
+  // Thames Estuary (Dartford -> Tilbury -> Canvey -> Southend/Sheerness)
+  [[0.25, 51.47], [0.42, 51.45], [0.62, 51.50], [0.85, 51.49]],
+  // Firth of Tay (Tay Bridge -> Tayport -> mouth)
+  [[-3.02, 56.45], [-2.88, 56.46], [-2.74, 56.45]],
+  // Menai Strait
+  [[-4.34, 53.14], [-4.16, 53.22], [-4.08, 53.28]],
+  // Moray / Beauly / Cromarty / Dornoch Firths
+  [[-4.26, 57.50], [-4.05, 57.58], [-3.80, 57.62]],
+  [[-4.30, 57.66], [-4.00, 57.70]],
+  [[-4.22, 57.86], [-3.98, 57.85]],
+];
+
+function _segIntersects(ax, ay, bx, by, cx, cy, dx, dy) {
+  const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+    (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+  return (
+    ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+    ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+  );
+}
+
+function crossesMajorEstuary(lon1, lat1, lon2, lat2) {
+  for (const poly of GB_ESTUARY_BARRIERS) {
+    for (let i = 0; i < poly.length - 1; i += 1) {
+      const [cx, cy] = poly[i];
+      const [dx, dy] = poly[i + 1];
+      if (_segIntersects(lon1, lat1, lon2, lat2, cx, cy, dx, dy)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getOsmPolylinesForEdge(edgeId, rawFlowMw) {
+  const results = [];
+  const eid = Number(edgeId);
+  if (!Number.isFinite(eid)) return results;
+
+  for (const seg of rawFlowSegments) {
+    const [fi, pi, segEid, sign] = seg;
+    if (Number(segEid) !== eid) continue;
+    const feat = rawGridFeatures[fi];
+    const geom = feat?.geometry;
+    if (!geom) continue;
+    const rawCoords =
+      geom.type === "LineString" && pi === 0
+        ? geom.coordinates
+        : geom.type === "MultiLineString"
+          ? geom.coordinates?.[pi]
+          : null;
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue;
+    const directedSign = Number(rawFlowMw || 0) * Number(sign || 1);
+    const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
+    results.push(coords);
+  }
+
+  for (const seg of rawSubtxSegments) {
+    const [fi, pi, mode, refId, sign] = seg;
+    if (mode !== "e" || Number(refId) !== eid) continue;
+    const feat = rawSubtx132Features[fi];
+    const geom = feat?.geometry;
+    if (!geom) continue;
+    const rawCoords =
+      geom.type === "LineString" && pi === 0
+        ? geom.coordinates
+        : geom.type === "MultiLineString"
+          ? geom.coordinates?.[pi]
+          : null;
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue;
+    const directedSign = Number(rawFlowMw || 0) * Number(sign || 1);
+    const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
+    results.push(coords);
+  }
+  return results;
+}
+
+function getWireTraced132kvPolylinesForGsp(gspId) {
+  const results = [];
+  if (!gspId) return results;
+  for (const seg of rawSubtxSegments) {
+    const [fi, pi, mode, refId, sign] = seg;
+    if (mode !== "t" || String(refId) !== String(gspId)) continue;
+    const feat = rawSubtx132Features[fi];
+    const geom = feat?.geometry;
+    if (!geom) continue;
+    const rawCoords =
+      geom.type === "LineString" && pi === 0
+        ? geom.coordinates
+        : geom.type === "MultiLineString"
+          ? geom.coordinates?.[pi]
+          : null;
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue;
+    const coords = Number(sign || 1) < 0 ? [...rawCoords].reverse() : rawCoords;
+    results.push(coords);
+  }
+  return results;
+}
+
+function polylineMidpoint(coords) {
+  if (!Array.isArray(coords) || !coords.length) return null;
+  if (coords.length === 1) return coords[0];
+  let total = 0;
+  const lens = [];
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const l = Math.hypot(coords[i + 1][0] - coords[i][0], coords[i + 1][1] - coords[i][1]);
+    lens.push(l);
+    total += l;
+  }
+  const half = total * 0.5;
+  let acc = 0;
+  for (let i = 0; i < lens.length; i += 1) {
+    if (acc + lens[i] >= half && lens[i] > 1e-9) {
+      const t = (half - acc) / lens[i];
+      return [
+        coords[i][0] + t * (coords[i + 1][0] - coords[i][0]),
+        coords[i][1] + t * (coords[i + 1][1] - coords[i][1]),
+      ];
+    }
+    acc += lens[i];
+  }
+  return coords[Math.floor(coords.length / 2)];
+}
 
 function applySpotlightDimming(map, dimActive) {
   if (!layersInitialized || dimActive === currentSpotlightDimmed) return;
@@ -2788,7 +2973,10 @@ export function setNodeFlowIsolation(map, payload) {
     }
   };
 
-  if (!payload || !Array.isArray(payload.links) || !payload.links.length) {
+  const hasLinks = Array.isArray(payload?.links) && payload.links.length > 0;
+  const traced132 = payload?.gspId ? getWireTraced132kvPolylinesForGsp(payload.gspId) : [];
+
+  if (!payload || (!hasLinks && !traced132.length)) {
     currentIsolationActive = false;
     applySpotlightDimming(map, false);
     lineSrc?.setData({ type: "FeatureCollection", features: [] });
@@ -2813,12 +3001,54 @@ export function setNodeFlowIsolation(map, payload) {
   const lineFeatures = [];
   const labelFeatures = [];
 
-  payload.links.forEach((link, idx) => {
+  (payload.links || []).forEach((link, idx) => {
     if (!Array.isArray(link.from) || !Array.isArray(link.to)) return;
-    const bow = link.bow != null ? link.bow : (idx % 2 === 0 ? 0.055 : -0.055);
-    const { coords, midpoint } = buildCurvedArc(link.from, link.to, bow);
     const absMw = Math.abs(Number(link.mw || 0));
     const dir = link.dir || "idle";
+
+    // Route Spotlight directly along REAL OpenStreetMap transmission lines whenever
+    // the ETYS corridor has projected OSM segments; fall back to curved arc only for
+    // buried/unmapped cables or distribution links.
+    const osmLines =
+      link.edge_id != null ? getOsmPolylinesForEdge(link.edge_id, link.raw_flow_mw ?? link.mw) : [];
+
+    if (osmLines.length) {
+      let bestLine = osmLines[0];
+      let bestLen = -1;
+      for (const coords of osmLines) {
+        const len = approxPolylineLenDeg(coords);
+        if (len > bestLen) {
+          bestLen = len;
+          bestLine = coords;
+        }
+        lineFeatures.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: coords },
+          properties: {
+            kind: "isolated_flow",
+            dir,
+            abs_mw: absMw,
+            title: link.title || "",
+            mw_label: link.mw_label || "",
+            sub: link.sub || "",
+          },
+        });
+      }
+      if (link.label) {
+        const mid = polylineMidpoint(bestLine);
+        if (mid) {
+          labelFeatures.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: mid },
+            properties: { dir, label: link.label },
+          });
+        }
+      }
+      return;
+    }
+
+    const bow = link.bow != null ? link.bow : (idx % 2 === 0 ? 0.055 : -0.055);
+    const { coords, midpoint } = buildCurvedArc(link.from, link.to, bow);
 
     lineFeatures.push({
       type: "Feature",
@@ -2844,6 +3074,24 @@ export function setNodeFlowIsolation(map, payload) {
       });
     }
   });
+
+  // If a GSP is selected, also light up its real wire-traced 132 kV OSM feeders in downstream amber
+  if (traced132.length) {
+    for (const coords of traced132) {
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          kind: "isolated_flow",
+          dir: "out",
+          abs_mw: 40,
+          title: `${payload.gspName || payload.gspId} → 132 kV Distribution Feeder`,
+          mw_label: "132 kV Wire-Traced",
+          sub: "Downstream 132 kV sub-transmission circuit fed from this GSP",
+        },
+      });
+    }
+  }
 
   lineSrc?.setData({ type: "FeatureCollection", features: lineFeatures });
   labelSrc?.setData({ type: "FeatureCollection", features: labelFeatures });
@@ -2938,8 +3186,9 @@ export function setStaticPrimarySubs(map, primaryPayload) {
     }
     if (upLon == null || upLat == null) continue;
 
-    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 4.5, 0.35);
-    if (!cone || cone.distKm > 18.0) continue;
+    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 4.5, 0.32);
+    // Strict realistic urban cable cap (<= 5.5 km) and never draw cones across major estuaries
+    if (!cone || cone.distKm > 5.5 || crossesMajorEstuary(upLon, upLat, plon, plat)) continue;
 
     const commonProps = {
       primary_id: primId,
@@ -3387,6 +3636,7 @@ export function setGridLayerVisibility(
   setVis(LAYER_132KV_DSO_ANIM, kv132 && animateFlows);
   setVis(LAYER_132KV_BRIDGES, kv132);
   setVis(LAYER_132KV_BRIDGES_ANIM, kv132 && animateFlows);
+  setVis(LAYER_UG_TX, kv400 || kv275 || kv132);
   setVis(LAYER_UG_CONES, kv132);
   setVis(LAYER_UG_PULSES, kv132 && animateFlows);
   setVis(LAYER_GSPS, gsps);
