@@ -352,6 +352,253 @@ def _closest_point_on_seg_km(
     return haversine_km(py, px, cy, cx), cx, cy
 
 
+def _enforce_chain_continuity(
+    parts_meta: list[dict[str, Any]],
+    hub_pts: list[tuple[float, float]],
+    is_132kv: bool = False,
+    edge_vec_by_id: dict[int, tuple[float, float]] | None = None,
+) -> int:
+    """Enforce topological flow assignment & monotonic orientation along every continuous
+    non-substation wire chain.
+
+    - Any unmapped short/dogleg part inherits its assignment from an adjacent mapped part.
+    - Along every maximal degree-2 chain between substations / T-junctions, all segments
+      adopt ONE dominant corridor/GSP and strictly monotonic flow orientation so marching
+      flow dashes never collide head-on or diverge mid-field.
+    """
+    if not parts_meta:
+        return 0
+
+    # 1. Cluster endpoints per voltage/layer group within 140 m into physical junction nodes
+    by_group: dict[str, list[int]] = collections.defaultdict(list)
+    for idx, pm in enumerate(parts_meta):
+        by_group[str(pm.get("group") or "default")].append(idx)
+
+    total_fixed = 0
+    for _grp, indices in by_group.items():
+        nodes: list[list[float]] = []
+        buckets: dict[tuple[int, int], list[int]] = collections.defaultdict(list)
+
+        def get_node(lon: float, lat: float) -> int:
+            cx, cy = int(math.floor(lon / 0.003)), int(math.floor(lat / 0.003))
+            best_i = -1
+            best_d = 0.24  # 240 m physical junction snap
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for nid in buckets.get((cx + dx, cy + dy), ()):
+                        nx, ny = nodes[nid]
+                        d = haversine_km(lat, lon, ny, nx)
+                        if d < best_d:
+                            best_d = d
+                            best_i = nid
+            if best_i >= 0:
+                return best_i
+            nid = len(nodes)
+            nodes.append([lon, lat])
+            buckets[(cx, cy)].append(nid)
+            return nid
+
+        part_uv: dict[int, tuple[int, int]] = {}
+        inc: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)  # nid -> [(part_idx, end_flag: 0=start, 1=end)]
+        for pidx in indices:
+            coords = parts_meta[pidx]["coords"]
+            u = get_node(float(coords[0][0]), float(coords[0][1]))
+            v = get_node(float(coords[-1][0]), float(coords[-1][1]))
+            part_uv[pidx] = (u, v)
+            inc[u].append((pidx, 0))
+            inc[v].append((pidx, 1))
+
+        # Mark substation hubs (flow is allowed to converge/diverge at hubs!)
+        is_hub = [False] * len(nodes)
+        for nid, (nx, ny) in enumerate(nodes):
+            for hx, hy in hub_pts:
+                if abs(ny - hy) < 0.006 and abs(nx - hx) < 0.01 and haversine_km(ny, nx, hy, hx) <= 0.45:
+                    is_hub[nid] = True
+                    break
+
+        # 2. Propagate assignments to any unmapped short/dogleg segments via connected neighbours
+        for _wave in range(8):
+            changed = 0
+            for pidx in indices:
+                if parts_meta[pidx].get("assign") is not None:
+                    continue
+                u, v = part_uv[pidx]
+                best_nb_assign = None
+                best_nb_len = -1.0
+                for end_nid, my_end in ((u, 0), (v, 1)):
+                    for nb_idx, nb_end in inc[end_nid]:
+                        if nb_idx == pidx:
+                            continue
+                        nb_a = parts_meta[nb_idx].get("assign")
+                        if nb_a is None:
+                            continue
+                        nb_len = float(parts_meta[nb_idx].get("len_km") or 0.1)
+                        if nb_len > best_nb_len:
+                            best_nb_len = nb_len
+                            # Match orientation across the shared node (my_end != nb_end means same flow sign)
+                            flip = -1 if (my_end == nb_end) else 1
+                            if is_132kv:
+                                mode, ref, sign, share = nb_a
+                                best_nb_assign = (mode, ref, sign * flip, share)
+                            else:
+                                eid, sign = nb_a
+                                best_nb_assign = (eid, sign * flip)
+                if best_nb_assign is not None:
+                    parts_meta[pidx]["assign"] = best_nb_assign
+                    changed += 1
+                    total_fixed += 1
+            if not changed:
+                break
+
+        # 3. Walk maximal non-hub degree-2 chains and enforce single dominant corridor + monotonic sign
+        def is_stopper(nid: int) -> bool:
+            return len(inc[nid]) != 2 or is_hub[nid]
+
+        visited_parts: set[int] = set()
+        chains: list[list[tuple[int, int]]] = []  # each chain: [(part_idx, fwd: +1 if u->v else -1)]
+
+        # Start from every stopper node
+        for nid in range(len(nodes)):
+            if not is_stopper(nid):
+                continue
+            for start_pidx, start_end in inc[nid]:
+                if start_pidx in visited_parts:
+                    continue
+                chain: list[tuple[int, int]] = []
+                cur_p = start_pidx
+                cur_from = nid
+                while cur_p not in visited_parts:
+                    visited_parts.add(cur_p)
+                    pu, pv = part_uv[cur_p]
+                    if cur_from == pu:
+                        fwd = 1
+                        nxt = pv
+                    else:
+                        fwd = -1
+                        nxt = pu
+                    chain.append((cur_p, fwd))
+                    if is_stopper(nxt) or nxt == cur_from:
+                        break
+                    # Degree-2 non-hub pass-through node: step to the other incident part
+                    other_parts = [p for p, _e in inc[nxt] if p != cur_p]
+                    if not other_parts:
+                        break
+                    cur_p = other_parts[0]
+                    cur_from = nxt
+                if len(chain) >= 2:
+                    chains.append(chain)
+
+        # Also catch any pure closed degree-2 loops without stoppers
+        for pidx in indices:
+            if pidx in visited_parts:
+                continue
+            chain = []
+            cur_p = pidx
+            cur_from = part_uv[pidx][0]
+            while cur_p not in visited_parts:
+                visited_parts.add(cur_p)
+                pu, pv = part_uv[cur_p]
+                fwd = 1 if cur_from == pu else -1
+                nxt = pv if fwd == 1 else pu
+                chain.append((cur_p, fwd))
+                if is_stopper(nxt):
+                    break
+                other_parts = [p for p, _e in inc[nxt] if p != cur_p]
+                if not other_parts:
+                    break
+                cur_p = other_parts[0]
+                cur_from = nxt
+            if len(chain) >= 2:
+                chains.append(chain)
+
+        # Unify each continuous chain
+        for chain in chains:
+            mapped = [(pidx, fwd, parts_meta[pidx]["assign"]) for pidx, fwd in chain if parts_meta[pidx].get("assign") is not None]
+            if not mapped:
+                continue
+
+            if not is_132kv:
+                # 400/275/HVDC: pick dominant edge_id by total physical km along the chain
+                weight_by_eid: dict[int, float] = collections.defaultdict(float)
+                for pidx, _fwd, (eid, _sign) in mapped:
+                    weight_by_eid[int(eid)] += float(parts_meta[pidx].get("len_km") or 0.1)
+                dom_eid = max(weight_by_eid.items(), key=lambda kv: kv[1])[0]
+
+                # Determine chain direction (+1 along chain walk vs -1 reverse) using net chord vs ETYS edge vector
+                first_p, first_fwd = chain[0]
+                last_p, last_fwd = chain[-1]
+                c_start = parts_meta[first_p]["coords"][0 if first_fwd == 1 else -1]
+                c_end = parts_meta[last_p]["coords"][-1 if last_fwd == 1 else 0]
+                cdx = (c_end[0] - c_start[0]) * 0.62
+                cdy = c_end[1] - c_start[1]
+                chord_len = math.hypot(cdx, cdy)
+                if edge_vec_by_id and dom_eid in edge_vec_by_id and chord_len > 0.004:
+                    edx, edy = edge_vec_by_id[dom_eid]
+                    chain_dir = 1 if (cdx * edx + cdy * edy) >= 0 else -1
+                else:
+                    vote = sum(
+                        float(parts_meta[pidx].get("len_km") or 0.1) * (sign * fwd)
+                        for pidx, fwd, (eid, sign) in mapped
+                        if int(eid) == dom_eid
+                    )
+                    chain_dir = 1 if vote >= 0 else -1
+
+                for pidx, fwd in chain:
+                    new_assign = (dom_eid, chain_dir * fwd)
+                    if parts_meta[pidx].get("assign") != new_assign:
+                        parts_meta[pidx]["assign"] = new_assign
+                        total_fixed += 1
+            else:
+                # 132 kV: pick dominant (mode, ref_id) weighted by km (preferring 'e' > 't' > 'g')
+                mode_boost = {"e": 1.4, "t": 1.25, "g": 1.0}
+                weight_by_key: dict[tuple[str, Any], float] = collections.defaultdict(float)
+                share_by_key: dict[tuple[str, Any], list[tuple[float, float]]] = collections.defaultdict(list)
+                for pidx, _fwd, (mode, ref, _sign, share) in mapped:
+                    key = (mode, ref)
+                    w = float(parts_meta[pidx].get("len_km") or 0.1) * mode_boost.get(mode, 1.0)
+                    weight_by_key[key] += w
+                    share_by_key[key].append((float(parts_meta[pidx].get("len_km") or 0.1), float(share)))
+                dom_mode, dom_ref = max(weight_by_key.items(), key=lambda kv: kv[1])[0]
+                w_tot = sum(w for w, _s in share_by_key[(dom_mode, dom_ref)]) or 1.0
+                dom_share = round(
+                    sum(w * s for w, s in share_by_key[(dom_mode, dom_ref)]) / w_tot, 3
+                )
+
+                # Vote on monotonic chain direction from dominant segments (or ETYS vector for Scottish 'e')
+                if dom_mode == "e" and edge_vec_by_id and int(dom_ref) in edge_vec_by_id:
+                    first_p, first_fwd = chain[0]
+                    last_p, last_fwd = chain[-1]
+                    c_start = parts_meta[first_p]["coords"][0 if first_fwd == 1 else -1]
+                    c_end = parts_meta[last_p]["coords"][-1 if last_fwd == 1 else 0]
+                    cdx = (c_end[0] - c_start[0]) * 0.62
+                    cdy = c_end[1] - c_start[1]
+                    if math.hypot(cdx, cdy) > 0.004:
+                        edx, edy = edge_vec_by_id[int(dom_ref)]
+                        chain_dir = 1 if (cdx * edx + cdy * edy) >= 0 else -1
+                    else:
+                        vote = sum(
+                            float(parts_meta[pidx].get("len_km") or 0.1) * (sign * fwd)
+                            for pidx, fwd, (m, r, sign, _sh) in mapped
+                            if m == dom_mode and r == dom_ref
+                        )
+                        chain_dir = 1 if vote >= 0 else -1
+                else:
+                    vote = sum(
+                        float(parts_meta[pidx].get("len_km") or 0.1) * (sign * fwd)
+                        for pidx, fwd, (m, r, sign, _sh) in mapped
+                        if m == dom_mode and r == dom_ref
+                    )
+                    chain_dir = 1 if vote >= 0 else -1
+
+                for pidx, fwd in chain:
+                    new_assign = (dom_mode, dom_ref, chain_dir * fwd, dom_share)
+                    if parts_meta[pidx].get("assign") != new_assign:
+                        parts_meta[pidx]["assign"] = new_assign
+                        total_fixed += 1
+
+    return total_fixed
+
+
 def build_132kv_traced_and_inferred(
     gsps_list: list[dict[str, Any]],
     etys_geom: list[tuple[int, int, float, float, float, float, float, float, float]],
@@ -416,13 +663,17 @@ def build_132kv_traced_and_inferred(
             if len(cl) < 2:
                 continue
             p0, p1 = cl[0], cl[-1]
-            seg_len_deg = math.hypot((p1[0] - p0[0]) * 0.62, p1[1] - p0[1])
-            if seg_len_deg < 0.0025:
+            poly_km = _polyline_length_km(cl)
+            if poly_km < 0.02:
                 continue
             u = get_or_add_gnode(float(p0[0]), float(p0[1]))
             v = get_or_add_gnode(float(p1[0]), float(p1[1]))
             if u == v:
-                continue
+                # Keep short/U-loop segments attached to their node instead of dropping them dead!
+                v = len(g_nodes)
+                g_nodes.append([float(p1[0]), float(p1[1])])
+                cx_v, cy_v = int(math.floor(float(p1[0]) / 0.005)), int(math.floor(float(p1[1]) / 0.005))
+                grid_buckets[(cx_v, cy_v)].append(v)
             raw_132_segs.append(
                 {
                     "fi": fi,
@@ -775,7 +1026,10 @@ def build_132kv_traced_and_inferred(
         seg_dy = p1[1] - p0[1]
         seg_len = math.hypot(seg_dx, seg_dy)
         if seg_len < 1e-6:
-            continue
+            # U-loop fallback vector (start -> midpoint)
+            seg_dx = (pm[0] - p0[0]) * 0.62
+            seg_dy = pm[1] - p0[1]
+            seg_len = max(1e-6, math.hypot(seg_dx, seg_dy))
 
         # (a) Scottish 132 kV transmission: prefer solved ETYS 132 kV DC corridor
         if role == "transmission_scotland":
@@ -871,6 +1125,43 @@ def build_132kv_traced_and_inferred(
             subtx_traced_hits += 1
         else:
             subtx_radial_hits += 1
+
+    # 5b. Enforce topological chain continuity & monotonic direction along all 132 kV lines
+    #     so marching flow pulses never collide head-on or diverge mid-span!
+    subtx_assign_map = {(s[0], s[1]): (s[2], s[3], s[4], s[5]) for s in subtx_segments}
+    subtx_parts_meta: list[dict[str, Any]] = []
+    for seg in raw_132_segs:
+        key = (seg["fi"], seg["pi"])
+        subtx_parts_meta.append(
+            {
+                "fi": seg["fi"],
+                "pi": seg["pi"],
+                "group": "132kv",
+                "coords": seg["coords"],
+                "len_km": seg["len_km"],
+                "assign": subtx_assign_map.get(key),
+            }
+        )
+    sub_hub_pts: list[tuple[float, float]] = [(gx, gy) for _, gx, gy in gsp_pts]
+    if sites_by_id:
+        for sdata in sites_by_id.values():
+            sub_hub_pts.append((float(sdata["lon"]), float(sdata["lat"])))
+    for row in prim_items:
+        if len(row) >= 10:
+            sub_hub_pts.append((float(row[9]), float(row[8])))
+    etys_vec_132 = {eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom}
+    subtx_chain_fixes = _enforce_chain_continuity(
+        subtx_parts_meta, sub_hub_pts, is_132kv=True, edge_vec_by_id=etys_vec_132
+    )
+    subtx_segments = [
+        [pm["fi"], pm["pi"], pm["assign"][0], pm["assign"][1], pm["assign"][2], pm["assign"][3]]
+        for pm in subtx_parts_meta
+        if pm.get("assign") is not None
+    ]
+    subtx_etys_hits = sum(1 for s in subtx_segments if s[2] == "e")
+    subtx_traced_hits = sum(1 for s in subtx_segments if s[2] == "t")
+    subtx_radial_hits = sum(1 for s in subtx_segments if s[2] == "g")
+    print(f"  132 kV chain continuity pass: unified/reoriented {subtx_chain_fixes} segments ({len(subtx_segments)}/{len(raw_132_segs)} live)")
 
     # 6. Build `subtx_inferred.geojson`:
     #    (i)  Healed 132 kV gap bridges (oriented outward along wire-traced flow)
@@ -1559,6 +1850,17 @@ def build_etys_assets() -> dict[str, Any]:
         minor_flop = flop_counter.most_common(1)[0][0] if flop_counter else ""
 
         matched_gsps = [m for m in members if m in gsp_by_id]
+        # Also detect any GSP physically co-located within 120 m (prevents stacked GSP+ETYS icons)
+        if not matched_gsps:
+            for g in gsps_list:
+                if (
+                    abs(lat_avg - float(g["lat"])) < 0.002
+                    and abs(lon_avg - float(g["lon"])) < 0.0035
+                    and haversine_km(lat_avg, lon_avg, float(g["lat"]), float(g["lon"])) <= 0.12
+                ):
+                    matched_gsps.append(g["id"])
+                    if not g.get("etys_site_id"):
+                        g["etys_site_id"] = site_id
         dno_id = (
             gsp_by_id[matched_gsps[0]].get("dno_region_id")
             if matched_gsps
@@ -1883,6 +2185,7 @@ def build_etys_assets() -> dict[str, Any]:
         etys_geom.append((e["id"], e["kv"], ux, uy, vx, vy, dx / norm, dy / norm, norm))
 
     segments: list[list[Any]] = []
+    grid_parts_meta: list[dict[str, Any]] = []
     mapped_parts = 0
     total_parts = 0
 
@@ -1917,12 +2220,19 @@ def build_etys_assets() -> dict[str, Any]:
             p0 = cl[0]
             p1 = cl[-1]
             pm = cl[len(cl) // 2]
+            len_km = _polyline_length_km(cl)
+            if len_km < 0.02:
+                continue
             seg_dx = (p1[0] - p0[0]) * 0.62
             seg_dy = p1[1] - p0[1]
             seg_len = math.hypot(seg_dx, seg_dy)
-            if seg_len < 0.004:
-                continue
+            if seg_len < 1e-5:
+                # U-loop polyline (e.g. cable ring returning near start): use start -> midpoint vector
+                seg_dx = (pm[0] - p0[0]) * 0.62
+                seg_dy = pm[1] - p0[1]
+                seg_len = max(1e-5, math.hypot(seg_dx, seg_dy))
             total_parts += 1
+            len_km = max(0.05, len_km)
 
             # Handle domestic HVDC directly by matching Western Link / Caithness–Moray
             if is_hvdc:
@@ -1939,12 +2249,15 @@ def build_etys_assets() -> dict[str, Any]:
                         if hd < best_hd:
                             best_hd = hd
                             matched_h = (eid, hu, hv)
+                assign_h = None
                 if matched_h is not None:
                     eid, hu, hv = matched_h
                     dot = seg_dx * ((hv[0] - hu[0]) * 0.62) + seg_dy * (hv[1] - hu[1])
                     sign = 1 if dot >= 0 else -1
-                    segments.append([fi, pi, eid, sign, 1.0])
-                    mapped_parts += 1
+                    assign_h = (eid, sign)
+                grid_parts_meta.append(
+                    {"fi": fi, "pi": pi, "group": "hvdc", "coords": cl, "len_km": len_km, "assign": assign_h}
+                )
                 continue
 
             # AC 400 kV / 275 kV line: score every candidate ETYS corridor
@@ -1952,9 +2265,12 @@ def build_etys_assets() -> dict[str, Any]:
             best_eid = None
             best_sign = 1
             best_cost = 1e9
+            # Also track a relaxed fallback (no abs_dot rejection) for 90-deg doglegs/bends
+            fb_eid = None
+            fb_sign = 1
+            fb_cost = 1e9
 
             for eid, ekv, ax, ay, bx, by, edx, edy, _enorm in etys_geom:
-                # Fast bounding-box reject (~0.45 deg buffer)
                 if (
                     pm[0] < min(ax, bx) - 0.45
                     or pm[0] > max(ax, bx) + 0.45
@@ -1964,32 +2280,73 @@ def build_etys_assets() -> dict[str, Any]:
                     continue
                 dot = ux_p * edx + uy_p * edy
                 abs_dot = abs(dot)
-                if abs_dot < 0.35:
-                    continue
                 d_mid = point_to_segment_dist_deg(pm[0], pm[1], ax, ay, bx, by)
                 d_p0 = point_to_segment_dist_deg(p0[0], p0[1], ax, ay, bx, by)
                 d_p1 = point_to_segment_dist_deg(p1[0], p1[1], ax, ay, bx, by)
                 geom_dist = 0.50 * d_mid + 0.25 * d_p0 + 0.25 * d_p1
-                if geom_dist > 0.32:
+                if geom_dist > 0.35:
                     continue
-                # Voltage preference (strong preference for matching 400/275 kV tier)
                 if ekv == target_kv:
                     v_pen = 0.0
                 elif ekv >= 275:
                     v_pen = 0.025
                 else:
                     v_pen = 0.07
-                # Alignment penalty (favor collinear corridors)
                 align_pen = (1.0 - abs_dot) * 0.09
                 cost = geom_dist + v_pen + align_pen
-                if cost < best_cost:
+                if abs_dot >= 0.35 and cost < best_cost:
                     best_cost = cost
                     best_eid = eid
                     best_sign = 1 if dot >= 0 else -1
+                if cost < fb_cost:
+                    fb_cost = cost
+                    fb_eid = eid
+                    fb_sign = 1 if dot >= 0 else -1
 
-            if best_eid is not None:
-                segments.append([fi, pi, best_eid, best_sign, 1.0])
-                mapped_parts += 1
+            # For short/dogleg segments (< 0.008 deg), leave None first so chain continuity
+            # inherits their exact connected corridor; fall back to fb_eid if isolated.
+            assign_ac = (best_eid, best_sign) if (best_eid is not None and seg_len >= 0.004) else None
+            grid_parts_meta.append(
+                {
+                    "fi": fi,
+                    "pi": pi,
+                    "group": layer,
+                    "coords": cl,
+                    "len_km": len_km,
+                    "assign": assign_ac,
+                    "fallback": (best_eid, best_sign) if best_eid is not None else ((fb_eid, fb_sign) if fb_eid is not None else None),
+                }
+            )
+
+    # Topological chain propagation + monotonic flow continuity along all 400/275/HVDC wires
+    tx_hub_pts = [(float(s["lon"]), float(s["lat"])) for s in sites_by_id.values()] + [
+        (float(g["lon"]), float(g["lat"])) for g in gsps_list
+    ]
+    edge_vec_map = {eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom}
+    for _pat, eid, hu, hv in hvdc_edge_ids:
+        edge_vec_map[eid] = ((hv[0] - hu[0]) * 0.62, hv[1] - hu[1])
+
+    # Wave 1: let connected short/dogleg segments inherit from their real corridor neighbours
+    tx_chain_fixes = _enforce_chain_continuity(
+        grid_parts_meta, tx_hub_pts, is_132kv=False, edge_vec_by_id=edge_vec_map
+    )
+    # Apply relaxed geometric fallback for any isolated remaining parts, then re-verify chain orientation
+    fb_used = 0
+    for pm_rec in grid_parts_meta:
+        if pm_rec.get("assign") is None and pm_rec.get("fallback") is not None:
+            pm_rec["assign"] = pm_rec["fallback"]
+            fb_used += 1
+    if fb_used:
+        tx_chain_fixes += _enforce_chain_continuity(
+            grid_parts_meta, tx_hub_pts, is_132kv=False, edge_vec_by_id=edge_vec_map
+        )
+
+    for pm_rec in grid_parts_meta:
+        if pm_rec.get("assign") is not None:
+            eid, sign = pm_rec["assign"]
+            segments.append([pm_rec["fi"], pm_rec["pi"], eid, sign, 1.0])
+            mapped_parts += 1
+    print(f"  400/275/HVDC chain continuity pass: unified/reoriented {tx_chain_fixes} segments ({fb_used} dogleg fallbacks)")
 
     # 10b. Heal tiny 132 kV OSM gaps, trace true GSP -> 132 kV -> BSP/Primary hierarchy,
     #      and generate underground urban BSP cones + buried ETYS/GSP feeders (`site/static/subtx_inferred.geojson`).

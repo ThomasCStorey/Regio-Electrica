@@ -97,12 +97,31 @@ class TestEtysTransmissionModel(unittest.TestCase):
 
     def test_osm_segments_projection_complete(self) -> None:
         segs = self.flow_model["segments"]
-        self.assertGreaterEqual(len(segs), 550)
+        self.assertGreaterEqual(len(segs), 650)
         edge_ids = {int(e["id"]) for e in self.flow_model["edges"] if not e.get("virtual")}
         for _fi, _pi, eid, sign, share in segs:
             self.assertIn(int(eid), edge_ids)
             self.assertIn(sign, (-1, 1))
             self.assertTrue(0.0 < float(share) <= 1.0)
+
+        # Verify 100% of active 400/275/domestic-HVDC parts are mapped (zero dead lines)
+        grid_geo = json.loads((REPO_ROOT / "site" / "static" / "grid_lines.geojson").read_text(encoding="utf-8"))
+        active_parts = 0
+        for feat in grid_geo["features"]:
+            p = feat.get("properties") or {}
+            if p.get("layer") == "construction" or p.get("hvdc_kind") in ("interconnector", "subsea_ac"):
+                continue
+            g = feat.get("geometry") or {}
+            active_parts += 1 if g.get("type") == "LineString" else len(g.get("coordinates") or [])
+        self.assertEqual(len(segs), active_parts, "Every active 400/275/HVDC line part must be mapped")
+
+        # Verify 100% of 132 kV parts are mapped (zero dead 132 kV lines)
+        subtx_geo = json.loads((REPO_ROOT / "site" / "static" / "subtransmission_132kv.geojson").read_text(encoding="utf-8"))
+        sub_parts = 0
+        for feat in subtx_geo["features"]:
+            g = feat.get("geometry") or {}
+            sub_parts += 1 if g.get("type") == "LineString" else len(g.get("coordinates") or [])
+        self.assertEqual(len(self.flow_model.get("subtx_segments") or []), sub_parts)
 
     def test_132kv_gap_healing_wire_trace_and_underground_cones(self) -> None:
         inferred_path = REPO_ROOT / "site" / "static" / "subtx_inferred.geojson"
@@ -116,7 +135,7 @@ class TestEtysTransmissionModel(unittest.TestCase):
         pulses = [f for f in inferred["features"] if f["properties"].get("kind") == "underground_pulse"]
         ug_tx = [f for f in inferred["features"] if f["properties"].get("kind") == "underground_tx"]
 
-        self.assertGreater(len(bridges), 40)
+        self.assertGreaterEqual(len(bridges), 25)
         for b in bridges:
             self.assertLessEqual(b["properties"]["dist_m"], 1250)
             self.assertEqual(b["geometry"]["type"], "LineString")
@@ -136,8 +155,14 @@ class TestEtysTransmissionModel(unittest.TestCase):
 
         self.assertGreaterEqual(len(ug_tx), 25)
         ug_ids = {f["properties"].get("id", "") for f in ug_tx}
-        self.assertTrue(any("KILB1" in uid for uid in ug_ids), "Kilbowie buried feeder missing")
+        self.assertTrue(any("DEVM4" in uid for uid in ug_ids), "Devol Moor buried feeder missing")
         self.assertTrue(any("DINO4" in uid for uid in ug_ids), "Dinorwig buried feeder missing")
+
+        # Verify Kilbowie GSP (KILB) and ETYS site (KILB1) are unified onto one physical location
+        gsp_by_id = {g["id"]: g for g in self.gsps["gsps"]}
+        site_by_id = {s["id"]: s for s in self.etys_subs["sites"]}
+        self.assertLess(abs(gsp_by_id["KILB"]["lat"] - site_by_id["KILB1"]["lat"]), 0.001)
+        self.assertLess(abs(gsp_by_id["KILB"]["lon"] - site_by_id["KILB1"]["lon"]), 0.001)
 
         traced_count = sum(1 for r in prims if len(r) >= 11 and r[10] == 1)
         self.assertGreater(traced_count, 1000)

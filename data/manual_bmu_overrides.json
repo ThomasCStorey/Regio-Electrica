@@ -176,6 +176,17 @@
       "bmus": ["T_SUNDB-1"],
       "ngc_bmus": ["SUNDB-1"],
       "notes": "Transmission-connected battery storage in Bedfordshire"
+    },
+    {
+      "id": "immingham-chp",
+      "name": "Immingham CHP",
+      "fuel": "CCGT",
+      "lat": 53.6365,
+      "lon": -0.236,
+      "capacity_mw": 1283,
+      "bmus": ["T_HUMR-1"],
+      "ngc_bmus": ["HUMR-1"],
+      "notes": "VPI Immingham CHP on south bank of Humber (fixes broken 0.0 lon upstream coordinate)"
     }
   ]
 }

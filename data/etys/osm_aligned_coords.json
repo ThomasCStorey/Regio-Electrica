@@ -1,7 +1,7 @@
 {
-  "generated_utc": "2026-12-07T14:04:05Z",
+  "generated_utc": "2026-12-07T14:39:37Z",
   "description": "Physical OpenStreetMap junction/line coordinate alignments for offset ETYS/GSP nodes",
-  "count": 262,
+  "count": 285,
   "aligned": {
     "ABHA1": {
       "lat": 50.47108,
@@ -939,6 +939,22 @@
       "shift_km": 0.837,
       "method": "osm_line"
     },
+    "GLRB2": {
+      "lat": 56.20705,
+      "lon": -3.20128,
+      "old_lat": 56.20705,
+      "old_lon": -3.20128,
+      "shift_km": 0.471,
+      "method": "twin_gsp_etys_unify"
+    },
+    "GLRO": {
+      "lat": 56.20705,
+      "lon": -3.20128,
+      "old_lat": 56.20705,
+      "old_lon": -3.20128,
+      "shift_km": 0.471,
+      "method": "twin_gsp_etys_unify"
+    },
     "GOVA": {
       "lat": 55.8552,
       "lon": -4.3169,
@@ -962,6 +978,22 @@
       "old_lon": -0.151,
       "shift_km": 0.115,
       "method": "osm_corner"
+    },
+    "GRMO": {
+      "lat": 56.002,
+      "lon": -3.689,
+      "old_lat": 56.002,
+      "old_lon": -3.689,
+      "shift_km": 0.427,
+      "method": "twin_gsp_etys_unify"
+    },
+    "GRMO2": {
+      "lat": 56.002,
+      "lon": -3.689,
+      "old_lat": 56.002,
+      "old_lon": -3.689,
+      "shift_km": 0.427,
+      "method": "twin_gsp_etys_unify"
     },
     "GRNA1": {
       "lat": 55.0315,
@@ -1019,6 +1051,38 @@
       "shift_km": 0.219,
       "method": "osm_corner"
     },
+    "G_EXTRA_4": {
+      "lat": 56.002,
+      "lon": -3.689,
+      "old_lat": 56.002,
+      "old_lon": -3.689,
+      "shift_km": 0.427,
+      "method": "twin_gsp_etys_unify"
+    },
+    "G_EXTRA_5": {
+      "lat": 56.002,
+      "lon": -3.689,
+      "old_lat": 56.002,
+      "old_lon": -3.689,
+      "shift_km": 0.427,
+      "method": "twin_gsp_etys_unify"
+    },
+    "G_EXTRA_6": {
+      "lat": 55.9187,
+      "lon": -4.4103,
+      "old_lat": 55.9189,
+      "old_lon": -4.41049,
+      "shift_km": 0.025,
+      "method": "osm_corner"
+    },
+    "G_EXTRA_7": {
+      "lat": 55.9187,
+      "lon": -4.4103,
+      "old_lat": 55.9189,
+      "old_lon": -4.41049,
+      "shift_km": 0.025,
+      "method": "osm_corner"
+    },
     "G_EXTRA_8": {
       "lat": 55.6469,
       "lon": -4.79668,
@@ -1067,6 +1131,22 @@
       "shift_km": 0.066,
       "method": "osm_corner"
     },
+    "HAKB1": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
+    },
+    "HAKB4": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
+    },
     "HAMB4": {
       "lat": 53.875,
       "lon": -2.9358,
@@ -1074,6 +1154,38 @@
       "old_lon": -2.95318,
       "shift_km": 1.141,
       "method": "osm_junction"
+    },
+    "HARK1": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
+    },
+    "HARK2": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
+    },
+    "HARK4": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
+    },
+    "HARK_1": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
     },
     "HAWI": {
       "lat": 55.4329,
@@ -1275,6 +1387,22 @@
       "shift_km": 0.127,
       "method": "osm_corner"
     },
+    "KILB": {
+      "lat": 55.9187,
+      "lon": -4.4103,
+      "old_lat": 55.9189,
+      "old_lon": -4.41049,
+      "shift_km": 0.025,
+      "method": "osm_corner"
+    },
+    "KILB1": {
+      "lat": 55.9187,
+      "lon": -4.4103,
+      "old_lat": 55.9189,
+      "old_lon": -4.41049,
+      "shift_km": 0.025,
+      "method": "osm_corner"
+    },
     "KILC1": {
       "lat": 56.475,
       "lon": -4.325,
@@ -1298,6 +1426,22 @@
       "old_lon": -4.01265,
       "shift_km": 0.078,
       "method": "osm_corner"
+    },
+    "LALE": {
+      "lat": 51.42324,
+      "lon": -0.46904,
+      "old_lat": 51.424,
+      "old_lon": -0.469,
+      "shift_km": 0.085,
+      "method": "twin_gsp_etys_unify"
+    },
+    "LALE1SG003": {
+      "lat": 51.42324,
+      "lon": -0.46904,
+      "old_lat": 51.424,
+      "old_lon": -0.469,
+      "shift_km": 0.085,
+      "method": "twin_gsp_etys_unify"
     },
     "LAND1": {
       "lat": 50.44447,
@@ -1691,6 +1835,22 @@
       "shift_km": 0.045,
       "method": "osm_corner"
     },
+    "RICH1": {
+      "lat": 51.30873,
+      "lon": 1.3459,
+      "old_lat": 51.309,
+      "old_lon": 1.346,
+      "shift_km": 0.031,
+      "method": "twin_gsp_etys_unify"
+    },
+    "RICH_J": {
+      "lat": 51.30873,
+      "lon": 1.3459,
+      "old_lat": 51.309,
+      "old_lon": 1.346,
+      "shift_km": 0.031,
+      "method": "twin_gsp_etys_unify"
+    },
     "ROCH2": {
       "lat": 53.6217,
       "lon": -2.21535,
@@ -1714,6 +1874,14 @@
       "old_lon": -2.215,
       "shift_km": 0.041,
       "method": "osm_corner"
+    },
+    "RRIG": {
+      "lat": 54.94199,
+      "lon": -2.96317,
+      "old_lat": 54.94199,
+      "old_lon": -2.96317,
+      "shift_km": 0.053,
+      "method": "twin_gsp_etys_unify"
     },
     "RYHA4": {
       "lat": 52.687886,
@@ -1978,6 +2146,22 @@
       "old_lon": -1.499,
       "shift_km": 0.045,
       "method": "osm_corner"
+    },
+    "UPPB_1": {
+      "lat": 51.575,
+      "lon": -3.298,
+      "old_lat": 51.576,
+      "old_lon": -3.3,
+      "shift_km": 0.178,
+      "method": "osm_junction"
+    },
+    "UPPB_3": {
+      "lat": 51.575,
+      "lon": -3.298,
+      "old_lat": 51.576,
+      "old_lon": -3.3,
+      "shift_km": 0.178,
+      "method": "osm_junction"
     },
     "WABO": {
       "lat": 53.87966,

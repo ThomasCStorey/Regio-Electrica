@@ -1078,7 +1078,7 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["get", "abs_mw"],
-        35, 0.25,
+        8, 0.22,
         250, 0.58,
         1000, 0.88,
       ],
@@ -2525,6 +2525,21 @@ export function updateEtysSubsLayer(map, etysSiteFlowsMap) {
     .filter((s) => typeof s.lat === "number" && typeof s.lon === "number")
     .map((s) => {
       const f = Array.isArray(flows[s.id]) ? flows[s.id] : [0, 0, 0, 0];
+      let hasGsp = Boolean(s.is_gsp);
+      if (!hasGsp && rawGspList.length) {
+        for (const g of rawGspList) {
+          if (
+            typeof g.lat === "number" &&
+            typeof g.lon === "number" &&
+            Math.abs(s.lat - g.lat) < 0.002 &&
+            Math.abs(s.lon - g.lon) < 0.0035 &&
+            approxDistKm(s.lat, s.lon, g.lat, g.lon) <= 0.15
+          ) {
+            hasGsp = true;
+            break;
+          }
+        }
+      }
       return {
         type: "Feature",
         geometry: {
@@ -2536,7 +2551,7 @@ export function updateEtysSubsLayer(map, etysSiteFlowsMap) {
           name: s.name || s.id,
           max_kv: Number(s.max_kv || 132),
           minor_flop: s.minor_flop || "",
-          is_gsp: s.is_gsp ? 1 : 0,
+          is_gsp: hasGsp ? 1 : 0,
           circuit_count: Array.isArray(s.circuits) ? s.circuits.length : 0,
           gen_mw: Number(f[0] || 0),
           load_mw: Number(f[1] || 0),
@@ -2577,7 +2592,7 @@ export function updateCorridorFlows(map, corridorFlowsMap) {
     const rawEdgeMw = Number(flows[String(edgeId)] ?? 0);
     const segFlowMw = rawEdgeMw * Number(share || 1);
     const absMw = Math.abs(segFlowMw);
-    if (absMw < 25) continue;
+    if (absMw < 8) continue;
 
     const gridFeat = rawGridFeatures[fi];
     if (!gridFeat || !gridFeat.geometry) continue;
@@ -2672,7 +2687,7 @@ export function update132kvFlows(map, corridorFlowsMap, gspDemandMap) {
     }
 
     const absMw = Math.abs(flowMw);
-    if (absMw < 3) continue;
+    if (absMw < 1.5) continue;
 
     const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
     const props = subFeat.properties || {};

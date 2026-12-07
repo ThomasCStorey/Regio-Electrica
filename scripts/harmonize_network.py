@@ -54,6 +54,48 @@ def polyline_length_km(coords: list[list[float]]) -> float:
     return total
 
 
+def _polyline_dedup_sig(coords: list[list[float]]) -> tuple[float, ...]:
+    """Bidirectional canonical geometry signature (~80 m tolerance) for duplicate detection."""
+    p0 = coords[0]
+    pm = coords[len(coords) // 2]
+    p1 = coords[-1]
+    fwd = (
+        round(float(p0[0]), 3),
+        round(float(p0[1]), 3),
+        round(float(pm[0]), 3),
+        round(float(pm[1]), 3),
+        round(float(p1[0]), 3),
+        round(float(p1[1]), 3),
+    )
+    rev = (
+        round(float(p1[0]), 3),
+        round(float(p1[1]), 3),
+        round(float(pm[0]), 3),
+        round(float(pm[1]), 3),
+        round(float(p0[0]), 3),
+        round(float(p0[1]), 3),
+    )
+    return min(fwd, rev)
+
+
+def _point_to_seg_proj_km(
+    lat: float, lon: float, alat: float, alon: float, blat: float, blon: float
+) -> tuple[float, float, float]:
+    """Return (dist_km, proj_lat, proj_lon) from (lat, lon) onto segment (a->b)."""
+    cos_lat = max(0.35, math.cos(math.radians(lat)))
+    dx = (blon - alon) * cos_lat
+    dy = blat - alat
+    seg_sq = dx * dx + dy * dy
+    if seg_sq < 1e-12:
+        t = 0.0
+    else:
+        t = (((lon - alon) * cos_lat) * dx + (lat - alat) * dy) / seg_sq
+        t = max(0.0, min(1.0, t))
+    plat = alat + t * (blat - alat)
+    plon = alon + t * (blon - alon)
+    return dist_km(lat, lon, plat, plon), plat, plon
+
+
 def _build_endpoint_grid(
     all_lines: list[list[list[float]]], cell_deg: float = 0.002
 ) -> dict[tuple[int, int], list[tuple[int, int, float, float]]]:
@@ -215,16 +257,31 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
 
     ep_grid = _build_endpoint_grid(indexed_lines)
 
-    stats = {"scraps_pruned": 0, "endpoints_snapped": 0, "ic_landfalls_snapped": 0}
-    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+    stats = {
+        "dups_removed": 0,
+        "scraps_pruned": 0,
+        "endpoints_snapped": 0,
+        "gaps_healed": 0,
+        "tjuncs_snapped": 0,
+        "ic_landfalls_snapped": 0,
+    }
+    seen_sigs: set[tuple[str, tuple[float, ...]]] = set()
+    kept_records: list[tuple[int, str, list[list[float]]]] = []
 
     for li, (fi, _pi) in enumerate(line_refs):
         coords = [list(pt) for pt in indexed_lines[li]]
         if len(coords) < 2:
             continue
         props = features[fi].get("properties") or {}
-        layer = props.get("layer")
+        layer = str(props.get("layer") or "")
         seg_len = polyline_length_km(coords)
+
+        # 0. Drop exact / near-identical duplicate polylines (e.g. double-drawn 400 kV lines)
+        sig = (layer, _polyline_dedup_sig(coords))
+        if sig in seen_sigs:
+            stats["dups_removed"] += 1
+            continue
+        seen_sigs.add(sig)
 
         s_lat, s_lon = coords[0][1], coords[0][0]
         e_lat, e_lon = coords[-1][1], coords[-1][0]
@@ -234,11 +291,14 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
         s_node, s_dist = _nearest_node(s_lat, s_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
         e_node, e_dist = _nearest_node(e_lat, e_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
 
-        # 1. Prune short disconnected switchyard busbar scraps inside a substation compound
+        # 1. Prune short disconnected switchyard busbar scraps or floating micro-stubs
         if seg_len < 0.55 and s_node and e_node and s_node["id"] == e_node["id"]:
             stats["scraps_pruned"] += 1
             continue
         if seg_len < 0.35 and (s_dang and e_dang) and (s_node or e_node):
+            stats["scraps_pruned"] += 1
+            continue
+        if seg_len < 0.28 and s_dang and e_dang:
             stats["scraps_pruned"] += 1
             continue
         if seg_len < 0.25 and (s_dang or e_dang) and ((s_node and s_dist < 0.45) or (e_node and e_dist < 0.45)):
@@ -253,6 +313,85 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
             coords.append([round(e_node["lon"], 5), round(e_node["lat"], 5)])
             stats["endpoints_snapped"] += 1
 
+        kept_records.append((fi, layer, coords))
+
+    # 3. Heal broken same-voltage gaps (<= 0.65 km) between facing dangling tips & snap T-junctions (<= 0.35 km)
+    kept_coords_only = [rec[2] for rec in kept_records]
+    ep_grid2 = _build_endpoint_grid(kept_coords_only, cell_deg=0.002)
+    dangling_tips: list[tuple[int, int, str, float, float]] = []
+    for idx_k, (_fi, layer, coords) in enumerate(kept_records):
+        if layer not in ("400kv", "275kv", "hvdc"):
+            continue
+        for end_idx in (0, -1):
+            pt = coords[end_idx]
+            lat, lon = float(pt[1]), float(pt[0])
+            if _is_dangling_endpoint(idx_k, lat, lon, ep_grid2, connect_km=0.04):
+                dangling_tips.append((idx_k, end_idx, layer, lat, lon))
+
+    # Pair closest same-voltage dangling tips within 0.65 km (not already snapped to a hub)
+    gap_pairs: list[tuple[float, int, int]] = []
+    for i in range(len(dangling_tips)):
+        ki, _ei, lay_i, lati, loni = dangling_tips[i]
+        for j in range(i + 1, len(dangling_tips)):
+            kj, _ej, lay_j, latj, lonj = dangling_tips[j]
+            if ki == kj or lay_i != lay_j:
+                continue
+            if abs(lati - latj) > 0.01 or abs(loni - lonj) > 0.015:
+                continue
+            d = dist_km(lati, loni, latj, lonj)
+            if 0.03 < d <= 0.65:
+                gap_pairs.append((d, i, j))
+    gap_pairs.sort(key=lambda t: t[0])
+
+    used_tips: set[int] = set()
+    for _d, i, j in gap_pairs:
+        if i in used_tips or j in used_tips:
+            continue
+        ki, ei, _lay, lati, loni = dangling_tips[i]
+        kj, ej, _lay2, latj, lonj = dangling_tips[j]
+        # Connect tip j cleanly into tip i's exact endpoint
+        target_pt = [round(loni, 5), round(lati, 5)]
+        if ej == 0:
+            kept_records[kj][2].insert(0, target_pt)
+        else:
+            kept_records[kj][2].append(target_pt)
+        used_tips.add(i)
+        used_tips.add(j)
+        stats["gaps_healed"] += 1
+
+    # Snap remaining dangling tips onto any nearby passing same-voltage line (<= 0.35 km T-junction)
+    for ti, (ki, ei, lay_i, lati, loni) in enumerate(dangling_tips):
+        if ti in used_tips:
+            continue
+        best_d = 0.35
+        best_pt: tuple[float, float] | None = None
+        for kj, (_fj, lay_j, c_j) in enumerate(kept_records):
+            if kj == ki or lay_j != lay_i:
+                continue
+            for seg_i in range(len(c_j) - 1):
+                alat, alon = float(c_j[seg_i][1]), float(c_j[seg_i][0])
+                blat, blon = float(c_j[seg_i + 1][1]), float(c_j[seg_i + 1][0])
+                if (
+                    lati < min(alat, blat) - 0.005
+                    or lati > max(alat, blat) + 0.005
+                    or loni < min(alon, blon) - 0.008
+                    or loni > max(alon, blon) + 0.008
+                ):
+                    continue
+                d_proj, plat, plon = _point_to_seg_proj_km(lati, loni, alat, alon, blat, blon)
+                if 0.015 < d_proj < best_d:
+                    best_d = d_proj
+                    best_pt = (plat, plon)
+        if best_pt is not None:
+            snap_pt = [round(best_pt[1], 5), round(best_pt[0], 5)]
+            if ei == 0:
+                kept_records[ki][2].insert(0, snap_pt)
+            else:
+                kept_records[ki][2].append(snap_pt)
+            stats["tjuncs_snapped"] += 1
+
+    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+    for fi, _layer, coords in kept_records:
         keep_by_feat.setdefault(fi, []).append(coords)
 
     # Rebuild feature list cleanly (preserving construction, interconnectors, subsea_ac)
@@ -317,13 +456,19 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
 
     ep_grid = _build_endpoint_grid(indexed_lines)
 
-    stats = {"scraps_pruned": 0, "endpoints_snapped": 0}
+    stats = {"dups_removed": 0, "scraps_pruned": 0, "endpoints_snapped": 0}
+    seen_132_sigs: set[tuple[float, ...]] = set()
     keep_by_feat: dict[int, list[list[list[float]]]] = {}
 
     for li, (fi, _pi) in enumerate(line_refs):
         coords = [list(pt) for pt in indexed_lines[li]]
         if len(coords) < 2:
             continue
+        sig = _polyline_dedup_sig(coords)
+        if sig in seen_132_sigs:
+            stats["dups_removed"] += 1
+            continue
+        seen_132_sigs.add(sig)
         seg_len = polyline_length_km(coords)
         s_lat, s_lon = coords[0][1], coords[0][0]
         e_lat, e_lon = coords[-1][1], coords[-1][0]
@@ -701,6 +846,56 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
                 }
                 for key_id in set(bus_ids + gsp_ids + [sid]):
                     aligned_map[key_id] = rec
+
+    # Unify twin-offset GSP/ETYS pairs sharing the same name or 4-char stem within 1.8 km
+    # (e.g. KILB Parkhall vs KILB1 Clydebank, GRMO vs GRMO2, UPPB_1/UPPB_3, LALE, HARK_1)
+    stats["twin_unifications"] = 0
+    all_osm_segs = segs_tx + segs_132
+
+    def _clean_sub_name(val: str) -> str:
+        s_low = str(val or "").lower()
+        for tok in ("boundary node", "substation", "gsp", "tee", "grid", "bsp", "275kv", "400kv", "132kv"):
+            s_low = s_low.replace(tok, " ")
+        return "".join(ch for ch in s_low if ch.isalnum())
+
+    for g in gsps_payload.get("gsps", []):
+        gid = str(g["id"])
+        glat, glon = float(g["lat"]), float(g["lon"])
+        gname = _clean_sub_name(g.get("name", ""))
+        gstem = gid[:4].upper()
+        best_s = None
+        best_d = 1.8
+        for s in sites:
+            slat, slon = float(s["lat"]), float(s["lon"])
+            d = dist_km(glat, glon, slat, slon)
+            if 0.025 < d < best_d:
+                sname = _clean_sub_name(s.get("name", ""))
+                sstem = str(s["id"])[:4].upper()
+                if (gname and gname == sname) or (gstem == sstem):
+                    best_d = d
+                    best_s = s
+        if best_s is not None:
+            slat, slon = float(best_s["lat"]), float(best_s["lon"])
+            dg_osm, _ = nearest_seg_pt(glat, glon, all_osm_segs, max_km=1.5)
+            ds_osm, _ = nearest_seg_pt(slat, slon, all_osm_segs, max_km=1.5)
+            # Pick whichever coordinate is closer to the actual OSM power lines!
+            if dg_osm <= ds_osm:
+                ul_lat, ul_lon = round(glat, 6), round(glon, 6)
+            else:
+                ul_lat, ul_lon = round(slat, 6), round(slon, 6)
+            g["lat"], g["lon"] = ul_lat, ul_lon
+            best_s["lat"], best_s["lon"] = ul_lat, ul_lon
+            rec = {
+                "lat": ul_lat,
+                "lon": ul_lon,
+                "old_lat": round(slat, 6),
+                "old_lon": round(slon, 6),
+                "shift_km": round(best_d, 3),
+                "method": "twin_gsp_etys_unify",
+            }
+            for key_id in set(list(best_s.get("bus_ids") or []) + list(best_s.get("gsp_ids") or []) + [best_s["id"], gid]):
+                aligned_map[key_id] = rec
+            stats["twin_unifications"] += 1
 
     ETYS_SUBS_PATH.write_text(
         json.dumps(etys_payload, separators=(",", ":"), ensure_ascii=False) + "\n",
