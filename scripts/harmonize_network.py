@@ -456,9 +456,9 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
 
     ep_grid = _build_endpoint_grid(indexed_lines)
 
-    stats = {"dups_removed": 0, "scraps_pruned": 0, "endpoints_snapped": 0}
+    stats = {"dups_removed": 0, "scraps_pruned": 0, "endpoints_snapped": 0, "orphans_pruned": 0}
     seen_132_sigs: set[tuple[float, ...]] = set()
-    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+    kept_132: list[tuple[int, list[list[float]]]] = []
 
     for li, (fi, _pi) in enumerate(line_refs):
         coords = [list(pt) for pt in indexed_lines[li]]
@@ -493,7 +493,63 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
             coords.append([round(e_node["lon"], 5), round(e_node["lat"], 5)])
             stats["endpoints_snapped"] += 1
 
-        keep_by_feat.setdefault(fi, []).append(coords)
+        kept_132.append((fi, coords))
+
+    # Prune truly orphaned floating 132 kV fragments (< 6 km total AND > 2.5 km from any GSP/ETYS/BSP)
+    n_k = len(kept_132)
+    ep_b: dict[tuple[int, int], list[tuple[int, float, float]]] = {}
+    for idx_k, (_fi, cl) in enumerate(kept_132):
+        for pt in (cl[0], cl[-1]):
+            cx, cy = int(math.floor(pt[0] / 0.003)), int(math.floor(pt[1] / 0.003))
+            ep_b.setdefault((cx, cy), []).append((idx_k, float(pt[1]), float(pt[0])))
+    adj_k: list[list[int]] = [[] for _ in range(n_k)]
+    for idx_k, (_fi, cl) in enumerate(kept_132):
+        for pt in (cl[0], cl[-1]):
+            lat, lon = float(pt[1]), float(pt[0])
+            cx, cy = int(math.floor(lon / 0.003)), int(math.floor(lat / 0.003))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for oidx, olat, olon in ep_b.get((cx + dx, cy + dy), ()):
+                        if oidx != idx_k and dist_km(lat, lon, olat, olon) <= 0.15:
+                            adj_k[idx_k].append(oidx)
+
+    drop_k: set[int] = set()
+    vis_k = [False] * n_k
+    for idx_k in range(n_k):
+        if vis_k[idx_k]:
+            continue
+        comp: list[int] = []
+        q = [idx_k]
+        vis_k[idx_k] = True
+        while q:
+            u = q.pop()
+            comp.append(u)
+            for nb in adj_k[u]:
+                if not vis_k[nb]:
+                    vis_k[nb] = True
+                    q.append(nb)
+        tot_km = sum(polyline_length_km(kept_132[u][1]) for u in comp)
+        if tot_km >= 6.0:
+            continue
+        near_any = False
+        for u in comp:
+            cl = kept_132[u][1]
+            for pt in (cl[0], cl[-1]):
+                node_hit, _d = _nearest_node(float(pt[1]), float(pt[0]), all_nodes, max_km=2.5)
+                if node_hit is not None:
+                    near_any = True
+                    break
+            if near_any:
+                break
+        if not near_any:
+            for u in comp:
+                drop_k.add(u)
+            stats["orphans_pruned"] += len(comp)
+
+    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+    for idx_k, (fi, coords) in enumerate(kept_132):
+        if idx_k not in drop_k:
+            keep_by_feat.setdefault(fi, []).append(coords)
 
     new_features: list[dict[str, Any]] = []
     for fi, feat in enumerate(features):
@@ -538,13 +594,70 @@ def build_station_spurs(
         if esid and esid not in hub_by_etys_site:
             hub_by_etys_site[esid] = h
 
+    # Index all physical OSM overhead lines so onshore stations never shoot long straight
+    # spurs across closer 400/275/132 kV corridors (e.g. Harburnhead -> Drumcross across 400 kV!)
+    osm_hv_segs: list[tuple[float, float, float, float, int]] = []
+    osm_hv_grid: dict[tuple[int, int], list[int]] = {}
+    HV_CELL = 0.05
+
+    def _add_hv_coords(cl: list[list[float]], kv_val: int) -> None:
+        for i in range(len(cl) - 1):
+            alat, alon = float(cl[i][1]), float(cl[i][0])
+            blat, blon = float(cl[i + 1][1]), float(cl[i + 1][0])
+            sidx = len(osm_hv_segs)
+            osm_hv_segs.append((alat, alon, blat, blon, kv_val))
+            x0, x1 = int(math.floor(min(alon, blon) / HV_CELL)), int(math.floor(max(alon, blon) / HV_CELL))
+            y0, y1 = int(math.floor(min(alat, blat) / HV_CELL)), int(math.floor(max(alat, blat) / HV_CELL))
+            for gx in range(x0, x1 + 1):
+                for gy in range(y0, y1 + 1):
+                    osm_hv_grid.setdefault((gx, gy), []).append(sidx)
+
+    if GRID_LINES_PATH.exists():
+        g_pay = json.loads(GRID_LINES_PATH.read_text(encoding="utf-8"))
+        for feat in g_pay.get("features") or []:
+            p = feat.get("properties") or {}
+            lay = str(p.get("layer") or "")
+            if lay == "construction" or p.get("hvdc_kind") in ("interconnector", "subsea_ac"):
+                continue
+            kv_val = 400 if lay in ("400kv", "hvdc") else 275
+            geom = feat.get("geometry") or {}
+            cls = [geom["coordinates"]] if geom.get("type") == "LineString" else (geom.get("coordinates") or [])
+            for cl in cls:
+                _add_hv_coords(cl, kv_val)
+
+    if SUBTX_132KV_PATH.exists():
+        s_pay = json.loads(SUBTX_132KV_PATH.read_text(encoding="utf-8"))
+        for feat in s_pay.get("features") or []:
+            geom = feat.get("geometry") or {}
+            cls = [geom["coordinates"]] if geom.get("type") == "LineString" else (geom.get("coordinates") or [])
+            for cl in cls:
+                _add_hv_coords(cl, 132)
+
+    def _nearest_hv_line(lat: float, lon: float, max_km: float) -> tuple[float, float, float, int] | None:
+        cx, cy = int(math.floor(lon / HV_CELL)), int(math.floor(lat / HV_CELL))
+        span = max(1, int(math.ceil((max_km / 65.0) / HV_CELL)) + 1)
+        best: tuple[float, float, float, int] | None = None
+        seen_s: set[int] = set()
+        for dx in range(-span, span + 1):
+            for dy in range(-span, span + 1):
+                for sidx in osm_hv_grid.get((cx + dx, cy + dy), ()):
+                    if sidx in seen_s:
+                        continue
+                    seen_s.add(sidx)
+                    alat, alon, blat, blon, skv = osm_hv_segs[sidx]
+                    d_p, plat, plon = _point_to_seg_proj_km(lat, lon, alat, alon, blat, blon)
+                    if d_p <= max_km and (best is None or d_p < best[0]):
+                        best = (d_p, plat, plon, skv)
+        return best
+
     features: list[dict[str, Any]] = []
-    counts = {"etys_exact": 0, "bsp_local": 0, "tx_nearest": 0, "offshore_cable": 0}
+    counts = {"etys_exact": 0, "bsp_local": 0, "tx_nearest": 0, "line_tap": 0, "offshore_cable": 0}
 
     for st_id, st in sorted(stations.items()):
         slat, slon = float(st["lat"]), float(st["lon"])
         fuel = str(st.get("fuel") or "OTHER").upper()
         cap_mw = float(st.get("capacity_mw") or 0.0)
+        st_name_low = f"{st_id} {st.get('name') or ''}".lower()
 
         # Find nearest visible transmission hub and nearest standalone 132 kV BSP
         near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=120.0)
@@ -586,7 +699,57 @@ def build_station_spurs(
         if chosen is None:
             continue
 
-        is_offshore = 1 if (fuel == "WIND" and chosen_d >= 7.5) else 0
+        # Detect genuine offshore wind farms vs onshore wind farms with distant hubs
+        near_line = _nearest_hv_line(slat, slon, max_km=8.0)
+        is_truly_offshore = bool(
+            fuel == "WIND"
+            and (
+                "offshore" in st_name_low
+                or "array" in st_name_low
+                or "dogger" in st_name_low
+                or "hornsea" in st_name_low
+                or "seagreen" in st_name_low
+                or "triton" in st_name_low
+                or "moray" in st_name_low
+                or "beatrice" in st_name_low
+                or "sheringham" in st_name_low
+                or "dudgeon" in st_name_low
+                or "race-bank" in st_name_low
+                or "westermost" in st_name_low
+                or "east-anglia" in st_name_low
+                or "walney" in st_name_low
+                or "gwynt" in st_name_low
+                or "burbo" in st_name_low
+                or "london-array" in st_name_low
+                or "thanet" in st_name_low
+                or "rampion" in st_name_low
+                or "galloper" in st_name_low
+                or "greater-gabbard" in st_name_low
+                or "neart" in st_name_low
+                or "kincardine" in st_name_low
+                or "hywind" in st_name_low
+                or near_line is None
+            )
+        )
+
+        # If onshore station's hub is > 3.2 km away AND a real HV overhead line passes much closer
+        # (<= 3.5 km and < 0.55x hub distance, e.g. Harburnhead 1.1 km from 400 kV instead of 10.4 km across it!),
+        # tee cleanly into the adjacent overhead transmission line!
+        target_lon, target_lat = float(chosen["lon"]), float(chosen["lat"])
+        target_name = chosen["name"]
+        target_kind = chosen["kind"]
+        target_kv = chosen.get("kv", 132)
+        if not is_truly_offshore and chosen_d > 3.2 and near_line is not None:
+            d_line, l_lat, l_lon, l_kv = near_line
+            if d_line <= 3.5 and d_line < chosen_d * 0.55:
+                target_lat, target_lon = l_lat, l_lon
+                chosen_d = d_line
+                target_name = f"{l_kv} kV Corridor (→ {chosen['name']})"
+                target_kind = "line_tap"
+                target_kv = l_kv
+                method = "line_tap"
+
+        is_offshore = 1 if is_truly_offshore else 0
         if is_offshore:
             counts["offshore_cable"] += 1
         else:
@@ -603,7 +766,7 @@ def build_station_spurs(
                     "type": "LineString",
                     "coordinates": [
                         [round(slon, 5), round(slat, 5)],
-                        [round(chosen["lon"], 5), round(chosen["lat"], 5)],
+                        [round(target_lon, 5), round(target_lat, 5)],
                     ],
                 },
                 "properties": {
@@ -612,9 +775,9 @@ def build_station_spurs(
                     "station_name": st.get("name") or st_id,
                     "fuel": fuel,
                     "target_id": str(chosen["id"]),
-                    "target_name": chosen["name"],
-                    "target_kind": chosen["kind"],
-                    "target_kv": chosen.get("kv", 132),
+                    "target_name": target_name,
+                    "target_kind": target_kind,
+                    "target_kv": target_kv,
                     "dist_km": round(chosen_d, 2),
                     "is_offshore": is_offshore,
                 },

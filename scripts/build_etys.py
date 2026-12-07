@@ -1348,10 +1348,167 @@ def build_132kv_traced_and_inferred(
             return best
 
         emitted_ug_pairs: set[tuple[str, str]] = set()
+        connected_by_sealing_end: set[str] = set()
         etys_site_coords = [(sid, float(s["lon"]), float(s["lat"])) for sid, s in sites_by_id.items()]
 
-        # (a) Marooned ETYS transmission sites
+        # Precompute which ETYS sites / GSPs are currently marooned (> 240 m from any OSM line)
+        marooned_sites: list[tuple[str, str, float, float, int]] = []
         for sid, sdata in sorted(sites_by_id.items()):
+            slon, slat = float(sdata["lon"]), float(sdata["lat"])
+            if _nearest_osm_point(slon, slat, max_km=0.24) is None:
+                marooned_sites.append((sid, str(sdata.get("name") or sid), slon, slat, int(sdata.get("max_kv") or 132)))
+
+        # (a0) Cable-sealing-end continuations: connect real OSM dead-end pylon tips cleanly
+        #      into their nearby substation (e.g. Mid Calder 132 kV tip -> Livingston East 2.7 km,
+        #      Bathgate 132 kV tip -> Drumcross 3.0 km) instead of leaving dead ends in mid-air
+        #      and drawing 12 km straight bypass lines over them!
+        healed_tip_nids: set[int] = set()
+        for br in healed_bridges:
+            healed_tip_nids.add(br["u"])
+            healed_tip_nids.add(br["v"])
+
+        all_sub_targets: list[tuple[str, str, float, float, int, bool]] = []  # (id, name, lon, lat, kv, is_marooned)
+        marooned_id_set = {m[0] for m in marooned_sites}
+        for sid, sdata in sites_by_id.items():
+            all_sub_targets.append(
+                (sid, str(sdata.get("name") or sid), float(sdata["lon"]), float(sdata["lat"]), int(sdata.get("max_kv") or 132), sid in marooned_id_set)
+            )
+        for row in prim_items:
+            if len(row) >= 10 and row[2] == "bsp":
+                all_sub_targets.append((f"bsp-{row[0]}", str(row[1]), float(row[9]), float(row[8]), 132, False))
+
+        sealing_end_count = 0
+        for nid in dangling:
+            if nid in healed_tip_nids:
+                continue
+            tx, ty = g_nodes[nid]
+            # Check if this tip is already right inside a substation (< 0.35 km)
+            already_at_sub = any(
+                abs(ty - slat) < 0.005 and abs(tx - slon) < 0.008 and haversine_km(ty, tx, slat, slon) <= 0.35
+                for _sid, _sn, slon, slat, _kv, _m in all_sub_targets
+            )
+            if already_at_sub:
+                continue
+
+            # Priority 1: nearest marooned ETYS/GSP hub within 4.2 km (same side of estuary)
+            best_t = None
+            best_score = 1e9
+            for sid, sname, slon, slat, _skv, is_mar in all_sub_targets:
+                max_r = 4.2 if is_mar else 2.6
+                if abs(ty - slat) > max_r / 90.0 or abs(tx - slon) > max_r / 50.0:
+                    continue
+                d_km = haversine_km(ty, tx, slat, slon)
+                if d_km <= 0.35 or d_km > max_r:
+                    continue
+                if crosses_major_estuary(tx, ty, slon, slat):
+                    continue
+                # Strongly prefer feeding a currently marooned substation (like Livingston East / Drumcross!)
+                score = d_km * (0.45 if is_mar else 1.0)
+                if score < best_score:
+                    best_score = score
+                    best_t = (sid, sname, slon, slat, d_km, is_mar)
+
+            if best_t is not None:
+                sid, sname, slon, slat, d_km, is_mar = best_t
+                sealing_end_count += 1
+                ug_tx_count += 1
+                if not sid.startswith("bsp-"):
+                    connected_by_sealing_end.add(sid)
+                inferred_features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [round(tx, 5), round(ty, 5)],
+                                [round(slon, 5), round(slat, 5)],
+                            ],
+                        },
+                        "properties": {
+                            "id": f"ug-seal-132-{nid}-{sid}",
+                            "kind": "underground_tx",
+                            "kv": 132,
+                            "site_id": sid if not sid.startswith("bsp-") else "",
+                            "name": f"{sname} Underground Cable Entry",
+                            "dist_km": round(d_km, 2),
+                            "note": f"Buried 132 kV continuation from OSM overhead sealing end into {sname} ({d_km:.1f} km)",
+                        },
+                    }
+                )
+
+        # Also bridge dangling 400/275 kV dead-end tips in grid_lines.geojson within 3.8 km of an ETYS/GSP hub
+        if grid_geo:
+            hv_ep_list: list[tuple[float, float, int]] = []
+            for feat in grid_geo.get("features") or []:
+                props = feat.get("properties") or {}
+                lay = str(props.get("layer") or "")
+                if lay not in ("400kv", "275kv"):
+                    continue
+                kv_v = 400 if lay == "400kv" else 275
+                geom = feat.get("geometry") or {}
+                cls = [geom["coordinates"]] if geom.get("type") == "LineString" else (geom.get("coordinates") or [])
+                for cl in cls:
+                    if len(cl) >= 2:
+                        hv_ep_list.append((float(cl[0][0]), float(cl[0][1]), kv_v))
+                        hv_ep_list.append((float(cl[-1][0]), float(cl[-1][1]), kv_v))
+            for idx_e, (tx, ty, kv_v) in enumerate(hv_ep_list):
+                deg_e = sum(
+                    1
+                    for j_e, (ox, oy, _okv) in enumerate(hv_ep_list)
+                    if j_e != idx_e and abs(ty - oy) < 0.003 and abs(tx - ox) < 0.005 and haversine_km(ty, tx, oy, ox) <= 0.14
+                )
+                if deg_e > 0:
+                    continue
+                already_at = any(
+                    abs(ty - slat) < 0.005 and abs(tx - slon) < 0.008 and haversine_km(ty, tx, slat, slon) <= 0.35
+                    for _sid, _sn, slon, slat, _kv, _m in all_sub_targets
+                    if not _sid.startswith("bsp-")
+                )
+                if already_at:
+                    continue
+                best_hv = None
+                best_hv_d = 3.8
+                for sid, sname, slon, slat, _skv, is_mar in all_sub_targets:
+                    if sid.startswith("bsp-"):
+                        continue
+                    max_r = 3.8 if is_mar else 2.2
+                    if abs(ty - slat) > max_r / 90.0 or abs(tx - slon) > max_r / 50.0:
+                        continue
+                    d_km = haversine_km(ty, tx, slat, slon)
+                    if 0.35 < d_km <= max_r and not crosses_major_estuary(tx, ty, slon, slat) and d_km < best_hv_d:
+                        best_hv_d = d_km
+                        best_hv = (sid, sname, slon, slat, d_km)
+                if best_hv is not None:
+                    sid, sname, slon, slat, d_km = best_hv
+                    sealing_end_count += 1
+                    ug_tx_count += 1
+                    connected_by_sealing_end.add(sid)
+                    inferred_features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": [
+                                    [round(tx, 5), round(ty, 5)],
+                                    [round(slon, 5), round(slat, 5)],
+                                ],
+                            },
+                            "properties": {
+                                "id": f"ug-seal-{kv_v}-{idx_e}-{sid}",
+                                "kind": "underground_tx",
+                                "kv": kv_v,
+                                "site_id": sid,
+                                "name": f"{sname} {kv_v} kV Underground Entry",
+                                "dist_km": round(d_km, 2),
+                                "note": f"Buried {kv_v} kV continuation from overhead sealing end into {sname} ({d_km:.1f} km)",
+                            },
+                        }
+                    )
+
+        # (a) Remaining marooned ETYS transmission sites (not already reached by sealing-end continuations)
+        for sid, sdata in sorted(sites_by_id.items()):
+            if sid in connected_by_sealing_end:
+                continue
             slon, slat = float(sdata["lon"]), float(sdata["lat"])
             any_hit = _nearest_osm_point(slon, slat, max_km=0.24)
             if any_hit is not None:
@@ -1361,8 +1518,10 @@ def build_132kv_traced_and_inferred(
             sname = str(sdata.get("name") or sid)
             match_kvs = {400} if max_kv >= 380 else ({275, 400} if max_kv >= 250 else {132})
 
-            # Case A: passing matching-voltage OSM line within 2.2 km (same side of estuary)
-            tap = _nearest_osm_point(slon, slat, max_km=2.2, allowed_kvs=match_kvs)
+            # Case A: passing matching-voltage (or any HV) OSM line within 2.5 km (same side of estuary)
+            tap = _nearest_osm_point(slon, slat, max_km=2.5, allowed_kvs=match_kvs) or _nearest_osm_point(
+                slon, slat, max_km=2.2
+            )
             if tap is not None and not crosses_major_estuary(slon, slat, tap[1], tap[2]):
                 d_tap, tx, ty, tkv = tap
                 ug_tx_count += 1
@@ -1379,17 +1538,17 @@ def build_132kv_traced_and_inferred(
                         "properties": {
                             "id": f"ug-tx-tap-{sid}",
                             "kind": "underground_tx",
-                            "kv": max_kv,
+                            "kv": tkv,
                             "site_id": sid,
                             "name": f"{sname} Underground Feeder",
                             "dist_km": round(d_tap, 2),
-                            "note": f"Buried {max_kv} kV cable tapping nearest OSM {tkv} kV line ({d_tap:.1f} km)",
+                            "note": f"Buried {tkv} kV cable tapping nearest OSM line ({d_tap:.1f} km)",
                         },
                     }
                 )
                 continue
 
-            # Case B: connect via buried ETYS electrical circuit(s) to nearest neighbour(s)
+            # Case B: connect via buried ETYS electrical circuit(s) to nearest neighbour (capped <= 12 km!)
             peer_cands: list[tuple[float, int, str, dict[str, Any]]] = []
             seen_peers: set[str] = set()
             for c in sdata.get("circuits") or []:
@@ -1405,20 +1564,19 @@ def build_132kv_traced_and_inferred(
                 ckv = int(c.get("kv") or max_kv)
                 peer_cands.append((d_km, -ckv, pid, c))
 
-            peer_cands.sort(key=lambda t: (t[0] > 18.0, t[0], t[1]))
+            peer_cands.sort(key=lambda t: (t[0] > 12.0, t[0], t[1]))
             added_for_site = 0
             for d_km, _neg_kv, pid, c in peer_cands:
                 pdata = sites_by_id[pid]
                 plon, plat = float(pdata["lon"]), float(pdata["lat"])
-                # Allow up to 18 km (same side of estuary), or single fallback up to 35 km for isolated remote collectors
-                if d_km > 18.0 and (added_for_site > 0 or d_km > 35.0):
+                if d_km > 12.0 and (added_for_site > 0 or d_km > 16.0):
                     continue
-                if d_km <= 18.0 and crosses_major_estuary(slon, slat, plon, plat) and added_for_site > 0:
+                if crosses_major_estuary(slon, slat, plon, plat):
                     continue
                 pair_key = (min(sid, pid), max(sid, pid))
                 if pair_key in emitted_ug_pairs:
                     added_for_site += 1
-                    if added_for_site >= 2:
+                    if added_for_site >= 1:
                         break
                     continue
                 emitted_ug_pairs.add(pair_key)
@@ -1450,7 +1608,7 @@ def build_132kv_traced_and_inferred(
                         },
                     }
                 )
-                if added_for_site >= 2:
+                if added_for_site >= 1:
                     break
 
         # (b) Marooned GSP diamonds (e.g. Dumbarton/Dalreoch) not already co-located with an ETYS site

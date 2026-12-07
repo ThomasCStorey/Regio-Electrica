@@ -212,6 +212,7 @@ function buildEtysIsolationLinks(site, corridorFlows) {
       links.push({
         dir: "in",
         edge_id: Number(c.edge_id),
+        kv: Number(c.kv || 400),
         raw_flow_mw: rawMw,
         from: [peer.lon, peer.lat],
         to: [site.lon, site.lat],
@@ -225,6 +226,7 @@ function buildEtysIsolationLinks(site, corridorFlows) {
       links.push({
         dir: "out",
         edge_id: Number(c.edge_id),
+        kv: Number(c.kv || 400),
         raw_flow_mw: rawMw,
         from: [site.lon, site.lat],
         to: [peer.lon, peer.lat],
@@ -238,6 +240,7 @@ function buildEtysIsolationLinks(site, corridorFlows) {
       links.push({
         dir: "idle",
         edge_id: Number(c.edge_id),
+        kv: Number(c.kv || 400),
         raw_flow_mw: 0,
         from: [site.lon, site.lat],
         to: [peer.lon, peer.lat],
@@ -296,11 +299,11 @@ function selectStation(stationId) {
     gridConnection,
     onSelectGridConnection: (conn) => {
       if (!conn) return;
-      if (conn.target_kind === "gsp" && state.gspsById.has(conn.target_id)) {
+      if ((conn.target_kind === "gsp" || conn.target_kind === "line_tap") && state.gspsById.has(conn.target_id)) {
         const g = state.gspsById.get(conn.target_id);
         map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.0), duration: 650 });
         selectGsp(g.id);
-      } else if (conn.target_kind === "etys" && state.etysSubsById.has(conn.target_id)) {
+      } else if ((conn.target_kind === "etys" || conn.target_kind === "line_tap") && state.etysSubsById.has(conn.target_id)) {
         flyToAndSelectEtysSite(conn.target_id);
       } else if (conn.target_kind === "bsp" && state.primarySubsById.has(Number(conn.target_id))) {
         const b = state.primarySubsById.get(Number(conn.target_id));

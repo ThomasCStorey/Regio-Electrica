@@ -160,6 +160,8 @@ let hoverPopup = null;
 let layersInitialized = false;
 let rawGridFeatures = [];
 let rawSubtx132Features = [];
+let rawSubtxInferredFeatures = [];
+let physicalOsmGraph = null;
 let rawInterconnectorFeatures = [];
 let rawSubseaAcFeatures = [];
 let rawStationSpurFeatures = [];
@@ -2442,6 +2444,7 @@ export function setStaticGridLines(map, geojson) {
   if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
 
   rawGridFeatures = geojson.features;
+  physicalOsmGraph = null;
   const staticFeatures = [];
   rawInterconnectorFeatures = [];
   rawSubseaAcFeatures = [];
@@ -2472,6 +2475,7 @@ export function setStaticGridLines(map, geojson) {
 export function setStatic132kvLines(map, geojson) {
   if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
   rawSubtx132Features = geojson.features;
+  physicalOsmGraph = null;
   const src = map.getSource(SUBTX_132KV_SOURCE);
   if (src) {
     src.setData(geojson);
@@ -2480,6 +2484,8 @@ export function setStatic132kvLines(map, geojson) {
 
 export function setStaticSubtxInferred(map, geojson) {
   if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  rawSubtxInferredFeatures = geojson.features;
+  physicalOsmGraph = null;
   const src = map.getSource(SUBTX_INFERRED_SOURCE);
   if (src) {
     src.setData(geojson);
@@ -2812,6 +2818,10 @@ const SPOTLIGHT_DIM_TARGETS = [
   [LAYER_UG_TX, "line-opacity", 0.1],
   [LAYER_HVDC_DOMESTIC, "line-opacity", 0.14],
   [LAYER_CORRIDOR_FLOW_ANIM, "line-opacity", 0.1],
+  [LAYER_CORRIDOR_FLOW_ARROWS, "icon-opacity", 0.1],
+  [LAYER_IC_LINES, "line-opacity", 0.14],
+  [LAYER_IC_GLOW, "line-opacity", 0.04],
+  [LAYER_IC_ANIM, "line-opacity", 0.08],
   [LAYER_132KV_SCOTLAND_ANIM, "line-opacity", 0.08],
   [LAYER_132KV_DSO_ANIM, "line-opacity", 0.08],
   [LAYER_UG_CONES, "fill-opacity", 0.02],
@@ -2869,6 +2879,286 @@ function crossesMajorEstuary(lon1, lat1, lon2, lat2) {
     }
   }
   return false;
+}
+
+function getPhysicalOsmGraph() {
+  if (physicalOsmGraph) return physicalOsmGraph;
+
+  const rawLines = [];
+  for (const feat of rawGridFeatures) {
+    const p = feat?.properties || {};
+    const lay = p.layer;
+    if (lay === "construction" || p.hvdc_kind === "interconnector" || p.hvdc_kind === "subsea_ac") {
+      continue;
+    }
+    const kv = lay === "hvdc" ? 500 : lay === "400kv" ? 400 : lay === "275kv" ? 275 : 132;
+    const g = feat?.geometry;
+    if (!g) continue;
+    const cls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const cl of cls) {
+      if (Array.isArray(cl) && cl.length >= 2) {
+        rawLines.push({ coords: cl, kv, buried: false });
+      }
+    }
+  }
+  for (const feat of rawSubtx132Features) {
+    const g = feat?.geometry;
+    if (!g) continue;
+    const cls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const cl of cls) {
+      if (Array.isArray(cl) && cl.length >= 2) {
+        rawLines.push({ coords: cl, kv: 132, buried: false });
+      }
+    }
+  }
+  for (const feat of rawSubtxInferredFeatures) {
+    const p = feat?.properties || {};
+    if (p.kind !== "healed_bridge" && p.kind !== "underground_tx") continue;
+    const g = feat?.geometry;
+    if (g?.type === "LineString" && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
+      rawLines.push({ coords: g.coordinates, kv: Number(p.kv || 132), buried: true });
+    }
+  }
+
+  // Detect shared junction cells (~180 m grid) so T-junctions & crossings are navigable nodes
+  const cellTouch = new Map();
+  const cellKey = (lon, lat) => `${Math.round(lon * 420)},${Math.round(lat * 640)}`;
+  for (let li = 0; li < rawLines.length; li += 1) {
+    const seen = new Set();
+    const cl = rawLines[li].coords;
+    for (let i = 0; i < cl.length; i += 1) {
+      const k = cellKey(cl[i][0], cl[i][1]);
+      if (!seen.has(k)) {
+        seen.add(k);
+        cellTouch.set(k, (cellTouch.get(k) || 0) + 1);
+      }
+    }
+  }
+
+  const nodes = []; // [lon, lat]
+  const nodeBuckets = new Map();
+  const adj = [];
+
+  function getOrAddNode(lon, lat) {
+    const cx = Math.floor(lon / 0.003);
+    const cy = Math.floor(lat / 0.003);
+    let bestId = -1;
+    let bestD = 0.22; // 220 m junction merge
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const list = nodeBuckets.get(`${cx + dx},${cy + dy}`);
+        if (!list) continue;
+        for (const nid of list) {
+          const d = approxDistKm(lat, lon, nodes[nid][1], nodes[nid][0]);
+          if (d < bestD) {
+            bestD = d;
+            bestId = nid;
+          }
+        }
+      }
+    }
+    if (bestId >= 0) return bestId;
+    const nid = nodes.length;
+    nodes.push([lon, lat]);
+    adj.push([]);
+    const bk = `${cx},${cy}`;
+    if (!nodeBuckets.has(bk)) nodeBuckets.set(bk, []);
+    nodeBuckets.get(bk).push(nid);
+    return nid;
+  }
+
+  for (const item of rawLines) {
+    const cl = item.coords;
+    let segStart = 0;
+    let uNode = getOrAddNode(cl[0][0], cl[0][1]);
+    for (let i = 1; i < cl.length; i += 1) {
+      const isEnd = i === cl.length - 1;
+      const isShared = !isEnd && (cellTouch.get(cellKey(cl[i][0], cl[i][1])) || 0) >= 2;
+      if (!isEnd && !isShared) continue;
+      const vNode = getOrAddNode(cl[i][0], cl[i][1]);
+      if (vNode !== uNode) {
+        const subCoords = cl.slice(segStart, i + 1);
+        let lenKm = 0;
+        for (let k = 1; k < subCoords.length; k += 1) {
+          lenKm += approxDistKm(
+            subCoords[k - 1][1],
+            subCoords[k - 1][0],
+            subCoords[k][1],
+            subCoords[k][0]
+          );
+        }
+        lenKm = Math.max(0.05, lenKm);
+        adj[uNode].push({ to: vNode, lenKm, kv: item.kv, buried: item.buried, coords: subCoords, rev: false });
+        adj[vNode].push({ to: uNode, lenKm, kv: item.kv, buried: item.buried, coords: subCoords, rev: true });
+        uNode = vNode;
+        segStart = i;
+      }
+    }
+  }
+
+  physicalOsmGraph = { nodes, nodeBuckets, adj };
+  return physicalOsmGraph;
+}
+
+function findPhysicalOsmPath(fromLonLat, toLonLat, targetKv = 400) {
+  const graph = getPhysicalOsmGraph();
+  if (!graph || !graph.nodes.length) return null;
+
+  const [fx, fy] = fromLonLat;
+  const [tx, ty] = toLonLat;
+  const crowKm = approxDistKm(fy, fx, ty, tx);
+  if (crowKm < 0.05) return null;
+
+  const snapRadiusKm = Math.min(2.2, Math.max(1.2, crowKm * 0.25));
+  const collectNear = (lon, lat, rKm) => {
+    const hits = [];
+    const span = Math.max(2, Math.ceil((rKm / 65) / 0.003) + 1);
+    const cx = Math.floor(lon / 0.003);
+    const cy = Math.floor(lat / 0.003);
+    for (let dx = -span; dx <= span; dx += 1) {
+      for (let dy = -span; dy <= span; dy += 1) {
+        const list = graph.nodeBuckets.get(`${cx + dx},${cy + dy}`);
+        if (!list) continue;
+        for (const nid of list) {
+          const d = approxDistKm(lat, lon, graph.nodes[nid][1], graph.nodes[nid][0]);
+          if (d <= rKm) hits.push([nid, d]);
+        }
+      }
+    }
+    hits.sort((a, b) => a[1] - b[1]);
+    return hits.slice(0, 10);
+  };
+
+  const starts = collectNear(fx, fy, snapRadiusKm);
+  const goals = collectNear(tx, ty, snapRadiusKm);
+  if (!starts.length || !goals.length) return null;
+
+  const goalDistMap = new Map(goals);
+  const maxCost = Math.max(8.0, crowKm * 2.55);
+  const n = graph.nodes.length;
+  const dist = new Float64Array(n);
+  dist.fill(Infinity);
+  const prevNode = new Int32Array(n);
+  prevNode.fill(-1);
+  const prevEdge = new Array(n);
+
+  // Compact binary min-heap of [cost, nid]
+  const heap = [];
+  const push = (cost, nid) => {
+    heap.push([cost, nid]);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p][0] <= heap[i][0]) break;
+      const tmp = heap[p];
+      heap[p] = heap[i];
+      heap[i] = tmp;
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      const len = heap.length;
+      while (true) {
+        const l = (i << 1) + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < len && heap[l][0] < heap[m][0]) m = l;
+        if (r < len && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break;
+        const tmp = heap[m];
+        heap[m] = heap[i];
+        heap[i] = tmp;
+        i = m;
+      }
+    }
+    return top;
+  };
+
+  for (const [sid, sd] of starts) {
+    const initCost = sd * 1.4;
+    if (initCost < dist[sid]) {
+      dist[sid] = initCost;
+      push(initCost, sid);
+    }
+  }
+
+  let bestGoal = -1;
+  let bestGoalTotal = maxCost;
+  const kvTarget = Number(targetKv || 400);
+
+  while (heap.length) {
+    const [curCost, u] = pop();
+    if (curCost > dist[u] + 1e-6 || curCost > bestGoalTotal) continue;
+    if (goalDistMap.has(u)) {
+      const tot = curCost + goalDistMap.get(u) * 1.4;
+      if (tot < bestGoalTotal) {
+        bestGoalTotal = tot;
+        bestGoal = u;
+      }
+    }
+    const edges = graph.adj[u];
+    for (let i = 0; i < edges.length; i += 1) {
+      const e = edges[i];
+      let kvMult = 1.0;
+      if (kvTarget >= 380) {
+        kvMult = e.kv >= 380 ? 1.0 : e.kv >= 250 ? 1.2 : 1.85;
+      } else if (kvTarget >= 250) {
+        kvMult = e.kv === 275 ? 1.0 : e.kv >= 380 ? 1.15 : 1.55;
+      } else {
+        kvMult = e.kv <= 132 ? 1.0 : e.kv === 275 ? 1.35 : 1.7;
+      }
+      const stepCost = e.lenKm * kvMult * (e.buried ? 1.12 : 1.0);
+      const nc = curCost + stepCost;
+      if (nc < dist[e.to] && nc <= bestGoalTotal) {
+        dist[e.to] = nc;
+        prevNode[e.to] = u;
+        prevEdge[e.to] = e;
+        push(nc, e.to);
+      }
+    }
+  }
+
+  if (bestGoal < 0) return null;
+
+  // Reconstruct stitched physical OSM polyline coordinates
+  const edgeChain = [];
+  let cur = bestGoal;
+  while (prevNode[cur] >= 0) {
+    edgeChain.push(prevEdge[cur]);
+    cur = prevNode[cur];
+  }
+  if (!edgeChain.length) return null;
+  edgeChain.reverse();
+
+  const stitched = [];
+  const firstPt = edgeChain[0].rev
+    ? edgeChain[0].coords[edgeChain[0].coords.length - 1]
+    : edgeChain[0].coords[0];
+  if (approxDistKm(fy, fx, firstPt[1], firstPt[0]) > 0.04) {
+    stitched.push([fx, fy]);
+  }
+  for (const e of edgeChain) {
+    const pts = e.rev ? [...e.coords].reverse() : e.coords;
+    for (let k = 0; k < pts.length; k += 1) {
+      if (
+        !stitched.length ||
+        Math.abs(stitched[stitched.length - 1][0] - pts[k][0]) > 1e-6 ||
+        Math.abs(stitched[stitched.length - 1][1] - pts[k][1]) > 1e-6
+      ) {
+        stitched.push(pts[k]);
+      }
+    }
+  }
+  const lastPt = stitched[stitched.length - 1];
+  if (approxDistKm(ty, tx, lastPt[1], lastPt[0]) > 0.04) {
+    stitched.push([tx, ty]);
+  }
+  return stitched.length >= 2 ? stitched : null;
 }
 
 function getOsmPolylinesForEdge(edgeId, rawFlowMw) {
@@ -3021,9 +3311,36 @@ export function setNodeFlowIsolation(map, payload) {
     const absMw = Math.abs(Number(link.mw || 0));
     const dir = link.dir || "idle";
 
-    // Route Spotlight directly along REAL OpenStreetMap transmission lines whenever
-    // the ETYS corridor has projected OSM segments; fall back to curved arc only for
-    // buried/unmapped cables or distribution links.
+    // Route Spotlight directly along the REAL contiguous physical OSM + buried-cable
+    // shortest path connecting `from` -> `to`; fall back to edge-projected OSM segments
+    // or a curved arc only if no physical OSM route exists.
+    const routedPath = findPhysicalOsmPath(link.from, link.to, link.kv || 400);
+    if (routedPath && routedPath.length >= 2) {
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: routedPath },
+        properties: {
+          kind: "isolated_flow",
+          dir,
+          abs_mw: absMw,
+          title: link.title || "",
+          mw_label: link.mw_label || "",
+          sub: link.sub || "",
+        },
+      });
+      if (link.label) {
+        const mid = polylineMidpoint(routedPath);
+        if (mid) {
+          labelFeatures.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: mid },
+            properties: { dir, label: link.label },
+          });
+        }
+      }
+      return;
+    }
+
     const osmLines =
       link.edge_id != null ? getOsmPolylinesForEdge(link.edge_id, link.raw_flow_mw ?? link.mw) : [];
 
@@ -3201,9 +3518,9 @@ export function setStaticPrimarySubs(map, primaryPayload) {
     }
     if (upLon == null || upLat == null) continue;
 
-    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 4.5, 0.32);
-    // Strict realistic urban cable cap (<= 5.5 km) and never draw cones across major estuaries
-    if (!cone || cone.distKm > 5.5 || crossesMajorEstuary(upLon, upLat, plon, plat)) continue;
+    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 3.4, 0.22);
+    // Strict realistic urban cable cap (<= 4.0 km) and never draw cones across major estuaries
+    if (!cone || cone.distKm > 4.0 || crossesMajorEstuary(upLon, upLat, plon, plat)) continue;
 
     const commonProps = {
       primary_id: primId,
