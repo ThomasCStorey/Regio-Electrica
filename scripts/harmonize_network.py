@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""Offline Network Geometry & Topology Harmonizer for Regio Electrica.
+
+Unifies OpenStreetMap power lines (`grid_lines.geojson`, `subtransmission_132kv.geojson`),
+ETYS / GSP / BSP substation nodes, and GB power stations (`stations.json`) into one
+visually and topologically seamless network model:
+
+  1. Prunes disconnected internal substation-yard busbar scraps (< 550 m inside a
+     substation compound) that previously floated around hubs like Hunterston East.
+  2. Extends true dangling line endpoints (which in OSM stop at substation perimeter
+     fences 50-750 m from the node icon) cleanly into the exact center of their
+     visible substation node (`ETYS`, `GSP`, or standalone `132 kV BSP`) by appending
+     a neat busbar lead-in vertex — preserving all real overhead pylon positions.
+  3. Generates `site/static/station_spurs.geojson` linking all 264 GB power stations
+     to their true grid-connection substation (ETYS bus, GSP, or adjacent 132 kV BSP)
+     so every generator visibly injects into (or charges from) the grid.
+
+Idempotent and Python 3.12+ standard-library only. Run BEFORE `scripts/build_etys.py`
+so `flow_model.json` animated flow projections use the harmonized line geometry.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+STATIC_DIR = REPO_ROOT / "site" / "static"
+
+GRID_LINES_PATH = STATIC_DIR / "grid_lines.geojson"
+SUBTX_132KV_PATH = STATIC_DIR / "subtransmission_132kv.geojson"
+ETYS_SUBS_PATH = STATIC_DIR / "etys_substations.json"
+GSPS_PATH = STATIC_DIR / "gsps.json"
+PRIMARY_SUBS_PATH = STATIC_DIR / "primary_substations.json"
+STATIONS_PATH = STATIC_DIR / "stations.json"
+FLOW_MODEL_PATH = STATIC_DIR / "flow_model.json"
+STATION_SPURS_OUT = STATIC_DIR / "station_spurs.geojson"
+
+
+def dist_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    cos_lat = max(0.35, math.cos(math.radians((lat1 + lat2) * 0.5)))
+    return math.hypot((lat1 - lat2) * 111.32, (lon1 - lon2) * 111.32 * cos_lat)
+
+
+def polyline_length_km(coords: list[list[float]]) -> float:
+    total = 0.0
+    for i in range(len(coords) - 1):
+        total += dist_km(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0])
+    return total
+
+
+def _build_endpoint_grid(
+    all_lines: list[list[list[float]]], cell_deg: float = 0.002
+) -> dict[tuple[int, int], list[tuple[int, int, float, float]]]:
+    """Spatial hash of all polyline endpoints for fast O(1) degree/dangling checks."""
+    grid: dict[tuple[int, int], list[tuple[int, int, float, float]]] = {}
+    for li, ls in enumerate(all_lines):
+        if len(ls) < 2:
+            continue
+        for end_idx, pt in ((0, ls[0]), (-1, ls[-1])):
+            lon, lat = float(pt[0]), float(pt[1])
+            cx, cy = int(math.floor(lon / cell_deg)), int(math.floor(lat / cell_deg))
+            grid.setdefault((cx, cy), []).append((li, end_idx, lat, lon))
+    return grid
+
+
+def _is_dangling_endpoint(
+    li: int,
+    lat: float,
+    lon: float,
+    ep_grid: dict[tuple[int, int], list[tuple[int, int, float, float]]],
+    connect_km: float = 0.04,
+    cell_deg: float = 0.002,
+) -> bool:
+    """Return True if no OTHER polyline has an endpoint within `connect_km`."""
+    cx, cy = int(math.floor(lon / cell_deg)), int(math.floor(lat / cell_deg))
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for oli, _oend, olat, olon in ep_grid.get((cx + dx, cy + dy), ()):
+                if oli == li:
+                    continue
+                if dist_km(lat, lon, olat, olon) <= connect_km:
+                    return False
+    return True
+
+
+def _nearest_node(
+    lat: float,
+    lon: float,
+    nodes: list[dict[str, Any]],
+    max_km: float,
+    prefer_min_kv: int | None = None,
+) -> tuple[dict[str, Any] | None, float]:
+    best = None
+    best_d = max_km
+    best_pref = None
+    best_pref_d = max_km
+
+    for n in nodes:
+        if abs(lat - n["lat"]) > max_km / 90.0 or abs(lon - n["lon"]) > max_km / 50.0:
+            continue
+        d = dist_km(lat, lon, n["lat"], n["lon"])
+        if d <= best_d:
+            best_d = d
+            best = n
+        if prefer_min_kv is not None and n.get("kv", 0) >= prefer_min_kv and d <= best_pref_d:
+            best_pref_d = d
+            best_pref = n
+
+    if best_pref is not None and (best is None or best_pref_d <= best_d + 0.35):
+        return best_pref, best_pref_d
+    return best, best_d
+
+
+def load_visible_nodes() -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Load unified visible transmission hubs (GSPs + non-GSP ETYS) and standalone BSPs."""
+    gsps = json.loads(GSPS_PATH.read_text(encoding="utf-8")).get("gsps", [])
+    etys = json.loads(ETYS_SUBS_PATH.read_text(encoding="utf-8")).get("sites", [])
+    prims = json.loads(PRIMARY_SUBS_PATH.read_text(encoding="utf-8")).get("items", [])
+
+    etys_by_id = {e["id"]: e for e in etys}
+    tx_hubs: list[dict[str, Any]] = []
+
+    # 1. All GSPs (these are always visible as magenta diamonds; inherit ETYS max_kv if linked)
+    for g in gsps:
+        if not isinstance(g.get("lat"), (int, float)) or not isinstance(g.get("lon"), (int, float)):
+            continue
+        es = etys_by_id.get(g.get("etys_site_id") or "")
+        tx_hubs.append(
+            {
+                "id": g["id"],
+                "name": g.get("name") or g["id"],
+                "kind": "gsp",
+                "etys_site_id": g.get("etys_site_id"),
+                "lat": float(g["lat"]),
+                "lon": float(g["lon"]),
+                "kv": int(es["max_kv"]) if es else 132,
+            }
+        )
+
+    # 2. All non-GSP ETYS transmission substations (visible as blue/violet/teal hexes)
+    for e in etys:
+        if e.get("is_gsp"):
+            continue
+        if not isinstance(e.get("lat"), (int, float)) or not isinstance(e.get("lon"), (int, float)):
+            continue
+        tx_hubs.append(
+            {
+                "id": e["id"],
+                "name": e.get("name") or e["id"],
+                "kind": "etys",
+                "etys_site_id": e["id"],
+                "lat": float(e["lat"]),
+                "lon": float(e["lon"]),
+                "kv": int(e.get("max_kv") or 132),
+            }
+        )
+
+    # 3. Standalone 132 kV BSPs (> 0.75 km from any GSP/ETYS hub — matches layers.js dedup!)
+    standalone_bsps: list[dict[str, Any]] = []
+    for row in prims:
+        if row[2] != "bsp":
+            continue
+        lat, lon = float(row[8]), float(row[9])
+        near_tx = False
+        for h in tx_hubs:
+            if abs(lat - h["lat"]) < 0.01 and abs(lon - h["lon"]) < 0.016:
+                if dist_km(lat, lon, h["lat"], h["lon"]) <= 0.75:
+                    near_tx = True
+                    break
+        if not near_tx:
+            standalone_bsps.append(
+                {
+                    "id": int(row[0]),
+                    "name": str(row[1]),
+                    "kind": "bsp",
+                    "lat": lat,
+                    "lon": lon,
+                    "kv": int(row[3] or 132),
+                    "gsp_id": row[6],
+                }
+            )
+
+    all_nodes = tx_hubs + standalone_bsps
+    return tx_hubs, standalone_bsps, all_nodes
+
+
+def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
+    """Prune floating internal switchyard scraps & snap dangling 400/275/HVDC endpoints into hubs."""
+    payload = json.loads(GRID_LINES_PATH.read_text(encoding="utf-8"))
+    features = payload.get("features", [])
+
+    # Collect all 400/275/domestic-HVDC polylines to compute endpoint connectivity
+    indexed_lines: list[list[list[float]]] = []
+    line_refs: list[tuple[int, int]] = []  # (feat_idx, part_idx)
+    for fi, feat in enumerate(features):
+        props = feat.get("properties") or {}
+        layer = props.get("layer")
+        hvdc_kind = props.get("hvdc_kind")
+        if layer == "construction" or hvdc_kind in ("interconnector", "subsea_ac"):
+            continue
+        geom = feat.get("geometry") or {}
+        if geom.get("type") == "LineString":
+            indexed_lines.append(geom["coordinates"])
+            line_refs.append((fi, 0))
+        elif geom.get("type") == "MultiLineString":
+            for pi, part in enumerate(geom["coordinates"]):
+                indexed_lines.append(part)
+                line_refs.append((fi, pi))
+
+    ep_grid = _build_endpoint_grid(indexed_lines)
+
+    stats = {"scraps_pruned": 0, "endpoints_snapped": 0, "ic_landfalls_snapped": 0}
+    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+
+    for li, (fi, _pi) in enumerate(line_refs):
+        coords = [list(pt) for pt in indexed_lines[li]]
+        if len(coords) < 2:
+            continue
+        props = features[fi].get("properties") or {}
+        layer = props.get("layer")
+        seg_len = polyline_length_km(coords)
+
+        s_lat, s_lon = coords[0][1], coords[0][0]
+        e_lat, e_lon = coords[-1][1], coords[-1][0]
+        s_dang = _is_dangling_endpoint(li, s_lat, s_lon, ep_grid)
+        e_dang = _is_dangling_endpoint(li, e_lat, e_lon, ep_grid)
+
+        s_node, s_dist = _nearest_node(s_lat, s_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
+        e_node, e_dist = _nearest_node(e_lat, e_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
+
+        # 1. Prune short disconnected switchyard busbar scraps inside a substation compound
+        if seg_len < 0.55 and s_node and e_node and s_node["id"] == e_node["id"]:
+            stats["scraps_pruned"] += 1
+            continue
+        if seg_len < 0.35 and (s_dang and e_dang) and (s_node or e_node):
+            stats["scraps_pruned"] += 1
+            continue
+        if seg_len < 0.25 and (s_dang or e_dang) and ((s_node and s_dist < 0.45) or (e_node and e_dist < 0.45)):
+            stats["scraps_pruned"] += 1
+            continue
+
+        # 2. Extend dangling terminal cleanly into its substation hub center
+        if s_dang and s_node and 0.015 < s_dist <= 0.85:
+            coords.insert(0, [round(s_node["lon"], 5), round(s_node["lat"], 5)])
+            stats["endpoints_snapped"] += 1
+        if e_dang and e_node and 0.015 < e_dist <= 0.85:
+            coords.append([round(e_node["lon"], 5), round(e_node["lat"], 5)])
+            stats["endpoints_snapped"] += 1
+
+        keep_by_feat.setdefault(fi, []).append(coords)
+
+    # Rebuild feature list cleanly (preserving construction, interconnectors, subsea_ac)
+    new_features: list[dict[str, Any]] = []
+    for fi, feat in enumerate(features):
+        props = feat.get("properties") or {}
+        layer = props.get("layer")
+        hvdc_kind = props.get("hvdc_kind")
+
+        if hvdc_kind == "interconnector":
+            # Snap GB landfall end (last vertex, oriented Remote -> GB) into landing hub
+            geom = feat.get("geometry") or {}
+            if geom.get("type") == "LineString" and len(geom["coordinates"]) >= 2:
+                pts = [list(p) for p in geom["coordinates"]]
+                end_pt = pts[-1]
+                node, d = _nearest_node(end_pt[1], end_pt[0], tx_hubs, max_km=0.95, prefer_min_kv=275)
+                if node and 0.015 < d <= 0.95:
+                    pts.append([round(node["lon"], 5), round(node["lat"], 5)])
+                    feat = {**feat, "geometry": {"type": "LineString", "coordinates": pts}}
+                    stats["ic_landfalls_snapped"] += 1
+            new_features.append(feat)
+            continue
+
+        if layer == "construction" or hvdc_kind == "subsea_ac":
+            new_features.append(feat)
+            continue
+
+        kept_parts = keep_by_feat.get(fi, [])
+        if not kept_parts:
+            continue
+        geom_out = (
+            {"type": "LineString", "coordinates": kept_parts[0]}
+            if len(kept_parts) == 1
+            else {"type": "MultiLineString", "coordinates": kept_parts}
+        )
+        new_features.append({**feat, "geometry": geom_out})
+
+    payload["features"] = new_features
+    GRID_LINES_PATH.write_text(
+        json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return stats
+
+
+def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
+    """Prune 132 kV yard scraps & snap dangling 132 kV endpoints into visible GSP/ETYS/BSP nodes."""
+    payload = json.loads(SUBTX_132KV_PATH.read_text(encoding="utf-8"))
+    features = payload.get("features", [])
+
+    indexed_lines: list[list[list[float]]] = []
+    line_refs: list[tuple[int, int]] = []
+    for fi, feat in enumerate(features):
+        geom = feat.get("geometry") or {}
+        if geom.get("type") == "LineString":
+            indexed_lines.append(geom["coordinates"])
+            line_refs.append((fi, 0))
+        elif geom.get("type") == "MultiLineString":
+            for pi, part in enumerate(geom["coordinates"]):
+                indexed_lines.append(part)
+                line_refs.append((fi, pi))
+
+    ep_grid = _build_endpoint_grid(indexed_lines)
+
+    stats = {"scraps_pruned": 0, "endpoints_snapped": 0}
+    keep_by_feat: dict[int, list[list[list[float]]]] = {}
+
+    for li, (fi, _pi) in enumerate(line_refs):
+        coords = [list(pt) for pt in indexed_lines[li]]
+        if len(coords) < 2:
+            continue
+        seg_len = polyline_length_km(coords)
+        s_lat, s_lon = coords[0][1], coords[0][0]
+        e_lat, e_lon = coords[-1][1], coords[-1][0]
+        s_dang = _is_dangling_endpoint(li, s_lat, s_lon, ep_grid)
+        e_dang = _is_dangling_endpoint(li, e_lat, e_lon, ep_grid)
+
+        s_node, s_dist = _nearest_node(s_lat, s_lon, all_nodes, max_km=0.65)
+        e_node, e_dist = _nearest_node(e_lat, e_lon, all_nodes, max_km=0.65)
+
+        # Prune isolated tiny busbar scraps inside a single substation compound
+        if seg_len < 0.30 and s_node and e_node and s_node["id"] == e_node["id"]:
+            stats["scraps_pruned"] += 1
+            continue
+        if seg_len < 0.22 and (s_dang and e_dang) and (s_node or e_node):
+            stats["scraps_pruned"] += 1
+            continue
+
+        if s_dang and s_node and 0.015 < s_dist <= 0.65:
+            coords.insert(0, [round(s_node["lon"], 5), round(s_node["lat"], 5)])
+            stats["endpoints_snapped"] += 1
+        if e_dang and e_node and 0.015 < e_dist <= 0.65:
+            coords.append([round(e_node["lon"], 5), round(e_node["lat"], 5)])
+            stats["endpoints_snapped"] += 1
+
+        keep_by_feat.setdefault(fi, []).append(coords)
+
+    new_features: list[dict[str, Any]] = []
+    for fi, feat in enumerate(features):
+        kept_parts = keep_by_feat.get(fi, [])
+        if not kept_parts:
+            continue
+        geom_out = (
+            {"type": "LineString", "coordinates": kept_parts[0]}
+            if len(kept_parts) == 1
+            else {"type": "MultiLineString", "coordinates": kept_parts}
+        )
+        new_features.append({**feat, "geometry": geom_out})
+
+    payload["features"] = new_features
+    SUBTX_132KV_PATH.write_text(
+        json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return stats
+
+
+def build_station_spurs(
+    tx_hubs: list[dict[str, Any]],
+    standalone_bsps: list[dict[str, Any]],
+    all_nodes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Generate grid-connection spurs linking every GB power station into its target substation."""
+    stations = json.loads(STATIONS_PATH.read_text(encoding="utf-8")).get("stations", {})
+    flow_model = (
+        json.loads(FLOW_MODEL_PATH.read_text(encoding="utf-8"))
+        if FLOW_MODEL_PATH.exists()
+        else {}
+    )
+    buses: list[list[Any]] = flow_model.get("buses") or []
+    bus_site_ids: list[str] = [str(b[4]) if len(b) >= 5 else "" for b in buses]
+    station_bus: dict[str, int] = flow_model.get("station_bus") or {}
+
+    # Map ETYS site_id -> visible tx_hub (GSP diamond if is_gsp else ETYS hex)
+    hub_by_etys_site: dict[str, dict[str, Any]] = {}
+    for h in tx_hubs:
+        esid = h.get("etys_site_id")
+        if esid and esid not in hub_by_etys_site:
+            hub_by_etys_site[esid] = h
+
+    features: list[dict[str, Any]] = []
+    counts = {"etys_exact": 0, "bsp_local": 0, "tx_nearest": 0, "offshore_cable": 0}
+
+    for st_id, st in sorted(stations.items()):
+        slat, slon = float(st["lat"]), float(st["lon"])
+        fuel = str(st.get("fuel") or "OTHER").upper()
+        cap_mw = float(st.get("capacity_mw") or 0.0)
+
+        # Find nearest visible transmission hub and nearest standalone 132 kV BSP
+        near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=120.0)
+        near_bsp, d_bsp = _nearest_node(slat, slon, standalone_bsps, max_km=30.0)
+
+        # Check exact ETYS bus match from flow_model.json
+        exact_hub = None
+        d_exact = 999.0
+        b_idx = station_bus.get(st_id)
+        if b_idx is not None and 0 <= b_idx < len(bus_site_ids):
+            cand = hub_by_etys_site.get(bus_site_ids[b_idx])
+            if cand is not None:
+                d_exact = dist_km(slat, slon, cand["lat"], cand["lon"])
+                exact_hub = cand
+
+        chosen = None
+        chosen_d = 999.0
+        method = "tx_nearest"
+
+        # 1. If a standalone 132 kV BSP sits right beside the station (< 1.6 km, e.g. Lynemouth
+        #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there!
+        if near_bsp is not None and d_bsp <= 1.6 and (near_tx is None or d_bsp + 0.3 < d_tx):
+            chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
+        # 2. If exact flow-model ETYS hub is nearby (<= 6 km onshore, or <= 45 km offshore wind)
+        elif exact_hub is not None and (
+            d_exact <= 6.0 or (fuel == "WIND" and d_exact <= 45.0 and (near_tx is None or d_exact <= d_tx + 8.0))
+        ):
+            chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
+        # 3. For large thermal/nuclear/hydro/wind >= 150 MW, prefer nearest transmission hub if within 12 km
+        elif cap_mw >= 150.0 and near_tx is not None and d_tx <= 12.0:
+            chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
+        # 4. Otherwise connect to whichever visible node (TX hub or standalone BSP) is closest
+        else:
+            if near_bsp is not None and (near_tx is None or d_bsp < d_tx):
+                chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
+            elif near_tx is not None:
+                chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
+
+        if chosen is None:
+            continue
+
+        is_offshore = 1 if (fuel == "WIND" and chosen_d >= 7.5) else 0
+        if is_offshore:
+            counts["offshore_cable"] += 1
+        else:
+            counts[method] += 1
+
+        # Skip visually zero-length spurs (< 40 m) where dot already sits directly atop the hub
+        if chosen_d < 0.04:
+            continue
+
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                        [round(slon, 5), round(slat, 5)],
+                        [round(chosen["lon"], 5), round(chosen["lat"], 5)],
+                    ],
+                },
+                "properties": {
+                    "kind": "station_spur",
+                    "station_id": st_id,
+                    "station_name": st.get("name") or st_id,
+                    "fuel": fuel,
+                    "target_id": str(chosen["id"]),
+                    "target_name": chosen["name"],
+                    "target_kind": chosen["kind"],
+                    "target_kv": chosen.get("kv", 132),
+                    "dist_km": round(chosen_d, 2),
+                    "is_offshore": is_offshore,
+                },
+            }
+        )
+
+    payload = {
+        "type": "FeatureCollection",
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "stats": {"spur_count": len(features), **counts},
+        "features": features,
+    }
+    STATION_SPURS_OUT.write_text(
+        json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return payload["stats"]
+
+
+def main() -> None:
+    tx_hubs, standalone_bsps, all_nodes = load_visible_nodes()
+    print(
+        f"Loaded visible GB nodes: {len(tx_hubs)} transmission hubs (GSP + non-GSP ETYS), "
+        f"{len(standalone_bsps)} standalone 132 kV BSPs"
+    )
+
+    grid_stats = harmonize_grid_lines(tx_hubs)
+    print(f"Harmonized grid_lines.geojson: {grid_stats}")
+
+    subtx_stats = harmonize_132kv_lines(all_nodes)
+    print(f"Harmonized subtransmission_132kv.geojson: {subtx_stats}")
+
+    spur_stats = build_station_spurs(tx_hubs, standalone_bsps, all_nodes)
+    print(f"Built station_spurs.geojson ({STATION_SPURS_OUT.stat().st_size / 1024:.1f} KB): {spur_stats}")
+
+
+if __name__ == "__main__":
+    main()

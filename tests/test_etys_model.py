@@ -133,6 +133,17 @@ class TestEtysTransmissionModel(unittest.TestCase):
         modes = {s[2] for s in subtx_segs}
         self.assertTrue({"e", "t", "g"}.issubset(modes))
 
+    def test_harmonized_station_spurs_and_substation_snapping(self) -> None:
+        spurs_path = REPO_ROOT / "site" / "static" / "station_spurs.geojson"
+        self.assertTrue(spurs_path.exists())
+        spurs = json.loads(spurs_path.read_text(encoding="utf-8"))
+        feats = spurs.get("features") or []
+        self.assertGreaterEqual(len(feats), 250)
+        by_id = {f["properties"]["station_id"]: f["properties"] for f in feats}
+        self.assertIn("lynemouth-generator", by_id)
+        self.assertEqual(by_id["lynemouth-generator"]["target_kind"], "bsp")
+        self.assertLess(by_id["lynemouth-generator"]["dist_km"], 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()

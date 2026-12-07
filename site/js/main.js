@@ -7,6 +7,7 @@ import {
   getBoundaryMetadata,
   getDnoRegionMetadata,
   getInterconnectorMidpoint,
+  getStationSpurMetadata,
   initGridAndStationLayers,
   setGridLayerVisibility,
   setNodeFlowIsolation,
@@ -23,6 +24,7 @@ import {
   setStaticGridLines,
   setStaticGsps,
   setStaticPrimarySubs,
+  setStaticStationSpurs,
   setStaticSubtxInferred,
   setStationFilters,
   update132kvFlows,
@@ -71,6 +73,7 @@ const LIVE_DATA_URL = "./data/live.json";
 const HISTORY_DATA_URL = "./data/history.json";
 const EUROPE_LIVE_URL = "./data/europe_live.json";
 const STATIONS_STATIC_URL = "./static/stations.json";
+const STATION_SPURS_URL = "./static/station_spurs.geojson";
 const GRID_LINES_URL = "./static/grid_lines.geojson";
 const SUBTX_132KV_URL = "./static/subtransmission_132kv.geojson";
 const SUBTX_INFERRED_URL = "./static/subtx_inferred.geojson";
@@ -96,6 +99,7 @@ const state = {
   historyData: null,
   europeLiveData: null,
   staticStationsData: null,
+  stationSpursGeoJson: null,
   gridGeoJson: null,
   subtx132GeoJson: null,
   subtxInferredGeoJson: null,
@@ -280,8 +284,24 @@ function selectStation(stationId) {
   state.selectedEtysSubId = null;
   const station = stationId ? state.stationsById.get(stationId) || null : null;
   setSelectedStationOnMap(map, station ? station.id : null);
+  const gridConnection = station ? getStationSpurMetadata(station.id) : null;
   renderStationDrawer(drawerEl, drawerContentEl, station, {
     onClose: () => selectStation(null),
+    gridConnection,
+    onSelectGridConnection: (conn) => {
+      if (!conn) return;
+      if (conn.target_kind === "gsp" && state.gspsById.has(conn.target_id)) {
+        const g = state.gspsById.get(conn.target_id);
+        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.0), duration: 650 });
+        selectGsp(g.id);
+      } else if (conn.target_kind === "etys" && state.etysSubsById.has(conn.target_id)) {
+        flyToAndSelectEtysSite(conn.target_id);
+      } else if (conn.target_kind === "bsp" && state.primarySubsById.has(Number(conn.target_id))) {
+        const b = state.primarySubsById.get(Number(conn.target_id));
+        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
+        selectPrimarySub(b.id);
+      }
+    },
   });
 }
 
@@ -850,6 +870,9 @@ function syncMapData() {
   if (state.primarySubsData) {
     setStaticPrimarySubs(map, state.primarySubsData);
   }
+  if (state.stationSpursGeoJson) {
+    setStaticStationSpurs(state.stationSpursGeoJson);
+  }
   if (state.flowModelData) {
     setStaticFlowModel(state.flowModelData);
   }
@@ -1061,14 +1084,7 @@ function syncUI() {
   }
 
   if (state.selectedStationId) {
-    const updatedStation = state.stationsById.get(state.selectedStationId) || null;
-    if (updatedStation) {
-      renderStationDrawer(drawerEl, drawerContentEl, updatedStation, {
-        onClose: () => selectStation(null),
-      });
-    } else {
-      closeStationDrawer(drawerEl);
-    }
+    selectStation(state.selectedStationId);
   } else if (state.selectedGspId) {
     selectGsp(state.selectedGspId);
   } else if (state.selectedEtysSubId) {
@@ -1110,6 +1126,7 @@ async function loadStaticAssets() {
     euBordersRes,
     euGridRes,
     euStationsRes,
+    spursRes,
   ] = await Promise.allSettled([
     fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
@@ -1123,6 +1140,7 @@ async function loadStaticAssets() {
     fetch(EU_BORDERS_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(EU_GRID_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(EU_STATIONS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(STATION_SPURS_URL).then((r) => (r.ok ? r.json() : null)),
   ]);
 
   if (gridRes.status === "fulfilled" && gridRes.value) {
@@ -1199,6 +1217,9 @@ async function loadStaticAssets() {
   }
   if (euStationsRes.status === "fulfilled" && euStationsRes.value) {
     state.euStationsData = euStationsRes.value;
+  }
+  if (spursRes.status === "fulfilled" && spursRes.value) {
+    state.stationSpursGeoJson = spursRes.value;
   }
   syncMapData();
 }

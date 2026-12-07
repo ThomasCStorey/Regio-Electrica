@@ -50,6 +50,7 @@ const ETYS_SUBS_SOURCE = "etys-subs-live";
 const PRIMARY_SUBS_SOURCE = "primary-subs-static";
 const PRIMARY_FEEDERS_SOURCE = "primary-feeders-static";
 const PRIMARY_LINK_SOURCE = "primary-parent-link";
+const STATION_SPURS_SOURCE = "station-spurs-live";
 const NODE_ISOLATION_SOURCE = "node-flow-isolation";
 const NODE_ISOLATION_LABELS_SOURCE = "node-flow-isolation-labels";
 const IC_LIVE_SOURCE = "interconnectors-live";
@@ -103,6 +104,9 @@ const LAYER_PRIMARY_SUBS = "primary-subs-symbols";
 const LAYER_BSP_SUBS = "bsp-subs-symbols";
 
 const LAYER_CURTAIL_HALO = "stations-curtail-halo";
+const LAYER_STATION_SPURS = "station-spurs-line";
+const LAYER_STATION_SPURS_OFFLINE = "station-spurs-offline";
+const LAYER_STATION_SPURS_ANIM = "station-spurs-anim";
 const LAYER_OUTAGE_RING = "stations-outage-ring";
 const LAYER_STORAGE_DISCHARGE = "stations-storage-discharge-ring";
 const LAYER_CHARGING = "stations-charging-ring";
@@ -157,6 +161,8 @@ let rawGridFeatures = [];
 let rawSubtx132Features = [];
 let rawInterconnectorFeatures = [];
 let rawSubseaAcFeatures = [];
+let rawStationSpurFeatures = [];
+let stationSpurById = new Map();
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
 let rawFlowSegments = [];
@@ -204,6 +210,10 @@ export function getBoundaryFocusPoint(boundaryId) {
 
 export function getBoundaryMetadata(boundaryId) {
   return boundaryPropsById.get(boundaryId) || null;
+}
+
+export function getStationSpurMetadata(stationId) {
+  return stationSpurById.get(stationId) || null;
 }
 
 export function setSelectedBoundaryOnMap(boundaryId) {
@@ -557,6 +567,13 @@ function startFlowAnimationLoop(map) {
             DASH_SEQUENCE_GRID[gridStep]
           );
         }
+        if (map.getLayer(LAYER_STATION_SPURS_ANIM)) {
+          map.setPaintProperty(
+            LAYER_STATION_SPURS_ANIM,
+            "line-dasharray",
+            DASH_SEQUENCE_GRID[gridStep]
+          );
+        }
         if (currentIsolationActive && map.getLayer(LAYER_ISOLATE_ANIM)) {
           map.setPaintProperty(
             LAYER_ISOLATE_ANIM,
@@ -654,6 +671,10 @@ export function initGridAndStationLayers(
     data: { type: "FeatureCollection", features: [] },
   });
   map.addSource(PRIMARY_LINK_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(STATION_SPURS_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -1520,6 +1541,92 @@ export function initGridAndStationLayers(
     },
   });
 
+  // --- Power Station Grid-Connection Spurs ---
+
+  const spurColorExpr = [
+    "case",
+    ["==", ["get", "status"], "charging"],
+    "#38bdf8",
+    [
+      "match",
+      ["get", "fuel"],
+      "WIND", FUEL_COLORS.WIND,
+      "NUCLEAR", FUEL_COLORS.NUCLEAR,
+      "CCGT", FUEL_COLORS.CCGT,
+      "OCGT", FUEL_COLORS.OCGT,
+      "BIOMASS", FUEL_COLORS.BIOMASS,
+      "NPSHYD", FUEL_COLORS.NPSHYD,
+      "PS", FUEL_COLORS.PS,
+      "BESS", FUEL_COLORS.BESS,
+      "SOLAR", FUEL_COLORS.SOLAR,
+      "OIL", FUEL_COLORS.OIL,
+      "#94a3b8",
+    ],
+  ];
+
+  map.addLayer({
+    id: LAYER_STATION_SPURS_OFFLINE,
+    type: "line",
+    source: STATION_SPURS_SOURCE,
+    minzoom: 7.2,
+    filter: ["==", ["get", "status"], "offline"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#64748b",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 1.0, 11, 2.0],
+      "line-dasharray": [3, 3],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.45, 10.5, 0.7],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_STATION_SPURS,
+    type: "line",
+    source: STATION_SPURS_SOURCE,
+    filter: ["!=", ["get", "status"], "offline"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": spurColorExpr,
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5, ["case", ["==", ["get", "is_offshore"], 1], 0.9, 1.1],
+        8, 1.8,
+        11, 2.8,
+      ],
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5, ["case", ["==", ["get", "is_offshore"], 1], 0.28, 0.36],
+        7.5, 0.62,
+        10.5, 0.85,
+      ],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_STATION_SPURS_ANIM,
+    type: "line",
+    source: STATION_SPURS_SOURCE,
+    filter: ["!=", ["get", "status"], "offline"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#f8fafc",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.85, 8, 1.5, 11, 2.3],
+      "line-opacity": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        5, ["case", ["==", ["get", "is_offshore"], 1], 0.35, 0.45],
+        8, 0.72,
+        11, 0.9,
+      ],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
   // --- Power Station Layers ---
 
   map.addLayer({
@@ -1728,6 +1835,8 @@ export function initGridAndStationLayers(
 
   const hoverableLineLayers = [
     LAYER_ISOLATE_LINE,
+    LAYER_STATION_SPURS,
+    LAYER_STATION_SPURS_OFFLINE,
     LAYER_BOUNDARIES_PRIMARY,
     LAYER_BOUNDARIES_SECONDARY,
     LAYER_IC_LINES,
@@ -2011,6 +2120,40 @@ function showDnoHoverPopup(map, lngLat, feature) {
 
 function showLineHoverPopup(map, lngLat, feature) {
   const props = feature.properties || {};
+  if (props.kind === "station_spur") {
+    const mw = Number(props.mw || 0);
+    const status = props.status || "offline";
+    const color = status === "charging" ? "#38bdf8" : status === "offline" ? "#94a3b8" : getFuelColor(props.fuel);
+    const dirLabel =
+      status === "generating"
+        ? `Injecting → ${props.target_name || "Grid"}`
+        : status === "charging"
+          ? `Charging ← ${props.target_name || "Grid"}`
+          : `Connected to ${props.target_name || "Grid"} (Offline)`;
+    const mwText =
+      Math.abs(mw) > 0.5
+        ? `${mw > 0 ? "+" : "−"}${Math.round(Math.abs(mw)).toLocaleString("en-GB")} MW`
+        : "0 MW";
+    const subBits = [
+      props.is_offshore ? "Offshore export cable" : "Grid connection spur",
+      props.dist_km != null ? `${Number(props.dist_km).toFixed(1)} km` : "",
+      props.target_kv ? `${props.target_kv} kV` : "",
+    ].filter(Boolean);
+    hoverPopup
+      .setLngLat(lngLat)
+      .setHTML(
+        `<div class="popup-name">${escapeHtml(props.station_name || "Power Station")}</div>
+         <div class="popup-meta">
+           <span class="fuel-swatch" style="background:${color}"></span>
+           <span>${escapeHtml(dirLabel)}</span>
+           <span class="popup-mw">${escapeHtml(mwText)}</span>
+         </div>
+         <div class="popup-sub">${escapeHtml(subBits.join(" · "))}</div>`
+      )
+      .addTo(map);
+    return;
+  }
+
   if (props.kind === "isolated_flow") {
     const isIn = props.dir === "in";
     const isOut = props.dir === "out";
@@ -2316,6 +2459,21 @@ export function setStaticGsps(gspsPayload) {
 
 export function setStaticEtysSubs(etysPayload) {
   rawEtysSiteList = Array.isArray(etysPayload?.sites) ? etysPayload.sites : [];
+}
+
+export function setStaticStationSpurs(geojson) {
+  if (!geojson || !Array.isArray(geojson.features)) return;
+  rawStationSpurFeatures = geojson.features;
+  stationSpurById = new Map();
+  for (const feat of rawStationSpurFeatures) {
+    const sid = feat?.properties?.station_id;
+    if (sid) {
+      stationSpurById.set(sid, {
+        ...feat.properties,
+        coordinates: feat.geometry?.coordinates || null,
+      });
+    }
+  }
 }
 
 export function updateEtysSubsLayer(map, etysSiteFlowsMap) {
@@ -3279,6 +3437,9 @@ export function setGridLayerVisibility(
   setVis(LAYER_HVDC_DOMESTIC, hvdc);
 
   setVis(LAYER_CURTAIL_HALO, true);
+  setVis(LAYER_STATION_SPURS, true);
+  setVis(LAYER_STATION_SPURS_OFFLINE, true);
+  setVis(LAYER_STATION_SPURS_ANIM, animateFlows);
   setVis(LAYER_OUTAGE_RING, true);
   setVis(LAYER_STORAGE_DISCHARGE, true);
   setVis(LAYER_CHARGING, true);
@@ -3331,6 +3492,38 @@ export function updateStationData(map, stations) {
   if (source) {
     source.setData(stationsToGeoJSON(stations));
   }
+
+  // Sync live power station grid-connection spurs (oriented along power flow direction)
+  const spurSrc = map.getSource(STATION_SPURS_SOURCE);
+  if (spurSrc && rawStationSpurFeatures.length) {
+    const stById = new Map((Array.isArray(stations) ? stations : []).map((s) => [s.id, s]));
+    const features = [];
+    for (const feat of rawStationSpurFeatures) {
+      const props = feat.properties || {};
+      const st = stById.get(props.station_id);
+      if (!st) continue;
+      const mw = Number(st.mw || 0);
+      const status = st.status || (mw > 0.5 ? "generating" : mw < -0.5 ? "charging" : "offline");
+      const rawCoords = feat.geometry?.coordinates || [];
+      // Generating: Station -> Substation; Charging/Pumping: Substation -> Station
+      const coords = status === "charging" ? [...rawCoords].reverse() : rawCoords;
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          ...props,
+          mw,
+          abs_mw: Math.abs(mw),
+          status,
+          fuel: st.fuel || props.fuel || "OTHER",
+          is_active: Math.abs(mw) > 0.5 ? 1 : 0,
+          has_curtailment: Number(st.curtailed_mw || 0) > 0.5 ? 1 : 0,
+          has_outage: Number(st.outage_mw || 0) > 0.5 ? 1 : 0,
+        },
+      });
+    }
+    spurSrc.setData({ type: "FeatureCollection", features });
+  }
 }
 
 export function setStationFilters(
@@ -3366,6 +3559,20 @@ export function setStationFilters(
   map.setFilter(LAYER_CHARGING, ["all", ["==", ["get", "status"], "charging"], ...clauses]);
   map.setFilter(LAYER_CURTAIL_HALO, ["all", ["==", ["get", "has_curtailment"], 1], ...clauses]);
   map.setFilter(LAYER_OUTAGE_RING, ["all", ["==", ["get", "has_outage"], 1], ...clauses]);
+  if (map.getLayer(LAYER_STATION_SPURS)) {
+    map.setFilter(LAYER_STATION_SPURS, ["all", ["!=", ["get", "status"], "offline"], ...clauses]);
+  }
+  if (map.getLayer(LAYER_STATION_SPURS_ANIM)) {
+    map.setFilter(LAYER_STATION_SPURS_ANIM, ["all", ["!=", ["get", "status"], "offline"], ...clauses]);
+  }
+  if (map.getLayer(LAYER_STATION_SPURS_OFFLINE)) {
+    map.setFilter(
+      LAYER_STATION_SPURS_OFFLINE,
+      showOffline
+        ? ["all", ["==", ["get", "status"], "offline"], ...clauses]
+        : ["==", ["get", "station_id"], ""]
+    );
+  }
 }
 
 export function setSelectedStationOnMap(map, stationId) {

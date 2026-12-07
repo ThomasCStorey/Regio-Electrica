@@ -753,7 +753,7 @@ export function renderStationDrawer(
   drawerEl,
   drawerContentEl,
   station,
-  { onClose }
+  { onClose, gridConnection = null, onSelectGridConnection = null }
 ) {
   if (!station) {
     closeStationDrawer(drawerEl);
@@ -924,6 +924,38 @@ export function renderStationDrawer(
       ${outageHtml}
 
       ${
+        gridConnection
+          ? `
+        <section aria-label="Grid connection point">
+          <div class="section-header">
+            <span>Grid Connection</span>
+            <span class="badge ${mw > 0.5 ? "downstream" : mw < -0.5 ? "upstream" : "neutral"}">${gridConnection.dist_km != null ? `${Number(gridConnection.dist_km).toFixed(1)} km` : "Linked"}</span>
+          </div>
+          <div class="fuel-list">
+            <div class="fuel-row clickable" id="station-open-grid-btn" role="button" tabindex="0">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="${
+                    gridConnection.target_kind === "gsp"
+                      ? "gsp-diamond-swatch"
+                      : gridConnection.target_kind === "bsp"
+                        ? "sub-bsp-swatch"
+                        : "fuel-swatch"
+                  }" style="${gridConnection.target_kind === "etys" ? "background:#38bdf8" : ""}"></span>
+                  <span>${mw < -0.5 ? "←" : "→"} ${escapeHtml(gridConnection.target_name || "Connected Substation")}</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-pct">${gridConnection.target_kv ? `${gridConnection.target_kv} kV` : "Inspect"}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      `
+          : ""
+      }
+
+      ${
         station.estimated
           ? `<div class="status-box">${escapeHtml(station.estimated_note || "Estimated output based on published annual utility statistics.")}</div>`
           : `<section aria-label="Per-BMU live breakdown">
@@ -944,6 +976,12 @@ export function renderStationDrawer(
   drawerContentEl
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#station-open-grid-btn")
+    ?.addEventListener("click", () => {
+      if (gridConnection) onSelectGridConnection?.(gridConnection);
+    });
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
