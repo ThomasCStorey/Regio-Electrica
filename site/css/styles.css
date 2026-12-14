@@ -319,9 +319,65 @@ body {
   scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
 }
 
+.overlay-panel.collapsed .panel-theme-bar,
 .overlay-panel.collapsed .panel-body,
 .overlay-panel.collapsed .panel-meta {
   display: none;
+}
+
+/* Panel HUD Theme Bar */
+.panel-theme-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--panel-border);
+  background: rgba(15, 23, 42, 0.42);
+  flex-shrink: 0;
+}
+
+.theme-bar-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.theme-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-btn:hover {
+  color: var(--text-primary);
+}
+
+.theme-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
 }
 
 /* Summary KPI Grid */
@@ -1846,4 +1902,732 @@ body {
 .flop-ckts {
   font-size: 0.64rem;
   color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   THEME: FTL — Faster Than Light (Kestrel Tactical Ship-Console HUD)
+   ========================================================================== */
+
+:root[data-theme="ftl"] {
+  --bg-base: #09111a;
+  --panel-bg: rgba(15, 24, 36, 0.94);
+  --panel-border: #557594;
+  --card-bg: rgba(21, 35, 51, 0.86);
+  --text-primary: #ebf5ff;
+  --text-secondary: #9ec0dc;
+  --text-muted: #6c8eab;
+  --accent-live: #58f258;
+  --accent-import: #4ad8ff;
+  --accent-export: #f7b538;
+  --accent-curtail: #ff5454;
+  --shadow-panel: 0 0 0 1px #060b12, 0 14px 36px rgba(0, 0, 0, 0.7);
+  --radius-lg: 2px;
+  --radius-md: 2px;
+  --ftl-frame: #6286a8;
+  --ftl-frame-hi: #9bc5e8;
+  --ftl-recess: #09111a;
+  --ftl-reactor: #58f258;
+  --ftl-shield: #4ad8ff;
+  --ftl-warn: #f7b538;
+  --ftl-breach: #ff5454;
+}
+
+:root[data-theme="ftl"] body {
+  font-family: "Chakra Petch", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Subtle tactical hull scanlines on main panels */
+:root[data-theme="ftl"] .status-strip,
+:root[data-theme="ftl"] .overlay-panel,
+:root[data-theme="ftl"] .station-drawer,
+:root[data-theme="ftl"] .attribution-footer {
+  background-color: var(--panel-bg);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(155, 197, 232, 0.025) 0px,
+      rgba(155, 197, 232, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 2px solid var(--ftl-frame);
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px rgba(155, 197, 232, 0.22),
+    0 0 0 1px #050a10,
+    0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+/* Signature top metallic header highlight strip */
+:root[data-theme="ftl"] .panel-header,
+:root[data-theme="ftl"] .drawer-header {
+  background: linear-gradient(180deg, rgba(66, 98, 128, 0.42), rgba(22, 36, 52, 0.55));
+  border-bottom: 2px solid var(--ftl-frame);
+}
+
+:root[data-theme="ftl"] .panel-title,
+:root[data-theme="ftl"] .drawer-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #f3faff;
+  text-shadow: 0 0 10px rgba(74, 216, 255, 0.25);
+}
+
+:root[data-theme="ftl"] .live-dot {
+  border-radius: 1px;
+  background: var(--ftl-reactor);
+  box-shadow: 0 0 8px rgba(88, 242, 88, 0.75);
+}
+
+:root[data-theme="ftl"] .panel-theme-bar {
+  background: rgba(9, 17, 26, 0.72);
+  border-bottom: 1px solid rgba(98, 134, 168, 0.55);
+}
+
+:root[data-theme="ftl"] .theme-bar-label {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  color: var(--ftl-shield);
+  letter-spacing: 0.1em;
+}
+
+:root[data-theme="ftl"] .theme-switcher,
+:root[data-theme="ftl"] .region-switcher,
+:root[data-theme="ftl"] .dso-mode-pills {
+  background: var(--ftl-recess);
+  border: 1px solid var(--ftl-frame);
+  border-radius: 2px;
+  padding: 2px;
+}
+
+:root[data-theme="ftl"] .theme-btn,
+:root[data-theme="ftl"] .region-btn,
+:root[data-theme="ftl"] .dso-pill,
+:root[data-theme="ftl"] .icon-btn,
+:root[data-theme="ftl"] .spotlight-toggle-btn,
+:root[data-theme="ftl"] .clear-filter-btn {
+  border-radius: 1px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+:root[data-theme="ftl"] .icon-btn,
+:root[data-theme="ftl"] .spotlight-toggle-btn {
+  background: rgba(24, 40, 58, 0.9);
+  border: 1px solid var(--ftl-frame);
+  color: var(--text-secondary);
+}
+
+:root[data-theme="ftl"] .icon-btn:hover,
+:root[data-theme="ftl"] .spotlight-toggle-btn:hover {
+  border-color: var(--ftl-frame-hi);
+  background: rgba(45, 72, 99, 0.92);
+  color: #ffffff;
+}
+
+:root[data-theme="ftl"] .theme-btn.active,
+:root[data-theme="ftl"] .region-btn.active,
+:root[data-theme="ftl"] .dso-pill.active {
+  background: rgba(88, 242, 88, 0.22);
+  color: #c8ffc8;
+  box-shadow: inset 0 0 0 1px rgba(88, 242, 88, 0.7);
+}
+
+:root[data-theme="ftl"] .spotlight-toggle-btn.active {
+  background: rgba(88, 242, 88, 0.2);
+  border-color: var(--ftl-reactor);
+  color: #c8ffc8;
+}
+
+/* Telemetry numbers in crisp tactical monospace */
+:root[data-theme="ftl"] .strip-value,
+:root[data-theme="ftl"] .kpi-value,
+:root[data-theme="ftl"] .fuel-mw,
+:root[data-theme="ftl"] .fuel-pct,
+:root[data-theme="ftl"] .alert-chip-value,
+:root[data-theme="ftl"] .flop-mw,
+:root[data-theme="ftl"] .b6-val,
+:root[data-theme="ftl"] .panel-subtitle,
+:root[data-theme="ftl"] .panel-meta,
+:root[data-theme="ftl"] .drawer-coords,
+:root[data-theme="ftl"] .ic-flow-pill,
+:root[data-theme="ftl"] .boundary-pill,
+:root[data-theme="ftl"] .bmu-table td.num {
+  font-family: "Share Tech Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root[data-theme="ftl"] .strip-label,
+:root[data-theme="ftl"] .section-header,
+:root[data-theme="ftl"] .kpi-label,
+:root[data-theme="ftl"] .alert-chip-label,
+:root[data-theme="ftl"] .pinch-summary {
+  letter-spacing: 0.08em;
+  color: var(--ftl-frame-hi);
+}
+
+:root[data-theme="ftl"] .section-header {
+  border-bottom: 1px solid rgba(98, 134, 168, 0.35);
+  padding-bottom: 4px;
+}
+
+/* Bevelled hull sub-cards */
+:root[data-theme="ftl"] .kpi-card,
+:root[data-theme="ftl"] .layer-toggles-card,
+:root[data-theme="ftl"] .history-card,
+:root[data-theme="ftl"] .alert-chip,
+:root[data-theme="ftl"] .b6-strip,
+:root[data-theme="ftl"] .flow-balance-card,
+:root[data-theme="ftl"] .pinch-details,
+:root[data-theme="ftl"] .flop-chip,
+:root[data-theme="ftl"] .bmu-table-wrap,
+:root[data-theme="ftl"] .outage-card,
+:root[data-theme="ftl"] .curtail-banner,
+:root[data-theme="ftl"] .status-box {
+  border-radius: 2px;
+  border: 1px solid rgba(98, 134, 168, 0.58);
+  box-shadow: inset 0 1px 0 rgba(155, 197, 232, 0.16);
+}
+
+:root[data-theme="ftl"] .kpi-card,
+:root[data-theme="ftl"] .alert-chip,
+:root[data-theme="ftl"] .flop-chip {
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+}
+
+:root[data-theme="ftl"] .fuel-row {
+  border-radius: 2px;
+}
+
+:root[data-theme="ftl"] .fuel-row.active-filter {
+  background: rgba(74, 216, 255, 0.16);
+  border-color: var(--ftl-shield);
+}
+
+:root[data-theme="ftl"] .fuel-swatch {
+  border-radius: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Signature FTL Reactor Segmented Power Bars */
+:root[data-theme="ftl"] .fuel-track,
+:root[data-theme="ftl"] .fuel-bar-track,
+:root[data-theme="ftl"] .mix-bar,
+:root[data-theme="ftl"] .flow-balance-bar {
+  position: relative;
+  border-radius: 1px;
+  background: var(--ftl-recess);
+  border: 1px solid #3c5975;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+:root[data-theme="ftl"] .fuel-track,
+:root[data-theme="ftl"] .fuel-bar-track {
+  height: 8px;
+}
+
+:root[data-theme="ftl"] .mix-bar {
+  height: 12px;
+}
+
+:root[data-theme="ftl"] .flow-balance-bar {
+  height: 10px;
+}
+
+:root[data-theme="ftl"] .fuel-fill,
+:root[data-theme="ftl"] .fuel-bar-fill,
+:root[data-theme="ftl"] .flow-balance-bar-in,
+:root[data-theme="ftl"] .flow-balance-bar-out {
+  border-radius: 0;
+  filter: saturate(1.18) brightness(1.06);
+}
+
+:root[data-theme="ftl"] .fuel-track::after,
+:root[data-theme="ftl"] .fuel-bar-track::after,
+:root[data-theme="ftl"] .mix-bar::after,
+:root[data-theme="ftl"] .flow-balance-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 7px,
+    rgba(9, 17, 26, 0.92) 7px,
+    rgba(9, 17, 26, 0.92) 9px
+  );
+}
+
+/* Pills, Badges & Map Callouts */
+:root[data-theme="ftl"] .pill,
+:root[data-theme="ftl"] .badge,
+:root[data-theme="ftl"] .warn-pill,
+:root[data-theme="ftl"] .outage-type-badge,
+:root[data-theme="ftl"] .ic-flow-pill,
+:root[data-theme="ftl"] .boundary-pill {
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="ftl"] .ic-flow-pill,
+:root[data-theme="ftl"] .boundary-pill {
+  background: rgba(12, 21, 32, 0.94);
+  border-width: 1.5px;
+  box-shadow: inset 0 0 0 1px rgba(155, 197, 232, 0.14), 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme="ftl"] .warn-dot {
+  border-radius: 1px;
+}
+
+:root[data-theme="ftl"] .layer-toggle input[type="checkbox"] {
+  accent-color: var(--ftl-reactor);
+}
+
+:root[data-theme="ftl"] .panel-meta {
+  border-top: 1px solid rgba(98, 134, 168, 0.55);
+  background: rgba(9, 17, 26, 0.65);
+}
+
+:root[data-theme="ftl"] .maplibregl-ctrl-group {
+  background: rgba(15, 24, 36, 0.94) !important;
+  border: 2px solid var(--ftl-frame) !important;
+  border-radius: 2px !important;
+}
+
+:root[data-theme="ftl"] .maplibregl-ctrl-scale {
+  background: rgba(15, 24, 36, 0.9) !important;
+  border-color: var(--ftl-frame) !important;
+  color: var(--ftl-frame-hi) !important;
+  font-family: "Share Tech Mono", monospace !important;
+}
+
+:root[data-theme="ftl"] .station-hover-popup .maplibregl-popup-content {
+  background: rgba(15, 24, 36, 0.96);
+  border: 2px solid var(--ftl-frame);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(155, 197, 232, 0.2), 0 10px 24px rgba(0, 0, 0, 0.72);
+}
+
+:root[data-theme="ftl"] .station-hover-popup .maplibregl-popup-tip {
+  border-top-color: rgba(15, 24, 36, 0.96) !important;
+  border-bottom-color: rgba(15, 24, 36, 0.96) !important;
+  border-left-color: rgba(15, 24, 36, 0.96) !important;
+  border-right-color: rgba(15, 24, 36, 0.96) !important;
+}
+
+/* ==========================================================================
+   THEME: LCARS — Star Trek TNG / DS9 Ops Console
+   ========================================================================== */
+
+:root[data-theme="lcars"] {
+  --bg-base: #040508;
+  --panel-bg: rgba(5, 6, 10, 0.95);
+  --panel-border: rgba(143, 168, 232, 0.35);
+  --card-bg: rgba(14, 16, 26, 0.92);
+  --text-primary: #f6efe2;
+  --text-secondary: #c9c2d6;
+  --text-muted: #938da6;
+  --accent-live: #7ec8e3;
+  --accent-import: #8fa8e8;
+  --accent-export: #f2a65a;
+  --accent-curtail: #e05a5a;
+  --shadow-panel: 0 18px 46px rgba(0, 0, 0, 0.8);
+  --radius-lg: 22px;
+  --radius-md: 12px;
+  --lcars-gold: #f2a65a;
+  --lcars-peach: #e88d67;
+  --lcars-periwinkle: #8fa8e8;
+  --lcars-lilac: #b988c9;
+  --lcars-ice: #7ec8e3;
+  --lcars-alert: #e05a5a;
+  --lcars-ink: #05060a;
+}
+
+:root[data-theme="lcars"] body {
+  font-family: "Antonio", "Arial Narrow", "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+/* Top LCARS Lozenge Telemetry Strip with Solid End-Caps */
+:root[data-theme="lcars"] .status-strip {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  background: var(--panel-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 2px solid var(--lcars-gold);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
+}
+
+:root[data-theme="lcars"] .status-strip::before,
+:root[data-theme="lcars"] .status-strip::after {
+  content: "";
+  width: 22px;
+  flex-shrink: 0;
+}
+
+:root[data-theme="lcars"] .status-strip::before {
+  background: var(--lcars-gold);
+  border-right: 4px solid var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .status-strip::after {
+  background: var(--lcars-periwinkle);
+  border-left: 4px solid var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .status-strip-inner {
+  padding: 6px 14px;
+  gap: 14px;
+}
+
+:root[data-theme="lcars"] .strip-label {
+  font-size: 0.68rem;
+  color: var(--lcars-gold);
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="lcars"] .strip-value {
+  font-size: 0.96rem;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="lcars"] .strip-divider {
+  width: 3px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(143, 168, 232, 0.35);
+}
+
+/* Left Panel — Iconic DS9 LCARS Sweeping Spine & Elbow */
+:root[data-theme="lcars"] .overlay-panel {
+  background: var(--panel-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  border-left: 14px solid var(--lcars-gold);
+  border-top: 8px solid var(--lcars-gold);
+  border-bottom: 8px solid var(--lcars-periwinkle);
+  border-right: 1px solid rgba(242, 166, 90, 0.32);
+  border-radius: 26px 10px 10px 26px;
+}
+
+/* Right Station Inspector Drawer — Mirrored Lilac/Gold LCARS Spine */
+:root[data-theme="lcars"] .station-drawer {
+  background: var(--panel-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  border-right: 14px solid var(--lcars-lilac);
+  border-top: 8px solid var(--lcars-lilac);
+  border-bottom: 8px solid var(--lcars-gold);
+  border-left: 1px solid rgba(185, 136, 201, 0.35);
+  border-radius: 10px 26px 26px 10px;
+}
+
+:root[data-theme="lcars"] .panel-header,
+:root[data-theme="lcars"] .drawer-header {
+  padding: 12px 14px 10px;
+  border-bottom: 3px solid var(--lcars-ink);
+  box-shadow: 0 3px 0 0 rgba(242, 166, 90, 0.35);
+}
+
+:root[data-theme="lcars"] .drawer-header {
+  box-shadow: 0 3px 0 0 rgba(185, 136, 201, 0.35);
+}
+
+:root[data-theme="lcars"] .panel-title,
+:root[data-theme="lcars"] .drawer-title {
+  text-transform: uppercase;
+  font-size: 1.12rem;
+  letter-spacing: 0.07em;
+  color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .drawer-title {
+  color: var(--lcars-lilac);
+}
+
+:root[data-theme="lcars"] .panel-subtitle {
+  text-transform: uppercase;
+  font-size: 0.76rem;
+  letter-spacing: 0.06em;
+  color: var(--lcars-ice);
+}
+
+/* Segmented LCARS Theme Control Bar */
+:root[data-theme="lcars"] .panel-theme-bar {
+  background: rgba(10, 12, 20, 0.98);
+  border-bottom: 3px solid var(--lcars-ink);
+  padding: 7px 14px;
+}
+
+:root[data-theme="lcars"] .theme-bar-label {
+  background: var(--lcars-peach);
+  color: var(--lcars-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 0 999px 999px 0;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="lcars"] .theme-switcher,
+:root[data-theme="lcars"] .region-switcher,
+:root[data-theme="lcars"] .dso-mode-pills {
+  background: var(--lcars-ink);
+  border: 1px solid rgba(143, 168, 232, 0.45);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 3px;
+}
+
+:root[data-theme="lcars"] .theme-btn,
+:root[data-theme="lcars"] .region-btn,
+:root[data-theme="lcars"] .dso-pill {
+  border-radius: 999px;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  padding: 3px 10px;
+  color: var(--lcars-periwinkle);
+}
+
+:root[data-theme="lcars"] .theme-btn:hover,
+:root[data-theme="lcars"] .region-btn:hover,
+:root[data-theme="lcars"] .dso-pill:hover {
+  background: rgba(143, 168, 232, 0.22);
+  color: #ffffff;
+}
+
+:root[data-theme="lcars"] .theme-btn.active {
+  background: var(--lcars-gold);
+  color: var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .region-btn.active,
+:root[data-theme="lcars"] .dso-pill.active {
+  background: var(--lcars-periwinkle);
+  color: var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .icon-btn,
+:root[data-theme="lcars"] .spotlight-toggle-btn,
+:root[data-theme="lcars"] .clear-filter-btn {
+  border-radius: 999px;
+  border: none;
+  background: var(--lcars-periwinkle);
+  color: var(--lcars-ink);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+:root[data-theme="lcars"] .icon-btn:hover,
+:root[data-theme="lcars"] .spotlight-toggle-btn:hover,
+:root[data-theme="lcars"] .clear-filter-btn:hover {
+  background: var(--lcars-gold);
+  color: var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .spotlight-toggle-btn.active {
+  background: var(--lcars-gold);
+  color: var(--lcars-ink);
+}
+
+/* LCARS Section Headers with Horizontal Bar */
+:root[data-theme="lcars"] .section-header {
+  font-size: 0.84rem;
+  letter-spacing: 0.09em;
+  color: var(--lcars-gold);
+  padding: 2px 0 4px 10px;
+  border-left: 6px solid var(--lcars-periwinkle);
+  border-bottom: 2px solid rgba(242, 166, 90, 0.35);
+}
+
+/* LCARS Readout Cards — Accent Spine + Rounded Outer End */
+:root[data-theme="lcars"] .kpi-card,
+:root[data-theme="lcars"] .alert-chip,
+:root[data-theme="lcars"] .flop-chip,
+:root[data-theme="lcars"] .layer-toggles-card,
+:root[data-theme="lcars"] .history-card,
+:root[data-theme="lcars"] .b6-strip,
+:root[data-theme="lcars"] .flow-balance-card,
+:root[data-theme="lcars"] .pinch-details,
+:root[data-theme="lcars"] .bmu-table-wrap,
+:root[data-theme="lcars"] .status-box {
+  background: var(--card-bg);
+  border: 1px solid rgba(143, 168, 232, 0.25);
+  border-left: 5px solid var(--lcars-periwinkle);
+  border-radius: 0 12px 12px 0;
+}
+
+:root[data-theme="lcars"] .kpi-card:nth-child(2n) {
+  border-left-color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .kpi-card:nth-child(3n) {
+  border-left-color: var(--lcars-lilac);
+}
+
+:root[data-theme="lcars"] .kpi-label,
+:root[data-theme="lcars"] .alert-chip-label,
+:root[data-theme="lcars"] .pinch-summary {
+  font-size: 0.74rem;
+  color: var(--lcars-peach);
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="lcars"] .kpi-value,
+:root[data-theme="lcars"] .alert-chip-value {
+  font-size: 1.2rem;
+  letter-spacing: 0.03em;
+}
+
+:root[data-theme="lcars"] .alert-chip.curtail {
+  border-left-color: var(--lcars-alert);
+}
+
+:root[data-theme="lcars"] .alert-chip.outage {
+  border-left-color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .curtail-banner {
+  border-radius: 0 12px 12px 0;
+  border-left: 5px solid var(--lcars-alert);
+}
+
+:root[data-theme="lcars"] .outage-card {
+  border-radius: 0 12px 12px 0;
+  border-left: 5px solid var(--lcars-gold);
+}
+
+/* Keep dense prose & tables crisp and readable */
+:root[data-theme="lcars"] .fuel-name,
+:root[data-theme="lcars"] .layer-toggle,
+:root[data-theme="lcars"] .outage-cause,
+:root[data-theme="lcars"] .status-box,
+:root[data-theme="lcars"] .bmu-table td {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0;
+}
+
+:root[data-theme="lcars"] .fuel-mw,
+:root[data-theme="lcars"] .fuel-pct,
+:root[data-theme="lcars"] .bmu-table th {
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="lcars"] .fuel-row.active-filter {
+  background: rgba(242, 166, 90, 0.16);
+  border-color: var(--lcars-gold);
+  border-radius: 0 999px 999px 0;
+}
+
+:root[data-theme="lcars"] .fuel-track,
+:root[data-theme="lcars"] .fuel-bar-track {
+  height: 6px;
+  background: rgba(143, 168, 232, 0.16);
+  border-radius: 999px;
+}
+
+:root[data-theme="lcars"] .layer-toggle input[type="checkbox"] {
+  accent-color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .panel-meta {
+  border-top: 2px solid rgba(143, 168, 232, 0.3);
+  color: var(--lcars-periwinkle);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.74rem;
+}
+
+/* Map Callouts, Footer & Controls in LCARS Style */
+:root[data-theme="lcars"] .ic-flow-pill,
+:root[data-theme="lcars"] .boundary-pill {
+  background: rgba(5, 6, 10, 0.94);
+  border-radius: 999px;
+  border-width: 1.5px;
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:root[data-theme="lcars"] .attribution-footer {
+  background: var(--panel-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(242, 166, 90, 0.45);
+  border-left: 12px solid var(--lcars-gold);
+  border-radius: 999px;
+  padding: 5px 14px 5px 11px;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+}
+
+:root[data-theme="lcars"] .attribution-footer a {
+  color: var(--lcars-periwinkle);
+}
+
+:root[data-theme="lcars"] .maplibregl-ctrl-group {
+  background: var(--panel-bg) !important;
+  border: 2px solid var(--lcars-periwinkle) !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+:root[data-theme="lcars"] .maplibregl-ctrl-scale {
+  background: var(--panel-bg) !important;
+  border-color: var(--lcars-gold) !important;
+  color: var(--lcars-gold) !important;
+  font-family: "Antonio", sans-serif !important;
+  letter-spacing: 0.05em;
+}
+
+:root[data-theme="lcars"] .station-hover-popup .maplibregl-popup-content {
+  background: rgba(5, 6, 10, 0.96);
+  border: 1px solid rgba(242, 166, 90, 0.5);
+  border-left: 6px solid var(--lcars-gold);
+  border-radius: 0 14px 14px 0;
+}
+
+:root[data-theme="lcars"] .station-hover-popup .maplibregl-popup-tip {
+  border-top-color: rgba(5, 6, 10, 0.96) !important;
+  border-bottom-color: rgba(5, 6, 10, 0.96) !important;
+  border-left-color: rgba(5, 6, 10, 0.96) !important;
+  border-right-color: rgba(5, 6, 10, 0.96) !important;
+}
+
+/* Mobile adjustments for FTL & LCARS themes */
+@media (max-width: 780px) {
+  :root[data-theme="lcars"] .status-strip::before,
+  :root[data-theme="lcars"] .status-strip::after {
+    width: 12px;
+  }
+
+  :root[data-theme="lcars"] .status-strip-inner {
+    padding: 5px 10px;
+  }
+
+  :root[data-theme="lcars"] .overlay-panel {
+    border-left-width: 9px;
+    border-top-width: 5px;
+    border-bottom-width: 5px;
+    border-radius: 18px 8px 8px 18px;
+  }
+
+  :root[data-theme="lcars"] .station-drawer {
+    border-right-width: 9px;
+    border-top-width: 5px;
+    border-bottom-width: 5px;
+    border-radius: 8px 18px 18px 8px;
+  }
 }

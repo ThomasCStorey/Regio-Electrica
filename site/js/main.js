@@ -172,8 +172,50 @@ const toggleBtn = document.getElementById("toggle-btn");
 const toggleIcon = document.getElementById("toggle-icon");
 const modeGbBtn = document.getElementById("mode-gb-btn");
 const modeEuBtn = document.getElementById("mode-eu-btn");
+const themeBtns = Array.from(document.querySelectorAll("[data-theme-choice]"));
 const drawerEl = document.getElementById("station-drawer");
 const drawerContentEl = document.getElementById("station-drawer-content");
+
+const THEME_STORAGE_KEY = "regio-electrica-theme";
+const VALID_THEMES = ["standard", "ftl", "lcars"];
+
+function applyTheme(themeName, persist = true) {
+  const next = VALID_THEMES.includes(themeName) ? themeName : "standard";
+  document.documentElement.dataset.theme = next;
+  for (const btn of themeBtns) {
+    const active = btn.dataset.themeChoice === next;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }
+}
+
+function initThemeSwitcher() {
+  let initial = document.documentElement.dataset.theme || "standard";
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (VALID_THEMES.includes(saved)) {
+      initial = saved;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  applyTheme(initial, false);
+
+  for (const btn of themeBtns) {
+    btn.addEventListener("click", () => {
+      applyTheme(btn.dataset.themeChoice || "standard", true);
+    });
+  }
+}
+
+initThemeSwitcher();
 
 const map = new maplibregl.Map({
   container: "map",
@@ -1545,6 +1587,21 @@ if (window.matchMedia("(max-width: 780px)").matches) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (
+    e.key === "t" &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !(e.target instanceof HTMLInputElement) &&
+    !(e.target instanceof HTMLTextAreaElement) &&
+    !(e.target instanceof HTMLSelectElement)
+  ) {
+    const cur = document.documentElement.dataset.theme || "standard";
+    const idx = VALID_THEMES.indexOf(cur);
+    applyTheme(VALID_THEMES[(idx + 1) % VALID_THEMES.length], true);
+    return;
+  }
+
   if (
     e.key === "Escape" &&
     (state.selectedStationId ||

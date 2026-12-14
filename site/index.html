@@ -4,11 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Regio Electrica — Live GB &amp; European Electricity Grid Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Chakra+Petch:wght@500;600;700&family=Share+Tech+Mono&display=swap"
+    rel="stylesheet"
+  />
   <link
     href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css"
     rel="stylesheet"
   />
   <link href="./css/styles.css" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("regio-electrica-theme");
+        if (t === "ftl" || t === "lcars" || t === "standard") {
+          document.documentElement.dataset.theme = t;
+        }
+      } catch (_) {}
+    })();
+  </script>
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js" defer></script>
   <script type="module" src="./js/main.js"></script>
 </head>
@@ -85,6 +101,15 @@
         </button>
       </div>
     </header>
+
+    <div class="panel-theme-bar" aria-label="Interface theme">
+      <span class="theme-bar-label">HUD Theme</span>
+      <div class="theme-switcher" role="group" aria-label="Select HUD theme">
+        <button type="button" class="theme-btn active" data-theme-choice="standard" aria-pressed="true">Standard</button>
+        <button type="button" class="theme-btn" data-theme-choice="ftl" aria-pressed="false">FTL</button>
+        <button type="button" class="theme-btn" data-theme-choice="lcars" aria-pressed="false">LCARS</button>
+      </div>
+    </div>
 
     <div class="panel-body" id="panel-body">
       <div class="status-box" id="loading-box">
