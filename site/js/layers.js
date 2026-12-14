@@ -66,8 +66,11 @@ const LAYER_132KV_DSO_ANIM = "grid-132kv-dso-flow-anim";
 const LAYER_132KV_SCOTLAND = "grid-132kv-scotland";
 const LAYER_132KV_SCOTLAND_ANIM = "grid-132kv-scotland-flow-anim";
 const LAYER_132KV_BRIDGES = "grid-132kv-healed-bridges";
+const LAYER_132KV_BRIDGES_CORE = "grid-132kv-healed-bridges-core";
 const LAYER_132KV_BRIDGES_ANIM = "grid-132kv-healed-bridges-anim";
 const LAYER_UG_TX = "grid-ug-tx-cables";
+const LAYER_UG_TX_CORE = "grid-ug-tx-cables-core";
+const LAYER_UG_TX_ANIM = "grid-ug-tx-cables-anim";
 const LAYER_UG_CONES = "grid-132kv-ug-cones";
 const LAYER_UG_PULSES = "grid-132kv-ug-pulses";
 const LAYER_PRIMARY_CONES = "grid-primary-cones";
@@ -174,6 +177,7 @@ let rawFlowEdgesById = new Map();
 let rawGspList = [];
 let rawGspById = new Map();
 let rawEtysSiteList = [];
+let rawPrimaryPayload = null;
 let currentGspsVisible = true;
 let interconnectorMidpoints = new Map();
 let boundaryLabelPoints = new Map();
@@ -559,6 +563,7 @@ function startFlowAnimationLoop(map) {
           LAYER_132KV_SCOTLAND_ANIM,
           LAYER_132KV_DSO_ANIM,
           LAYER_132KV_BRIDGES_ANIM,
+          LAYER_UG_TX_ANIM,
           LAYER_UG_PULSES,
           LAYER_PRIMARY_PULSES,
           LAYER_STATION_SPURS_ANIM,
@@ -740,9 +745,9 @@ export function initGridAndStationLayers(
     },
   });
 
-  // --- 132 kV Sub-Transmission (DSO England & Wales), Healed Gaps & Underground Cones ---
+  // --- Speculative Distribution Cones (Unknown Underground Routes) ---
 
-  // Nearly transparent tapered cones illustrating underground 132 kV cables in city centres
+  // Nearly transparent tapered cones illustrating inferred underground 132 kV BSP routes
   map.addLayer({
     id: LAYER_UG_CONES,
     type: "fill",
@@ -762,7 +767,7 @@ export function initGridAndStationLayers(
     },
   });
 
-  // Soft blurred pulse gliding down each underground cone centreline (GSP -> unwired urban BSP)
+  // Soft blurred pulse gliding down each speculative underground cone centreline (GSP -> unwired urban BSP)
   map.addLayer({
     id: LAYER_UG_PULSES,
     type: "line",
@@ -786,12 +791,12 @@ export function initGridAndStationLayers(
     },
   });
 
-  // Slender translucent 66/33 kV primary feeder cones & soft pulses (BSP/GSP -> Primary Substation, zoom 9.6+)
+  // Slender translucent 66/33 kV speculative primary feeder cones & soft pulses (BSP/GSP/132kV tap -> Primary)
   map.addLayer({
     id: LAYER_PRIMARY_CONES,
     type: "fill",
     source: PRIMARY_FEEDERS_SOURCE,
-    minzoom: 9.4,
+    minzoom: 9.2,
     filter: ["==", ["get", "kind"], "primary_cone"],
     paint: {
       "fill-color": "#5eead4",
@@ -799,8 +804,8 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["zoom"],
-        9.4, 0.0,
-        10.3, 0.08,
+        9.2, 0.0,
+        10.2, 0.08,
         12.2, 0.13,
       ],
     },
@@ -810,26 +815,42 @@ export function initGridAndStationLayers(
     id: LAYER_PRIMARY_PULSES,
     type: "line",
     source: PRIMARY_FEEDERS_SOURCE,
-    minzoom: 9.4,
+    minzoom: 9.2,
     filter: ["==", ["get", "kind"], "primary_pulse"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": "#99f6e4",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 9.4, 0.95, 12.0, 1.75],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 9.2, 0.95, 12.0, 1.75],
       "line-blur": 0.75,
       "line-opacity": [
         "interpolate",
         ["linear"],
         ["zoom"],
-        9.4, 0.0,
-        10.3, 0.4,
+        9.2, 0.0,
+        10.2, 0.4,
         12.2, 0.64,
       ],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
   });
 
-  // Subtle dashed underground transmission feeders linking marooned buried substations (e.g. Kilbowie, Dinorwig, Dumbarton)
+  // --- Known Underground Cables (London-Overground Double-Rail Style + Centre Flow) ---
+
+  // Underground transmission feeders & sealing-end cable entries (e.g. Drumcross, Kilbowie, Dinorwig):
+  // London Overground parallel double-rail casing with live flow gliding straight down the center channel
+  const ugTxColorExpr = [
+    "case",
+    [">=", ["get", "kv"], 380], "#38bdf8",
+    [">=", ["get", "kv"], 250], "#a78bfa",
+    "#2dd4bf",
+  ];
+  const ugTxAnimColorExpr = [
+    "case",
+    [">=", ["get", "kv"], 380], "#e0f2fe",
+    [">=", ["get", "kv"], 250], "#ede9fe",
+    "#ccfbf1",
+  ];
+
   map.addLayer({
     id: LAYER_UG_TX,
     type: "line",
@@ -838,19 +859,42 @@ export function initGridAndStationLayers(
     filter: ["==", ["get", "kind"], "underground_tx"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
-      "line-color": [
-        "case",
-        [">=", ["get", "kv"], 380], "#38bdf8",
-        [">=", ["get", "kv"], 250], "#a78bfa",
-        "#2dd4bf",
-      ],
-      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 0.9, 9.5, 1.8, 12.5, 2.6],
-      "line-dasharray": [3, 3],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.42, 10.5, 0.72],
+      "line-color": ugTxColorExpr,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 2.2, 9.5, 4.4, 12.5, 6.0],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.62, 10.5, 0.88],
     },
   });
 
-  // Subtle dashed bridge snippets healing tiny OSM 132 kV recording gaps (<= 1.2 km)
+  map.addLayer({
+    id: LAYER_UG_TX_CORE,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 6.2,
+    filter: ["==", ["get", "kind"], "underground_tx"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#0b0f17",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 1.0, 9.5, 2.2, 12.5, 3.2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.92, 10.5, 0.97],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_UG_TX_ANIM,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 6.4,
+    filter: ["==", ["get", "kind"], "underground_tx"],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": ugTxAnimColorExpr,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6.4, 0.8, 9.5, 1.5, 12.5, 2.1],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.4, 0.0, 7.4, 0.72, 10.5, 0.92],
+      "line-dasharray": DASH_SEQUENCE_GRID[0],
+    },
+  });
+
+  // Buried bridge snippets healing tiny OSM 132 kV recording gaps (<= 1.2 km): double-rail + center flow
   map.addLayer({
     id: LAYER_132KV_BRIDGES,
     type: "line",
@@ -860,9 +904,22 @@ export function initGridAndStationLayers(
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": "#2dd4bf",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.55, 10, 1.05, 13, 1.7],
-      "line-dasharray": [2.5, 2.5],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.38, 10.5, 0.62],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2.4, 10, 4.0, 13, 5.4],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.56, 10.5, 0.82],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_132KV_BRIDGES_CORE,
+    type: "line",
+    source: SUBTX_INFERRED_SOURCE,
+    minzoom: 7.0,
+    filter: ["==", ["get", "kind"], "healed_bridge"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#0b0f17",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.1, 10, 2.0, 13, 2.8],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.92, 10.5, 0.96],
     },
   });
 
@@ -874,9 +931,9 @@ export function initGridAndStationLayers(
     filter: ["==", ["get", "kind"], "healed_bridge"],
     layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
-      "line-color": "#99f6e4",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 0.85, 10.5, 1.45],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.48, 10.5, 0.72],
+      "line-color": "#ccfbf1",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 0.85, 10.5, 1.45, 13, 2.0],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.72, 10.5, 0.92],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
   });
@@ -2487,6 +2544,9 @@ export function setStatic132kvLines(map, geojson) {
   if (src) {
     src.setData(geojson);
   }
+  if (rawPrimaryPayload) {
+    rebuildPrimaryFeeders(map);
+  }
 }
 
 export function setStaticSubtxInferred(map, geojson) {
@@ -2727,6 +2787,31 @@ export function update132kvFlows(map, corridorFlowsMap, gspDemandMap) {
   if (src) {
     src.setData({ type: "FeatureCollection", features });
   }
+
+  // Also orient underground ETYS transmission cables dynamically along live DC corridor flow
+  if (rawSubtxInferredFeatures.length) {
+    const infSrc = map.getSource(SUBTX_INFERRED_SOURCE);
+    if (infSrc) {
+      const orientedInf = rawSubtxInferredFeatures.map((feat) => {
+        const props = feat?.properties || {};
+        if (props.kind === "underground_tx" && props.edge_id != null) {
+          const rawMw = Number(cFlows[String(props.edge_id)] ?? 0);
+          const dir = rawMw * Number(props.sign || 1);
+          if (dir < -0.5 && feat.geometry?.type === "LineString") {
+            return {
+              ...feat,
+              geometry: {
+                type: "LineString",
+                coordinates: [...feat.geometry.coordinates].reverse(),
+              },
+            };
+          }
+        }
+        return feat;
+      });
+      infSrc.setData({ type: "FeatureCollection", features: orientedInf });
+    }
+  }
 }
 
 export function updateGspDemandLayer(map, gspDemandMap) {
@@ -2821,8 +2906,11 @@ const SPOTLIGHT_DIM_TARGETS = [
   [LAYER_132KV_SCOTLAND, "line-opacity", 0.1],
   [LAYER_132KV_DSO, "line-opacity", 0.08],
   [LAYER_132KV_BRIDGES, "line-opacity", 0.08],
+  [LAYER_132KV_BRIDGES_CORE, "line-opacity", 0.08],
   [LAYER_132KV_BRIDGES_ANIM, "line-opacity", 0.08],
   [LAYER_UG_TX, "line-opacity", 0.1],
+  [LAYER_UG_TX_CORE, "line-opacity", 0.1],
+  [LAYER_UG_TX_ANIM, "line-opacity", 0.08],
   [LAYER_HVDC_DOMESTIC, "line-opacity", 0.14],
   [LAYER_CORRIDOR_FLOW_ANIM, "line-opacity", 0.1],
   [LAYER_CORRIDOR_FLOW_ARROWS, "icon-opacity", 0.1],
@@ -3436,9 +3524,226 @@ export function setNodeFlowIsolation(map, payload) {
   labelSrc?.setData({ type: "FeatureCollection", features: labelFeatures });
 }
 
+function closestPointOnSegmentKm(lon, lat, ax, ay, bx, by) {
+  const cosLat = Math.max(0.3, Math.cos((lat * Math.PI) / 180));
+  const px = (lon - ax) * 111.32 * cosLat;
+  const py = (lat - ay) * 111.32;
+  const vx = (bx - ax) * 111.32 * cosLat;
+  const vy = (by - ay) * 111.32;
+  const v2 = vx * vx + vy * vy;
+  const t = v2 < 1e-12 ? 0 : Math.max(0, Math.min(1, (px * vx + py * vy) / v2));
+  const tx = ax + (bx - ax) * t;
+  const ty = ay + (by - ay) * t;
+  const dx = px - vx * t;
+  const dy = py - vy * t;
+  return { distKm: Math.hypot(dx, dy), lon: tx, lat: ty };
+}
+
+function rebuildPrimaryFeeders(map) {
+  if (!layersInitialized || !rawPrimaryPayload || !Array.isArray(rawPrimaryPayload.items)) return;
+
+  const bspById = new Map();
+  const bspsByGsp = new Map();
+  const primariesByGsp = new Map();
+
+  for (const row of rawPrimaryPayload.items) {
+    const id = Number(row[0]);
+    const name = row[1];
+    const tier = row[2];
+    const kv = row[3];
+    const gspId = row[6] || "";
+    const lat = Number(row[8]);
+    const lon = Number(row[9]);
+    const parentBspId = row[11] != null ? Number(row[11]) : null;
+    if (tier === "bsp") {
+      const bObj = { id, name, lon, lat, gspId };
+      bspById.set(id, bObj);
+      if (gspId) {
+        if (!bspsByGsp.has(gspId)) bspsByGsp.set(gspId, []);
+        bspsByGsp.get(gspId).push(bObj);
+      }
+    } else if (tier === "primary") {
+      const pObj = { id, name, kv, gspId, lat, lon, parentBspId };
+      if (!primariesByGsp.has(gspId)) primariesByGsp.set(gspId, []);
+      primariesByGsp.get(gspId).push(pObj);
+    }
+  }
+
+  // Spatial bucket index of all 132 kV line segments so primaries sitting just off a passing
+  // 132 kV circuit (e.g. Strathloanhead) tap cleanly into the line instead of being marooned.
+  const SEG_CELL = 0.04;
+  const segs132 = [];
+  const segBuckets = new Map();
+  for (const feat of rawSubtx132Features) {
+    const geom = feat?.geometry;
+    if (!geom) continue;
+    const lines =
+      geom.type === "LineString"
+        ? [geom.coordinates]
+        : geom.type === "MultiLineString"
+          ? geom.coordinates
+          : [];
+    const lineName = feat.properties?.name || "132 kV Circuit";
+    for (const cl of lines) {
+      for (let i = 0; i < cl.length - 1; i += 1) {
+        const ax = Number(cl[i][0]);
+        const ay = Number(cl[i][1]);
+        const bx = Number(cl[i + 1][0]);
+        const by = Number(cl[i + 1][1]);
+        const sidx = segs132.length;
+        segs132.push([ax, ay, bx, by, lineName]);
+        const x0 = Math.floor(Math.min(ax, bx) / SEG_CELL);
+        const x1 = Math.floor(Math.max(ax, bx) / SEG_CELL);
+        const y0 = Math.floor(Math.min(ay, by) / SEG_CELL);
+        const y1 = Math.floor(Math.max(ay, by) / SEG_CELL);
+        for (let cx = x0; cx <= x1; cx += 1) {
+          for (let cy = y0; cy <= y1; cy += 1) {
+            const bk = `${cx},${cy}`;
+            if (!segBuckets.has(bk)) segBuckets.set(bk, []);
+            segBuckets.get(bk).push(sidx);
+          }
+        }
+      }
+    }
+  }
+
+  function nearest132Tap(lon, lat, maxKm) {
+    if (!segs132.length) return null;
+    const cx = Math.floor(lon / SEG_CELL);
+    const cy = Math.floor(lat / SEG_CELL);
+    let best = null;
+    const seen = new Set();
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const list = segBuckets.get(`${cx + dx},${cy + dy}`);
+        if (!list) continue;
+        for (const sidx of list) {
+          if (seen.has(sidx)) continue;
+          seen.add(sidx);
+          const s = segs132[sidx];
+          const hit = closestPointOnSegmentKm(lon, lat, s[0], s[1], s[2], s[3]);
+          if (hit.distKm <= maxKm && (!best || hit.distKm < best.distKm)) {
+            best = { ...hit, name: s[4] };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  const feederFeatures = [];
+
+  function pushPrimaryConeAndPulse(upLon, upLat, p, upName, upKind, distKm) {
+    const commonProps = {
+      primary_id: p.id,
+      primary_name: p.name,
+      kv: p.kv,
+      upstream_name: upName,
+      upstream_kind: upKind,
+      dist_km: Number(distKm.toFixed(1)),
+    };
+    const cone = buildTaperedConeRing(upLon, upLat, p.lon, p.lat, 3.4, 0.22);
+    if (cone) {
+      feederFeatures.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [cone.ring] },
+        properties: { ...commonProps, kind: "primary_cone" },
+      });
+    }
+    feederFeatures.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [Number(upLon.toFixed(5)), Number(upLat.toFixed(5))],
+          [p.lon, p.lat],
+        ],
+      },
+      properties: { ...commonProps, kind: "primary_pulse" },
+    });
+  }
+
+  for (const [gspId, primList] of primariesByGsp.entries()) {
+    const connected = [];
+    const gsp = gspId && rawGspById.has(gspId) ? rawGspById.get(gspId) : null;
+    if (gsp && typeof gsp.lon === "number" && typeof gsp.lat === "number") {
+      connected.push({ lon: gsp.lon, lat: gsp.lat, name: gsp.name || gspId, kind: "gsp", weight: 0.85 });
+    }
+    for (const b of bspsByGsp.get(gspId) || []) {
+      connected.push({ lon: b.lon, lat: b.lat, name: b.name, kind: "bsp", weight: 0.85 });
+    }
+
+    const remaining = [];
+
+    // Pass 1: Short speculative cone from passing 132 kV line (<= 1.5 km) or direct parent BSP (<= 2.2 km)
+    for (const p of primList) {
+      let directBsp = null;
+      if (p.parentBspId != null && bspById.has(p.parentBspId)) {
+        const b = bspById.get(p.parentBspId);
+        const dBsp = approxDistKm(p.lat, p.lon, b.lat, b.lon);
+        if (dBsp <= 2.2 && !crossesMajorEstuary(b.lon, b.lat, p.lon, p.lat)) {
+          directBsp = { lon: b.lon, lat: b.lat, name: b.name, kind: "bsp", distKm: dBsp };
+        }
+      }
+      const tap = nearest132Tap(p.lon, p.lat, 1.5);
+      if (
+        tap &&
+        tap.distKm > 0.04 &&
+        (!directBsp || tap.distKm < directBsp.distKm) &&
+        !crossesMajorEstuary(tap.lon, tap.lat, p.lon, p.lat)
+      ) {
+        pushPrimaryConeAndPulse(tap.lon, tap.lat, p, tap.name || "132 kV Circuit", "132kv_tap", tap.distKm);
+        connected.push({ lon: p.lon, lat: p.lat, name: p.name, kind: "primary", weight: 1.05 });
+      } else if (directBsp && directBsp.distKm > 0.04) {
+        pushPrimaryConeAndPulse(directBsp.lon, directBsp.lat, p, directBsp.name, "bsp", directBsp.distKm);
+        connected.push({ lon: p.lon, lat: p.lat, name: p.name, kind: "primary", weight: 1.05 });
+      } else {
+        remaining.push(p);
+      }
+    }
+
+    // Pass 2: Per-GSP Prim's MST speculative cones (up to 18 km per hop, never crossing major estuaries)
+    // so corridor towns (Bo'ness, Linlithgow, etc.) get speculative cones instead of floating marooned.
+    const unlinked = new Set(remaining);
+    while (unlinked.size > 0 && connected.length > 0) {
+      let bestP = null;
+      let bestUp = null;
+      let bestScore = Infinity;
+      let bestDist = Infinity;
+
+      for (const p of unlinked) {
+        for (const up of connected) {
+          const d = approxDistKm(p.lat, p.lon, up.lat, up.lon);
+          if (d > 18.0) continue;
+          const score = d * up.weight;
+          if (score < bestScore) {
+            if (crossesMajorEstuary(up.lon, up.lat, p.lon, p.lat)) continue;
+            bestScore = score;
+            bestDist = d;
+            bestP = p;
+            bestUp = up;
+          }
+        }
+      }
+
+      if (!bestP || !bestUp) break;
+      unlinked.delete(bestP);
+      if (bestDist > 0.04) {
+        pushPrimaryConeAndPulse(bestUp.lon, bestUp.lat, bestP, bestUp.name, bestUp.kind, bestDist);
+      }
+      connected.push({ lon: bestP.lon, lat: bestP.lat, name: bestP.name, kind: "primary", weight: 1.0 });
+    }
+  }
+
+  const feederSrc = map.getSource(PRIMARY_FEEDERS_SOURCE);
+  if (feederSrc) {
+    feederSrc.setData({ type: "FeatureCollection", features: feederFeatures });
+  }
+}
+
 export function setStaticPrimarySubs(map, primaryPayload) {
   if (!layersInitialized || !primaryPayload || !Array.isArray(primaryPayload.items)) return;
-  const bspById = new Map();
+  rawPrimaryPayload = primaryPayload;
   // Build fast hub list (GSPs + ETYS sites) so duplicate OSM BSP squares within 0.75 km
   // of a GSP/ETYS yard are tagged and cleanly suppressed when transmission hubs are shown.
   const hubs = [];
@@ -3453,9 +3758,6 @@ export function setStaticPrimarySubs(map, primaryPayload) {
     const isBsp = row[2] === "bsp";
     const lat = Number(row[8]);
     const lon = Number(row[9]);
-    if (isBsp) {
-      bspById.set(Number(row[0]), { name: row[1], lon, lat });
-    }
     let dupHub = 0;
     if (isBsp && hubs.length) {
       for (const [hLat, hLon] of hubs) {
@@ -3494,71 +3796,7 @@ export function setStaticPrimarySubs(map, primaryPayload) {
     src.setData({ type: "FeatureCollection", features });
   }
 
-  // Generate slender translucent 66/33 kV primary feeder cones + outward pulse lines
-  const feederFeatures = [];
-  for (const row of primaryPayload.items) {
-    if (row[2] !== "primary") continue;
-    const primId = row[0];
-    const primName = row[1];
-    const kv = row[3];
-    const gspId = row[6];
-    const plat = Number(row[8]);
-    const plon = Number(row[9]);
-    const parentBspId = row[11] != null ? Number(row[11]) : null;
-
-    let upLon = null;
-    let upLat = null;
-    let upName = "";
-    let upKind = "gsp";
-    if (parentBspId != null && bspById.has(parentBspId)) {
-      const b = bspById.get(parentBspId);
-      upLon = b.lon;
-      upLat = b.lat;
-      upName = b.name;
-      upKind = "bsp";
-    } else if (gspId && rawGspById.has(gspId)) {
-      const g = rawGspById.get(gspId);
-      upLon = Number(g.lon);
-      upLat = Number(g.lat);
-      upName = g.name || gspId;
-      upKind = "gsp";
-    }
-    if (upLon == null || upLat == null) continue;
-
-    const cone = buildTaperedConeRing(upLon, upLat, plon, plat, 3.4, 0.22);
-    // Strict realistic urban cable cap (<= 4.0 km) and never draw cones across major estuaries
-    if (!cone || cone.distKm > 4.0 || crossesMajorEstuary(upLon, upLat, plon, plat)) continue;
-
-    const commonProps = {
-      primary_id: primId,
-      primary_name: primName,
-      kv,
-      upstream_name: upName,
-      upstream_kind: upKind,
-      dist_km: Number(cone.distKm.toFixed(1)),
-    };
-    feederFeatures.push({
-      type: "Feature",
-      geometry: { type: "Polygon", coordinates: [cone.ring] },
-      properties: { ...commonProps, kind: "primary_cone" },
-    });
-    feederFeatures.push({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [upLon, upLat],
-          [plon, plat],
-        ],
-      },
-      properties: { ...commonProps, kind: "primary_pulse" },
-    });
-  }
-
-  const feederSrc = map.getSource(PRIMARY_FEEDERS_SOURCE);
-  if (feederSrc) {
-    feederSrc.setData({ type: "FeatureCollection", features: feederFeatures });
-  }
+  rebuildPrimaryFeeders(map);
 }
 
 export function setSelectedPrimarySubOnMap(map, sub, parentGsp) {
@@ -3978,18 +4216,25 @@ export function setGridLayerVisibility(
   setVis(LAYER_132KV_DSO, kv132);
   setVis(LAYER_132KV_DSO_ANIM, kv132 && effectiveAnim);
   setVis(LAYER_132KV_BRIDGES, kv132);
+  setVis(LAYER_132KV_BRIDGES_CORE, kv132);
   setVis(LAYER_132KV_BRIDGES_ANIM, kv132 && effectiveAnim);
   const ugKvClauses = [];
   if (kv400) ugKvClauses.push([">=", ["get", "kv"], 380]);
   if (kv275) ugKvClauses.push(["all", [">=", ["get", "kv"], 250], ["<", ["get", "kv"], 380]]);
   if (kv132) ugKvClauses.push(["<", ["get", "kv"], 250]);
-  setVis(LAYER_UG_TX, ugKvClauses.length > 0);
-  if (gbActive && ugKvClauses.length > 0 && map.getLayer(LAYER_UG_TX)) {
-    map.setFilter(LAYER_UG_TX, [
+  const ugTxVisible = ugKvClauses.length > 0;
+  setVis(LAYER_UG_TX, ugTxVisible);
+  setVis(LAYER_UG_TX_CORE, ugTxVisible);
+  setVis(LAYER_UG_TX_ANIM, ugTxVisible && effectiveAnim);
+  if (gbActive && ugTxVisible) {
+    const ugFilter = [
       "all",
       ["==", ["get", "kind"], "underground_tx"],
       ugKvClauses.length === 1 ? ugKvClauses[0] : ["any", ...ugKvClauses],
-    ]);
+    ];
+    for (const lid of [LAYER_UG_TX, LAYER_UG_TX_CORE, LAYER_UG_TX_ANIM]) {
+      if (map.getLayer(lid)) map.setFilter(lid, ugFilter);
+    }
   }
   setVis(LAYER_UG_CONES, kv132);
   setVis(LAYER_UG_PULSES, kv132 && effectiveAnim);

@@ -23,7 +23,7 @@ const LON_STEP = (LON_MAX - LON_MIN) / (GRID_COLS - 1); // 1.5 deg
 
 const LAYER_SOLAR_CLOUD_ID = "weather-solar-cloud-webgl";
 const LAYER_WIND_STREAMS_ID = "weather-wind-streams-webgl";
-const BEFORE_GRID_LAYER_ID = "grid-132kv-dso";
+const BEFORE_GRID_LAYER_ID = "grid-132kv-ug-cones";
 
 // Streamline particle parameters (delicate, semi-opaque, low GPU cost)
 const PARTICLE_COUNT = 820;

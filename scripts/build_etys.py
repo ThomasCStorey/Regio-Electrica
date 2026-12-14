@@ -1735,15 +1735,18 @@ def build_132kv_traced_and_inferred(
             ):
                 d_tap, tx, ty, tkv = tap
                 ug_tx_count += 1
+                # GSP demand sinks receive power from the passing line; generation/transit sites tap out
+                coords_tap = (
+                    [[round(tx, 5), round(ty, 5)], [round(slon, 5), round(slat, 5)]]
+                    if sdata.get("is_gsp")
+                    else [[round(slon, 5), round(slat, 5)], [round(tx, 5), round(ty, 5)]]
+                )
                 inferred_features.append(
                     {
                         "type": "Feature",
                         "geometry": {
                             "type": "LineString",
-                            "coordinates": [
-                                [round(slon, 5), round(slat, 5)],
-                                [round(tx, 5), round(ty, 5)],
-                            ],
+                            "coordinates": coords_tap,
                         },
                         "properties": {
                             "id": f"ug-tx-tap-{sid}",
@@ -1758,7 +1761,9 @@ def build_132kv_traced_and_inferred(
                 )
                 continue
 
-            # Case B: connect via buried ETYS electrical circuit(s) to nearest neighbour (capped <= 12 km!)
+            # Case B: connect via buried ETYS electrical circuit(s) to nearest neighbour (up to 16 km),
+            # or fall back to wider passing-line tap (<= 6.5 km) / remote Highland ETYS peer (<= 28 km)
+            # so zero ETYS substations remain visually marooned on the map.
             peer_cands: list[tuple[float, int, str, dict[str, Any]]] = []
             seen_peers: set[str] = set()
             for c in sdata.get("circuits") or []:
@@ -1775,11 +1780,48 @@ def build_132kv_traced_and_inferred(
                 peer_cands.append((d_km, -ckv, pid, c))
 
             peer_cands.sort(key=lambda t: (t[0] > 12.0, t[0], t[1]))
+            # Prefer a nearby passing OSM line (<= 6.5 km) if closer than the nearest ETYS peer
+            wide_tap = _nearest_osm_point(
+                slon, slat, max_km=6.5, allowed_kvs=match_kvs
+            ) or _nearest_osm_point(slon, slat, max_km=6.0)
+            nearest_peer_d = peer_cands[0][0] if peer_cands else 999.0
+            if (
+                wide_tap is not None
+                and wide_tap[0] < min(nearest_peer_d, 6.5)
+                and not crosses_major_estuary(slon, slat, wide_tap[1], wide_tap[2])
+            ):
+                d_tap, tx, ty, tkv = wide_tap
+                ug_tx_count += 1
+                coords_tap = (
+                    [[round(tx, 5), round(ty, 5)], [round(slon, 5), round(slat, 5)]]
+                    if sdata.get("is_gsp")
+                    else [[round(slon, 5), round(slat, 5)], [round(tx, 5), round(ty, 5)]]
+                )
+                inferred_features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": coords_tap,
+                        },
+                        "properties": {
+                            "id": f"ug-tx-tap-{sid}",
+                            "kind": "underground_tx",
+                            "kv": tkv,
+                            "site_id": sid,
+                            "name": f"{sname} Underground Feeder",
+                            "dist_km": round(d_tap, 2),
+                            "note": f"Buried {tkv} kV cable tapping nearest OSM line ({d_tap:.1f} km)",
+                        },
+                    }
+                )
+                continue
+
             added_for_site = 0
             for d_km, _neg_kv, pid, c in peer_cands:
                 pdata = sites_by_id[pid]
                 plon, plat = float(pdata["lon"]), float(pdata["lat"])
-                if d_km > 12.0 and (added_for_site > 0 or d_km > 16.0):
+                if d_km > 12.0 and (added_for_site > 0 or d_km > 32.0):
                     continue
                 if crosses_major_estuary(slon, slat, plon, plat):
                     continue
@@ -1812,6 +1854,7 @@ def build_132kv_traced_and_inferred(
                             "site_id": sid,
                             "peer_id": pid,
                             "edge_id": c.get("edge_id"),
+                            "sign": int(c.get("sign") or 1),
                             "name": f"{sname} ↔ {pname}",
                             "dist_km": round(d_km, 1),
                             "note": f"ETYS {ckv} kV underground/unmapped circuit ({n_ckt}× ckt · buried route not in OSM)",
@@ -1837,10 +1880,12 @@ def build_132kv_traced_and_inferred(
             if near_etys:
                 continue
             gname = str(g.get("name") or gid)
-            # Tap to nearest passing 132 kV (or any HV) OSM line within 3.5 km without crossing an estuary
-            tap = _nearest_osm_point(
-                glon, glat, max_km=2.5, allowed_kvs={132}
-            ) or _nearest_osm_point(glon, glat, max_km=3.5)
+            # Tap to nearest passing 132 kV (or any HV) OSM line within 6.5 km without crossing an estuary
+            tap = (
+                _nearest_osm_point(glon, glat, max_km=2.5, allowed_kvs={132})
+                or _nearest_osm_point(glon, glat, max_km=6.5, allowed_kvs={132})
+                or _nearest_osm_point(glon, glat, max_km=6.5)
+            )
             if tap is not None and not crosses_major_estuary(
                 glon, glat, tap[1], tap[2]
             ):
@@ -1852,8 +1897,8 @@ def build_132kv_traced_and_inferred(
                         "geometry": {
                             "type": "LineString",
                             "coordinates": [
-                                [round(glon, 5), round(glat, 5)],
                                 [round(tx, 5), round(ty, 5)],
+                                [round(glon, 5), round(glat, 5)],
                             ],
                         },
                         "properties": {
@@ -1867,6 +1912,78 @@ def build_132kv_traced_and_inferred(
                         },
                     }
                 )
+
+        # (c) Marooned onshore 132 kV BSPs (> 0.30 km from any OSM line and not already given an underground cone)
+        cone_bsp_ids = {
+            f["properties"].get("bsp_id")
+            for f in inferred_features
+            if f["properties"].get("kind") == "underground_pulse"
+        }
+        for row in prim_items:
+            if len(row) < 10 or row[2] != "bsp":
+                continue
+            bsp_id, bsp_name, _, _, _, _, gid, _, blat, blon = row[:10]
+            if bsp_id in cone_bsp_ids:
+                continue
+            bn_low = str(bsp_name or "").lower()
+            if any(tok in bn_low for tok in ("offshore", "owf", "osp", "otm", "robin riggs")):
+                continue
+            if _nearest_osm_point(float(blon), float(blat), max_km=0.30) is not None:
+                continue
+            # Prefer tapping a nearby passing 132 kV line (<= 5.5 km), else link from parent GSP (<= 14 km)
+            tap_b = _nearest_osm_point(float(blon), float(blat), max_km=5.5, allowed_kvs={132})
+            if tap_b is not None and not crosses_major_estuary(float(blon), float(blat), tap_b[1], tap_b[2]):
+                d_tap, tx, ty, tkv = tap_b
+                ug_tx_count += 1
+                inferred_features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [round(tx, 5), round(ty, 5)],
+                                [round(float(blon), 5), round(float(blat), 5)],
+                            ],
+                        },
+                        "properties": {
+                            "id": f"ug-tx-bsp-{bsp_id}",
+                            "kind": "underground_tx",
+                            "kv": 132,
+                            "gsp_id": gid or "",
+                            "name": f"{bsp_name} 132 kV Underground Feeder",
+                            "dist_km": round(d_tap, 2),
+                            "note": f"Buried 132 kV BSP cable tapping passing 132 kV circuit ({d_tap:.1f} km)",
+                        },
+                    }
+                )
+                continue
+            if gid and gid in gsp_by_id:
+                parent = gsp_by_id[gid]
+                glat, glon = float(parent["lat"]), float(parent["lon"])
+                d_gsp = haversine_km(glat, glon, float(blat), float(blon))
+                if 0.30 < d_gsp <= 14.0 and not crosses_major_estuary(glon, glat, float(blon), float(blat)):
+                    ug_tx_count += 1
+                    inferred_features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": [
+                                    [round(glon, 5), round(glat, 5)],
+                                    [round(float(blon), 5), round(float(blat), 5)],
+                                ],
+                            },
+                            "properties": {
+                                "id": f"ug-tx-bsp-{bsp_id}",
+                                "kind": "underground_tx",
+                                "kv": 132,
+                                "gsp_id": gid,
+                                "name": f"{parent['name']} → {bsp_name} (132 kV Cable)",
+                                "dist_km": round(d_gsp, 2),
+                                "note": f"Buried 132 kV BSP feeder from {parent['name']} GSP ({d_gsp:.1f} km)",
+                            },
+                        }
+                    )
 
     inferred_geojson = {
         "type": "FeatureCollection",
