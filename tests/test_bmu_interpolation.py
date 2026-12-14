@@ -12,6 +12,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.fetch_grid import (  # noqa: E402
+    REMIT_CAUSE_LABELS,
     aggregate_stations,
     allocate_gsp_demand,
     apply_section_fallback,
@@ -19,6 +20,7 @@ from scripts.fetch_grid import (  # noqa: E402
     classify_neso_warnings,
     compute_bmu_outputs,
     downsample_frequency_trace,
+    enrich_dso_regions,
     process_remit_outages,
     solve_dc_power_flow,
     update_rolling_history,
@@ -422,6 +424,107 @@ class BMUInterpolationTests(unittest.TestCase):
         )
         self.assertLess(flows_rev["0"], 0.0)
         self.assertLess(flows_rev["1"], 0.0)
+
+    def test_pn_boalf_ngc_unification_and_boalf_only_fpn_zero(self) -> None:
+        pn = [
+            {
+                "bmUnit": "T_DRAXX-1",
+                "nationalGridBmUnit": "DRAXX-1",
+                "timeFrom": "2026-12-02T14:30:00Z",
+                "timeTo": "2026-12-02T15:00:00Z",
+                "levelFrom": 500,
+                "levelTo": 500,
+            }
+        ]
+        # BOALF omits bmUnit and supplies only nationalGridBmUnit, plus a BOALF-only unit
+        boalf = [
+            {
+                "nationalGridBmUnit": "DRAXX-1",
+                "acceptanceNumber": 501,
+                "timeFrom": "2026-12-02T14:30:00Z",
+                "timeTo": "2026-12-02T15:00:00Z",
+                "levelFrom": 320,
+                "levelTo": 320,
+                "soFlag": False,
+            },
+            {
+                "bmUnit": "T_PEAK-1",
+                "nationalGridBmUnit": "PEAK-1",
+                "acceptanceNumber": 601,
+                "timeFrom": "2026-12-02T14:30:00Z",
+                "timeTo": "2026-12-02T15:00:00Z",
+                "levelFrom": 150,
+                "levelTo": 150,
+                "soFlag": False,
+            },
+        ]
+        target = datetime(2026, 12, 2, 14, 45, 0, tzinfo=timezone.utc)
+        out = compute_bmu_outputs(pn, boalf, target)
+        # DRAXX-1 must merge into T_DRAXX-1 (no duplicate DRAXX-1 key)
+        self.assertIn("T_DRAXX-1", out)
+        self.assertNotIn("DRAXX-1", out)
+        self.assertAlmostEqual(out["T_DRAXX-1"]["fpn_mw"], 500.0)
+        self.assertAlmostEqual(out["T_DRAXX-1"]["mw"], 320.0)
+        self.assertTrue(out["T_DRAXX-1"]["boalf_active"])
+        # BOALF-only unit must have fpn_mw == 0.0 (not equal to mw)
+        self.assertIn("T_PEAK-1", out)
+        self.assertAlmostEqual(out["T_PEAK-1"]["fpn_mw"], 0.0)
+        self.assertAlmostEqual(out["T_PEAK-1"]["mw"], 150.0)
+
+    def test_enrich_dso_regions_no_station_double_count_and_remit_labels(self) -> None:
+        # ENTSO-E REMIT cause codes B19 / B20
+        self.assertEqual(REMIT_CAUSE_LABELS["B19"], "Planned maintenance")
+        self.assertEqual(REMIT_CAUSE_LABELS["B20"], "Shutdown")
+
+        # Cancellation notice must not trigger active warning level
+        now = datetime(2026, 12, 2, 17, 30, 0, tzinfo=timezone.utc)
+        cancelled = [
+            {
+                "publishTime": "2026-12-02T17:15:00Z",
+                "warningType": "SYSTEM WARNING",
+                "warningText": "Electricity Margin Notice has been cancelled and withdrawn",
+            }
+        ]
+        self.assertEqual(classify_neso_warnings(cancelled, now)["level"], 0)
+
+        # Mapped E_* station must NOT be double-counted in embedded_export_mw
+        dno_carbon = {"13": {"region_id": 13, "shortname": "London"}}
+        stations_live = [
+            {
+                "id": "london-chp",
+                "dno_region_id": 13,
+                "mw": 100.0,
+                "bmus": [{"bmu_id": "E_LOND-1", "mw": 100.0}],
+            }
+        ]
+        bmu_outputs = {
+            "2__C_SUP1": {"mw": -200.0, "ngc_id": "SUP1"},
+            "E_LOND-1": {"mw": 100.0, "ngc_id": "LOND-1"},
+            "E_UNMAPPED-1": {"mw": 40.0, "ngc_id": "UNMAPPED-1"},
+        }
+        registry = {
+            "bmu_to_gsp": {
+                "2__C_SUP1": "_C",
+                "E_LOND-1": "_C",
+                "E_UNMAPPED-1": "_C",
+            },
+            "bmu_to_station": {
+                "E_LOND-1": "london-chp",
+                "LOND-1": "london-chp",
+            },
+        }
+        enriched = enrich_dso_regions(
+            dno_carbon,
+            bmu_outputs,
+            registry["bmu_to_gsp"],
+            stations_live,
+            total_gb_supply_mw=200.0,
+            mapped_station_bmus=set(registry["bmu_to_station"].keys()),
+        )
+        r13 = enriched["13"]
+        self.assertAlmostEqual(r13["tx_generation_mw"], 100.0)
+        # Only E_UNMAPPED-1 (40 MW) counts as embedded_export_mw; E_LOND-1 is already in tx_generation_mw
+        self.assertAlmostEqual(r13["embedded_export_mw"], 40.0)
 
 
 if __name__ == "__main__":

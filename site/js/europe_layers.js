@@ -30,12 +30,13 @@ const EU_STATION_FUEL_COLORS = {
   nuclear: "#a855f7",
   wind: "#22c55e",
   solar: "#facc15",
-  hydro: "#38bdf8",
-  gas: "#fb923c",
-  coal: "#78716c",
+  hydro: "#06b6d4",
+  geothermal: "#ec4899",
+  gas: "#f97316",
+  coal: "#64748b",
   biomass: "#84cc16",
-  oil: "#f43f5e",
-  other: "#94a3b8",
+  oil: "#94a3b8",
+  other: "#cbd5e1",
 };
 
 const EU_DASH_SEQUENCE = [
@@ -76,9 +77,40 @@ let euAnimFrameId = null;
 let lastEuStep = -1;
 
 function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = String(text ?? "");
-  return div.innerHTML;
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatSignedEur(val, decimals = 0) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return "—";
+  return `${n < 0 ? "−" : ""}€${Math.abs(n).toFixed(decimals)}`;
+}
+
+function createEuFlowArrowImage(color = "#38bdf8", size = 24) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const s = size / 24;
+  ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.moveTo(5 * s, 4 * s);
+  ctx.lineTo(19 * s, 12 * s);
+  ctx.lineTo(5 * s, 20 * s);
+  ctx.lineTo(9.5 * s, 12 * s);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, 1.5 * s);
+  ctx.strokeStyle = "#0b0f17";
+  ctx.stroke();
+  const imgData = ctx.getImageData(0, 0, size, size);
+  return { width: size, height: size, data: new Uint8Array(imgData.data.buffer) };
 }
 
 function getEuFillColorExpr(mode) {
@@ -136,10 +168,15 @@ function getEuFillColorExpr(mode) {
 
 function startEuAnimationLoop(map) {
   if (euAnimFrameId !== null) return;
+  if (!currentEuActive || !currentEuAnimate || !euInitialized) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   function tick(ts) {
-    if (!document.hidden && currentEuActive && currentEuAnimate && euInitialized) {
+    if (!currentEuActive || !currentEuAnimate || !euInitialized) {
+      euAnimFrameId = null;
+      return;
+    }
+    if (!document.hidden) {
       const step = Math.floor(ts / 85) % EU_DASH_SEQUENCE.length;
       if (step !== lastEuStep) {
         lastEuStep = step;
@@ -153,6 +190,13 @@ function startEuAnimationLoop(map) {
   euAnimFrameId = requestAnimationFrame(tick);
 }
 
+function stopEuAnimationLoop() {
+  if (euAnimFrameId !== null) {
+    cancelAnimationFrame(euAnimFrameId);
+    euAnimFrameId = null;
+  }
+}
+
 export function getEuropeZoneCenter(zoneId) {
   return zoneCenters.get(zoneId) || null;
 }
@@ -163,6 +207,10 @@ export function getEuropeStationById(stationId) {
 
 export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSelection }) {
   if (euInitialized) return;
+
+  if (!map.hasImage("flow-arrow-import")) {
+    map.addImage("flow-arrow-import", createEuFlowArrowImage("#38bdf8"));
+  }
 
   map.addSource(EU_ZONES_SOURCE, {
     type: "geojson",
@@ -379,6 +427,7 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
         "wind", EU_STATION_FUEL_COLORS.wind,
         "solar", EU_STATION_FUEL_COLORS.solar,
         "hydro", EU_STATION_FUEL_COLORS.hydro,
+        "geothermal", EU_STATION_FUEL_COLORS.geothermal,
         "gas", EU_STATION_FUEL_COLORS.gas,
         "coal", EU_STATION_FUEL_COLORS.coal,
         "biomass", EU_STATION_FUEL_COLORS.biomass,
@@ -497,6 +546,11 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
     if (!feat) return;
     const p = feat.properties || {};
     const title = p.name || `${String(p.from_cc || "").toUpperCase()} ↔ ${String(p.to_cc || "").toUpperCase()} Interconnector`;
+    const isMetered = Boolean(p.is_metered);
+    const mwBadge = isMetered ? `${Math.round(Number(p.abs_mw || 0)).toLocaleString("en-GB")} MW (Idle)` : "Unmetered";
+    const subTxt = isMetered
+      ? "Metered HVDC interconnector currently idle / near 0 MW"
+      : "Active grid link (live flow not published in Energy-Charts CBPF)";
     euHoverPopup
       .setLngLat(e.lngLat)
       .setHTML(
@@ -504,9 +558,9 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
          <div class="popup-meta">
            <span class="fuel-swatch" style="background:#c084fc"></span>
            <span>Subsea Interconnector</span>
-           <span class="popup-mw">Unmetered</span>
+           <span class="popup-mw">${escapeHtml(mwBadge)}</span>
          </div>
-         <div class="popup-sub">Active grid link (live flow not published in Energy-Charts CBPF)</div>`
+         <div class="popup-sub">${escapeHtml(subTxt)}</div>`
       )
       .addTo(map);
   });
@@ -561,7 +615,7 @@ export function initEuropeLayers(map, { onSelectZone, onSelectStation, onClearSe
     if (!feat) return;
     const p = feat.properties || {};
     const priceStr =
-      p.price_eur_mwh != null ? `€${Number(p.price_eur_mwh).toFixed(0)}/MWh` : "Price n/a";
+      p.price_eur_mwh != null ? `${formatSignedEur(p.price_eur_mwh, 0)}/MWh` : "Price n/a";
     const carbonStr =
       p.carbon_gco2_kwh != null ? `${Math.round(p.carbon_gco2_kwh)} gCO₂/kWh` : "Carbon n/a";
     const genStr =
@@ -675,7 +729,7 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
     if (Array.isArray(props.center) && props.center.length === 2) {
       let labelText = props.zone_id;
       if (mode === "price" && price != null) {
-        labelText = `€${Math.round(price)}`;
+        labelText = formatSignedEur(Math.round(price), 0);
       } else if (mode === "carbon" && carbon != null) {
         labelText = `${Math.round(carbon)}g`;
       } else if (mode === "balance" && bal != null) {
@@ -696,7 +750,8 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
   const enrichedBorders = [];
   for (const feat of rawBorderFeatures) {
     const props = feat.properties || {};
-    const rawMw = Number(bordersMap[props.id] ?? 0);
+    const isMetered = props.id != null && Object.prototype.hasOwnProperty.call(bordersMap, props.id);
+    const rawMw = isMetered ? Number(bordersMap[props.id] ?? 0) : 0;
     const absMw = Math.abs(rawMw);
     const coords = feat.geometry?.coordinates || [];
     const orientedCoords = rawMw < 0 ? [...coords].reverse() : coords;
@@ -708,6 +763,7 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
       geometry: { type: "LineString", coordinates: orientedCoords },
       properties: {
         ...props,
+        is_metered: isMetered ? 1 : 0,
         flow_mw: rawMw,
         abs_mw: absMw,
         flow_from: flowFrom,
@@ -739,7 +795,9 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
       const liveByFuel = {};
       for (const f of cData.fuels || []) {
         const fk = String(f.fuel || "").toLowerCase();
-        liveByFuel[fk] = (liveByFuel[fk] || 0) + Number(f.mw || 0);
+        // WRI GPPD classifies both hard-coal and lignite power plants as "coal"
+        const mappedFk = fk === "lignite" ? "coal" : fk;
+        liveByFuel[mappedFk] = (liveByFuel[mappedFk] || 0) + Number(f.mw || 0);
       }
       for (const [fk, fleetMw] of Object.entries(capByFuel)) {
         if (fleetMw > 0 && liveByFuel[fk] != null) {
@@ -751,9 +809,10 @@ export function updateEuropeLiveData(map, europeLive, mode = "price") {
 
     for (const row of rawEuStationsPayload.items) {
       const [id, name, cc, fuel, capMw, lat, lon, year, owner] = row;
-      const cf = cfLookup.has(`${cc}:${fuel}`) ? cfLookup.get(`${cc}:${fuel}`) : null;
+      const lookupCc = cc === "LU" ? "DE" : cc;
+      const cf = cfLookup.has(`${lookupCc}:${fuel}`) ? cfLookup.get(`${lookupCc}:${fuel}`) : null;
       const estMw = cf != null ? Math.round(Number(capMw) * cf * 10) / 10 : null;
-      const cfPct = cf != null ? Math.round(cf * 100) : 50;
+      const cfPct = cf != null ? Math.round(cf * 100) : 15;
       const stObj = {
         id,
         name,
@@ -821,10 +880,17 @@ export function setEuropeLayerState(
   setVis(LAYER_EU_BORDERS_UNMETERED, active && showBorders);
   setVis(LAYER_EU_BORDERS_GLOW, active && showBorders);
   setVis(LAYER_EU_BORDERS_LINE, active && showBorders);
-  setVis(LAYER_EU_BORDERS_ANIM, active && showBorders && animateFlows);
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setVis(LAYER_EU_BORDERS_ANIM, active && showBorders && animateFlows && !reducedMotion);
   setVis(LAYER_EU_BORDERS_ARROWS, active && showBorders);
   setVis(LAYER_EU_STATIONS, active && showStations);
   setVis(LAYER_EU_STATIONS_SELECTED, active && showStations);
+
+  if (active && animateFlows && !reducedMotion) {
+    startEuAnimationLoop(map);
+  } else {
+    stopEuAnimationLoop();
+  }
 
   if (active && map.getLayer(LAYER_EU_ZONES_FILL)) {
     map.setPaintProperty(LAYER_EU_ZONES_FILL, "fill-color", getEuFillColorExpr(mode));

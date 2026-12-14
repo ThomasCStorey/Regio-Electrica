@@ -7,8 +7,8 @@
     "manual_overrides": "data/manual_bmu_overrides.json"
   },
   "stats": {
-    "station_count": 264,
-    "bmu_lookup_count": 1061,
+    "station_count": 265,
+    "bmu_lookup_count": 1071,
     "gsp_bmu_lookup_count": 1208
   },
   "stations": {
@@ -491,14 +491,18 @@
       "fuel": "BESS",
       "lat": 57.532,
       "lon": -2.976,
-      "capacity_mw": 200.0,
+      "capacity_mw": 300,
       "bmus": [
-        "T_BLWNB-1",
-        "T_BLWNB-2"
+        "T_BLHLB-1",
+        "T_BLHLB-2",
+        "T_BLHLB-3",
+        "T_BLHLB-4"
       ],
       "ngc_bmus": [
-        "BLWNB-1",
-        "BLWNB-2"
+        "BLHLB-1",
+        "BLHLB-2",
+        "BLHLB-3",
+        "BLHLB-4"
       ],
       "dno_region_id": 1
     },
@@ -1338,7 +1342,7 @@
         "DBAWO-3",
         "DBAWO-4"
       ],
-      "dno_region_id": 10
+      "dno_region_id": 5
     },
     "dogger-bank-b": {
       "id": "dogger-bank-b",
@@ -2445,7 +2449,7 @@
         "HOWBO-2",
         "HOWBO-3"
       ],
-      "dno_region_id": 10
+      "dno_region_id": 5
     },
     "humber-offshore-wind-farm": {
       "id": "humber-offshore-wind-farm",
@@ -2502,12 +2506,14 @@
       "fuel": "CCGT",
       "lat": 53.6365,
       "lon": -0.236,
-      "capacity_mw": 1283.0,
+      "capacity_mw": 1283,
       "bmus": [
-        "T_HUMR-1"
+        "T_HUMR-1",
+        "T_HUMR-2"
       ],
       "ngc_bmus": [
-        "HUMR-1"
+        "HUMR-1",
+        "HUMR-2"
       ],
       "dno_region_id": 5
     },
@@ -4046,6 +4052,23 @@
       ],
       "dno_region_id": 5
     },
+    "thornton-bess": {
+      "id": "thornton-bess",
+      "name": "Thornton Greener Grid Park BESS",
+      "fuel": "BESS",
+      "lat": 53.9004,
+      "lon": -0.8222,
+      "capacity_mw": 200,
+      "bmus": [
+        "T_BLWNB-1",
+        "T_BLWNB-2"
+      ],
+      "ngc_bmus": [
+        "BLWNB-1",
+        "BLWNB-2"
+      ],
+      "dno_region_id": 5
+    },
     "thurrock-bess": {
       "id": "thurrock-bess",
       "name": "Thurrock Storage BESS",
@@ -4187,7 +4210,7 @@
         "TKNEW-1",
         "TKNWW-1"
       ],
-      "dno_region_id": 10
+      "dno_region_id": 9
     },
     "tullo": {
       "id": "tullo",
@@ -4540,11 +4563,15 @@
     "BEINW-1": "beinneun-wind-farm",
     "BETHW-1": "beinn-tharsuinn",
     "BHLAW-1": "bhlaraidh-windfarm-1",
+    "BLHLB-1": "blackhillock-bess",
+    "BLHLB-2": "blackhillock-bess",
+    "BLHLB-3": "blackhillock-bess",
+    "BLHLB-4": "blackhillock-bess",
     "BLKWW-1": "blackcraig-windfarm",
     "BLLA-1": "black-law-wind-farm",
     "BLLA-2": "black-law-wind-farm",
-    "BLWNB-1": "blackhillock-bess",
-    "BLWNB-2": "blackhillock-bess",
+    "BLWNB-1": "thornton-bess",
+    "BLWNB-2": "thornton-bess",
     "BNWKW-1": "burn-of-whilk-windfarm",
     "BOWLW-1": "barrow-offshore-windfarm",
     "BRBEO-1": "burbo-bank-offshore-windfarm",
@@ -4883,6 +4910,7 @@
     "HRTL-1": "hartlepool",
     "HRTL-2": "hartlepool",
     "HUMR-1": "immingham-chp",
+    "HUMR-2": "immingham-chp",
     "HUNB-7": "hunterston-generator",
     "HUNB-8": "hunterston-generator",
     "HYWDW-1": "hywind-generator-1",
@@ -5111,11 +5139,15 @@
     "T_BEATO-4": "beatrice",
     "T_BEINW-1": "beinneun-wind-farm",
     "T_BHLAW-1": "bhlaraidh-windfarm-1",
+    "T_BLHLB-1": "blackhillock-bess",
+    "T_BLHLB-2": "blackhillock-bess",
+    "T_BLHLB-3": "blackhillock-bess",
+    "T_BLHLB-4": "blackhillock-bess",
     "T_BLKWW-1": "blackcraig-windfarm",
     "T_BLLA-1": "black-law-wind-farm",
     "T_BLLA-2": "black-law-wind-farm",
-    "T_BLWNB-1": "blackhillock-bess",
-    "T_BLWNB-2": "blackhillock-bess",
+    "T_BLWNB-1": "thornton-bess",
+    "T_BLWNB-2": "thornton-bess",
     "T_BOWLW-1": "barrow-offshore-windfarm",
     "T_BRBEO-1": "burbo-bank-offshore-windfarm",
     "T_BRWE-1": "bradwell",
@@ -5324,6 +5356,7 @@
     "T_HRTL-1": "hartlepool",
     "T_HRTL-2": "hartlepool",
     "T_HUMR-1": "immingham-chp",
+    "T_HUMR-2": "immingham-chp",
     "T_HUNB-7": "hunterston-generator",
     "T_HUNB-8": "hunterston-generator",
     "T_INDQ-1": "indian-queens",

@@ -139,10 +139,21 @@
       "fuel": "BESS",
       "lat": 57.532,
       "lon": -2.976,
+      "capacity_mw": 300,
+      "bmus": ["T_BLHLB-1", "T_BLHLB-2", "T_BLHLB-3", "T_BLHLB-4"],
+      "ngc_bmus": ["BLHLB-1", "BLHLB-2", "BLHLB-3", "BLHLB-4"],
+      "notes": "Zenobe transmission-connected battery storage at Blackhillock, Moray, Scotland"
+    },
+    {
+      "id": "thornton-bess",
+      "name": "Thornton Greener Grid Park BESS",
+      "fuel": "BESS",
+      "lat": 53.9004,
+      "lon": -0.8222,
       "capacity_mw": 200,
       "bmus": ["T_BLWNB-1", "T_BLWNB-2"],
       "ngc_bmus": ["BLWNB-1", "BLWNB-2"],
-      "notes": "Transmission-connected battery storage in Moray, Scotland"
+      "notes": "Statkraft transmission-connected battery storage at Thornton 400 kV substation, East Yorkshire"
     },
     {
       "id": "hams-hall-bess",
@@ -184,8 +195,8 @@
       "lat": 53.6365,
       "lon": -0.236,
       "capacity_mw": 1283,
-      "bmus": ["T_HUMR-1"],
-      "ngc_bmus": ["HUMR-1"],
+      "bmus": ["T_HUMR-1", "T_HUMR-2"],
+      "ngc_bmus": ["HUMR-1", "HUMR-2"],
       "notes": "VPI Immingham CHP on south bank of Humber (fixes broken 0.0 lon upstream coordinate)"
     }
   ]

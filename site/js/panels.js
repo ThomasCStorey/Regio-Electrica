@@ -44,9 +44,38 @@ export function formatUtcStamp(isoString) {
 }
 
 function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = String(text ?? "");
-  return div.innerHTML;
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatCoords(lat, lon) {
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return "—";
+  const ns = la >= 0 ? "N" : "S";
+  const ew = lo >= 0 ? "E" : "W";
+  return `${Math.abs(la).toFixed(4)}°${ns}, ${Math.abs(lo).toFixed(4)}°${ew}`;
+}
+
+function formatSignedCurrency(val, sym, decimals = 0) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return "—";
+  return `${num < 0 ? "−" : ""}${sym}${Math.abs(num).toFixed(decimals)}`;
+}
+
+function bindActivate(el, handler) {
+  if (!el) return;
+  el.addEventListener("click", handler);
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handler(e);
+    }
+  });
 }
 
 function buildFrequencySparklineSvg(trace, strokeColor) {
@@ -56,7 +85,10 @@ function buildFrequencySparklineSvg(trace, strokeColor) {
   const w = 96;
   const h = 24;
   const padY = 2;
-  const values = trace.map((p) => Number(p.hz)).filter((v) => !Number.isNaN(v));
+  const values = trace
+    .filter((p) => p != null && p.hz != null && p.hz !== "")
+    .map((p) => Number(p.hz))
+    .filter((v) => Number.isFinite(v));
   if (values.length < 2) return "";
 
   const minHz = Math.min(49.88, ...values);
@@ -221,21 +253,32 @@ function buildHistorySparklineHtml(historyData) {
   const minMw = 0;
   const span = maxMw - minMw || 1;
 
+  const timesMs = valid.map((p) => (p.t ? Date.parse(p.t) : NaN));
+  const hasAllTimes = timesMs.every((t) => Number.isFinite(t));
+  const minMs = hasAllTimes ? Math.min(...timesMs) : 0;
+  const maxMs = hasAllTimes ? Math.max(...timesMs) : 0;
+  const timeSpanMs = maxMs - minMs;
+
   const xStep = w / (valid.length - 1);
+  const xFor = (i) =>
+    hasAllTimes && timeSpanMs > 0
+      ? ((timesMs[i] - minMs) / timeSpanMs) * w
+      : i * xStep;
   const yFor = (mw) => padY + ((maxMw - mw) / span) * (h - padY * 2);
+  const yZero = yFor(0).toFixed(1);
 
   const demandLine = demandVals
-    .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
+    .map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`)
     .join(" ");
-  const demandArea = `0,${h} ${demandLine} ${w},${h}`;
+  const demandArea = `${xFor(0).toFixed(1)},${yZero} ${demandLine} ${xFor(valid.length - 1).toFixed(1)},${yZero}`;
   const windLine = windVals
-    .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
+    .map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`)
     .join(" ");
-  const windArea = `0,${h} ${windLine} ${w},${h}`;
+  const windArea = `${xFor(0).toFixed(1)},${yZero} ${windLine} ${xFor(valid.length - 1).toFixed(1)},${yZero}`;
   const solarLine = solarVals
-    .map((v, i) => `${(i * xStep).toFixed(1)},${yFor(v).toFixed(1)}`)
+    .map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`)
     .join(" ");
-  const solarArea = `0,${h} ${solarLine} ${w},${h}`;
+  const solarArea = `${xFor(0).toFixed(1)},${yZero} ${solarLine} ${xFor(valid.length - 1).toFixed(1)},${yZero}`;
 
   const peakDemGw = (Math.max(...demandVals) / 1000).toFixed(1);
   const minDemGw = (Math.min(...demandVals) / 1000).toFixed(1);
@@ -417,9 +460,9 @@ export function renderLeftPanel(
 
   let b6Html = "";
   if (b6 && b6.flow_mw != null && b6.limit_mw != null) {
-    const pct = Number(b6.utilization_pct || 0);
-    const sevClass = pct >= 90 ? "high" : pct >= 75 ? "medium" : "normal";
-    const fillPct = Math.min(100, pct);
+    const pct = Number(b6.forecast_pct ?? b6.utilization_pct ?? 0);
+    const sevClass = b6.is_over_limit || pct >= 90 ? "high" : pct >= 75 ? "medium" : "normal";
+    const fillPct = Math.min(100, Math.max(0, pct));
     b6Html = `
       <div class="b6-strip clickable" id="focus-b6-btn" role="button" tabindex="0" title="Click to pan to B6 Scotland–England boundary">
         <div class="b6-top">
@@ -499,6 +542,9 @@ export function renderLeftPanel(
       </div>
     `;
   }
+
+  const prevPinchOpen = Boolean(panelBodyEl.querySelector(".pinch-details")?.open);
+  const prevScrollTop = panelBodyEl.scrollTop;
 
   panelBodyEl.innerHTML = `
     <section class="kpi-grid" aria-label="Grid summary">
@@ -662,17 +708,16 @@ export function renderLeftPanel(
     ${buildPinchAndFlopCardHtml(data.pinch_points, data.flop_transfers)}
   `;
 
+  const newPinchDetails = panelBodyEl.querySelector(".pinch-details");
+  if (newPinchDetails && prevPinchOpen) {
+    newPinchDetails.open = true;
+  }
+  panelBodyEl.scrollTop = prevScrollTop;
+
   panelBodyEl.querySelectorAll("[data-fuel-filter]").forEach((rowEl) => {
-    const trigger = () => {
+    bindActivate(rowEl, () => {
       const fuel = rowEl.getAttribute("data-fuel-filter");
       onToggleFuel?.(fuel);
-    };
-    rowEl.addEventListener("click", trigger);
-    rowEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        trigger();
-      }
     });
   });
 
@@ -683,38 +728,24 @@ export function renderLeftPanel(
     });
   });
 
-  panelBodyEl.querySelector("#focus-b6-btn")?.addEventListener("click", () => {
+  bindActivate(panelBodyEl.querySelector("#focus-b6-btn"), () => {
     onFocusBoundary?.("B6");
   });
 
   panelBodyEl.querySelectorAll("[data-ic-focus]").forEach((rowEl) => {
-    const trigger = () => {
+    bindActivate(rowEl, () => {
       const code = rowEl.getAttribute("data-ic-focus");
       onFocusInterconnector?.(code);
-    };
-    rowEl.addEventListener("click", trigger);
-    rowEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        trigger();
-      }
     });
   });
 
   panelBodyEl.querySelectorAll("[data-corridor-focus]").forEach((rowEl) => {
-    const trigger = () => {
+    bindActivate(rowEl, () => {
       const lat = Number(rowEl.getAttribute("data-lat"));
       const lon = Number(rowEl.getAttribute("data-lon"));
       const siteId = rowEl.getAttribute("data-site-id") || null;
       if (Number.isFinite(lat) && Number.isFinite(lon)) {
         onFocusCorridor?.({ lat, lon, siteId });
-      }
-    };
-    rowEl.addEventListener("click", trigger);
-    rowEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        trigger();
       }
     });
   });
@@ -736,8 +767,11 @@ export function renderLeftPanel(
   const clearBtn = panelBodyEl.querySelector("#clear-fuel-filter");
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
-      onToggleFuel?.(null);
-      onToggleSpecialFilter?.(null);
+      if (activeFuel) {
+        onToggleFuel?.(null);
+      } else if (specialFilter) {
+        onToggleSpecialFilter?.(null);
+      }
     });
   }
 
@@ -766,9 +800,11 @@ export function renderStationDrawer(
   const fpnMw = Number(station.fpn_mw) || 0;
   const deltaMw = Math.round((mw - fpnMw) * 10) / 10;
   const capMw = station.capacity_mw;
+  const capFactorNum =
+    station.capacity_factor != null ? Number(station.capacity_factor) : null;
   const capFactorPct =
-    station.capacity_factor != null
-      ? `${(Number(station.capacity_factor) * 100).toFixed(1)}%`
+    capFactorNum != null && Number.isFinite(capFactorNum)
+      ? `${capFactorNum < 0 ? "−" : ""}${Math.abs(capFactorNum * 100).toFixed(1)}%`
       : "—";
 
   const isStorage = station.fuel === "BESS" || station.fuel === "PS";
@@ -941,7 +977,11 @@ export function renderStationDrawer(
                       : gridConnection.target_kind === "bsp"
                         ? "sub-bsp-swatch"
                         : "fuel-swatch"
-                  }" style="${gridConnection.target_kind === "etys" ? "background:#38bdf8" : ""}"></span>
+                  }" style="${
+                    gridConnection.target_kind !== "gsp" && gridConnection.target_kind !== "bsp"
+                      ? `background:${Number(gridConnection.target_kv || 0) >= 400 ? "#38bdf8" : Number(gridConnection.target_kv || 0) >= 275 ? "#818cf8" : "#2dd4bf"}`
+                      : ""
+                  }"></span>
                   <span>${mw < -0.5 ? "←" : "→"} ${escapeHtml(gridConnection.target_name || "Connected Substation")}</span>
                 </div>
                 <div class="fuel-metrics">
@@ -968,7 +1008,7 @@ export function renderStationDrawer(
       }
 
       <div class="drawer-coords">
-        Location: ${Number(station.lat).toFixed(4)}°N, ${Number(station.lon).toFixed(4)}°E
+        Location: ${formatCoords(station.lat, station.lon)}
       </div>
     </div>
   `;
@@ -977,11 +1017,9 @@ export function renderStationDrawer(
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
 
-  drawerContentEl
-    .querySelector("#station-open-grid-btn")
-    ?.addEventListener("click", () => {
-      if (gridConnection) onSelectGridConnection?.(gridConnection);
-    });
+  bindActivate(drawerContentEl.querySelector("#station-open-grid-btn"), () => {
+    if (gridConnection) onSelectGridConnection?.(gridConnection);
+  });
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
@@ -1012,12 +1050,23 @@ export function renderDsoDrawer(
   const bmDem = Number(dsoData.bm_demand_mw || 0);
   const txGen = Number(dsoData.tx_generation_mw || 0);
   const embExp = Number(dsoData.embedded_export_mw || 0);
-  const netBal = Number(dsoData.net_balance_mw || 0);
+  const hasNetBal = dsoData.net_balance_mw != null;
+  const netBal = hasNetBal ? Number(dsoData.net_balance_mw) : 0;
   const carbon = dsoData.forecast;
   const carbonIdx = dsoData.index || "";
 
-  const balClass = netBal >= 0 ? "generating" : "outage-pill";
-  const balLabel = netBal >= 0 ? "Net Exporter" : "Net Importer";
+  const balClass = !hasNetBal || Math.abs(netBal) < 0.5
+    ? "neutral"
+    : netBal > 0
+      ? "generating"
+      : "outage-pill";
+  const balLabel = !hasNetBal
+    ? "No Balance Data"
+    : Math.abs(netBal) < 0.5
+      ? "Balanced"
+      : netBal > 0
+        ? "Net Exporter"
+        : "Net Importer";
 
   const topFuels = Array.isArray(dsoData.top_fuels) ? dsoData.top_fuels : [];
   const mixHtml = topFuels
@@ -1114,7 +1163,7 @@ export function renderDsoDrawer(
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Net Balance</span>
-          <span class="kpi-value">${netBal >= 0 ? "+" : "−"}${formatGW(Math.abs(netBal))}</span>
+          <span class="kpi-value">${!hasNetBal ? "—" : Math.abs(netBal) < 0.5 ? "0.00 GW" : `${netBal > 0 ? "+" : "−"}${formatGW(Math.abs(netBal))}`}</span>
           <span class="kpi-sub">${balLabel}</span>
         </div>
         <div class="kpi-card">
@@ -1176,14 +1225,14 @@ export function renderDsoDrawer(
     ?.addEventListener("click", () => onClose?.());
 
   drawerContentEl.querySelectorAll("[data-jump-station]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const sid = row.getAttribute("data-jump-station");
       if (sid) onSelectStation?.(sid);
     });
   });
 
   drawerContentEl.querySelectorAll("[data-jump-gsp]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const gid = row.getAttribute("data-jump-gsp");
       if (gid) onSelectGsp?.(gid);
     });
@@ -1337,7 +1386,7 @@ export function renderGspDrawer(
       </div>
 
       <div class="drawer-coords">
-        Location: ${Number(gsp.lat).toFixed(4)}°N, ${Number(gsp.lon).toFixed(4)}°E · GSP Group ${escapeHtml(gsp.gsp_group || "—")}
+        Location: ${formatCoords(gsp.lat, gsp.lon)} · GSP Group ${escapeHtml(gsp.gsp_group || "—")}
       </div>
     </div>
   `;
@@ -1359,14 +1408,14 @@ export function renderGspDrawer(
     });
 
   drawerContentEl.querySelectorAll("[data-jump-sub]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const subId = Number(row.getAttribute("data-jump-sub"));
       if (subId) onSelectPrimarySub?.(subId);
     });
   });
 
   drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const peerId = row.getAttribute("data-jump-etys");
       if (peerId) onSelectEtysSub?.(peerId);
     });
@@ -1412,8 +1461,8 @@ function buildPinchAndFlopCardHtml(pinchPoints, flopTransfers) {
               <span class="fuel-pct" style="color:${barColor};">${pct}%</span>
             </div>
           </div>
-          <div class="fuel-bar-track">
-            <div class="fuel-bar-fill" style="width:${barW}%;background:${barColor};"></div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barW}%;background:${barColor};"></div>
           </div>
           <div class="pinch-sub-row">
             <span>${escapeHtml(cktTag)}</span>
@@ -1490,13 +1539,15 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
 
   const inflowMw = incoming.reduce((s, c) => s + c.absMw, 0);
   const outflowMw = outgoing.reduce((s, c) => s + c.absMw, 0);
-  const localGenMw = Math.max(0, Number(siteFlow?.[0] || 0));
+  const rawLocalGenMw = Number(siteFlow?.[0] || 0);
+  const localGenPosMw = Math.max(0, rawLocalGenMw);
+  const localExportMw = Math.max(0, -rawLocalGenMw);
   const localLoadMw = Math.max(0, Number(siteFlow?.[1] || 0));
-  const totalIn = inflowMw + localGenMw;
-  const totalOut = outflowMw + localLoadMw;
-  const denom = Math.max(1, totalIn + totalOut);
-  const inBarW = Math.max(4, Math.min(96, (totalIn / denom) * 100));
-  const outBarW = Math.max(4, 100 - inBarW);
+  const totalIn = inflowMw + localGenPosMw;
+  const totalOut = outflowMw + localLoadMw + localExportMw;
+  const denom = totalIn + totalOut;
+  const inBarW = denom < 0.5 ? 50 : Math.max(4, Math.min(96, (totalIn / denom) * 100));
+  const outBarW = denom < 0.5 ? 50 : Math.max(4, 100 - inBarW);
 
   const renderRow = (c, dir) => {
     const isIn = dir === "in";
@@ -1526,8 +1577,8 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
             <span class="fuel-pct">${c.loadPct}%</span>
           </div>
         </div>
-        <div class="fuel-bar-track">
-          <div class="fuel-bar-fill" style="width:${barW}%;background:${color};"></div>
+        <div class="fuel-track">
+          <div class="fuel-fill" style="width:${barW}%;background:${color};"></div>
         </div>
       </div>
     `;
@@ -1535,8 +1586,15 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
 
   const angleNote =
     Array.isArray(siteFlow) && siteFlow.length >= 4
-      ? `θ ${siteFlow[3] >= 0 ? "+" : ""}${Number(siteFlow[3]).toFixed(1)}°`
+      ? `θ ${siteFlow[3] >= 0 ? "+" : "−"}${Math.abs(Number(siteFlow[3])).toFixed(1)}°`
       : "";
+
+  const localGenNote =
+    rawLocalGenMw >= 1
+      ? `+${Math.round(rawLocalGenMw).toLocaleString("en-GB")} MW local gen`
+      : rawLocalGenMw <= -1
+        ? `−${Math.round(Math.abs(rawLocalGenMw)).toLocaleString("en-GB")} MW local export/charge`
+        : "No local gen";
 
   const balanceHtml = `
     <div class="flow-balance-card" aria-label="Node power balance">
@@ -1549,7 +1607,7 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
         <div class="flow-balance-bar-out" style="width:${outBarW.toFixed(1)}%"></div>
       </div>
       <div class="flow-balance-sub">
-        <span>${localGenMw >= 1 ? `+${Math.round(localGenMw).toLocaleString("en-GB")} MW local gen` : "No local gen"}${angleNote ? ` · ${escapeHtml(angleNote)}` : ""}</span>
+        <span>${localGenNote}${angleNote ? ` · ${escapeHtml(angleNote)}` : ""}</span>
         <span>${localLoadMw >= 1 ? `−${Math.round(localLoadMw).toLocaleString("en-GB")} MW local GSP load` : "Transit node"}</span>
       </div>
     </div>
@@ -1665,7 +1723,7 @@ export function renderEtysSubDrawer(
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Bus Phase Angle</span>
-          <span class="kpi-value">${angleDeg >= 0 ? "+" : ""}${angleDeg.toFixed(1)}°</span>
+          <span class="kpi-value">${angleDeg >= 0 ? "+" : "−"}${Math.abs(angleDeg).toFixed(1)}°</span>
           <span class="kpi-sub">Rel. Ratcliffe 400 kV</span>
         </div>
         <div class="kpi-card">
@@ -1687,7 +1745,7 @@ export function renderEtysSubDrawer(
       </div>
 
       <div class="drawer-coords">
-        Location: ${Number(site.lat).toFixed(4)}°N, ${Number(site.lon).toFixed(4)}°E
+        Location: ${formatCoords(site.lat, site.lon)}
       </div>
     </div>
   `;
@@ -1709,7 +1767,7 @@ export function renderEtysSubDrawer(
     });
 
   drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const peerId = row.getAttribute("data-jump-etys");
       if (peerId) onSelectEtysSub?.(peerId);
     });
@@ -1923,7 +1981,7 @@ export function renderPrimarySubDrawer(
       </div>
 
       <div class="drawer-coords">
-        Location: ${Number(sub.lat).toFixed(4)}°N, ${Number(sub.lon).toFixed(4)}°E · Source: OpenStreetMap (ODbL)
+        Location: ${formatCoords(sub.lat, sub.lon)} · Source: OpenStreetMap (ODbL)
       </div>
     </div>
   `;
@@ -1936,33 +1994,27 @@ export function renderPrimarySubDrawer(
     .querySelector("#drawer-spotlight-btn")
     ?.addEventListener("click", () => onToggleSpotlight?.());
 
-  drawerContentEl
-    .querySelector("#sub-open-bsp-btn")
-    ?.addEventListener("click", () => {
-      if (parentBsp) onSelectBsp?.(parentBsp.id);
-    });
+  bindActivate(drawerContentEl.querySelector("#sub-open-bsp-btn"), () => {
+    if (parentBsp) onSelectBsp?.(parentBsp.id);
+  });
 
-  drawerContentEl
-    .querySelector("#sub-open-gsp-btn")
-    ?.addEventListener("click", () => {
-      if (parentGsp?.id) onSelectGsp?.(parentGsp.id);
-    });
+  bindActivate(drawerContentEl.querySelector("#sub-open-gsp-btn"), () => {
+    if (parentGsp?.id) onSelectGsp?.(parentGsp.id);
+  });
 
-  drawerContentEl
-    .querySelector("#sub-open-dso-btn")
-    ?.addEventListener("click", () => {
-      if (sub.dno_id) onSelectDsoRegion?.(Number(sub.dno_id));
-    });
+  bindActivate(drawerContentEl.querySelector("#sub-open-dso-btn"), () => {
+    if (sub.dno_id) onSelectDsoRegion?.(Number(sub.dno_id));
+  });
 
   drawerContentEl.querySelectorAll("[data-jump-etys]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const peerId = row.getAttribute("data-jump-etys");
       if (peerId) onSelectEtysSub?.(peerId);
     });
   });
 
   drawerContentEl.querySelectorAll("[data-jump-child-sub]").forEach((row) => {
-    row.addEventListener("click", () => {
+    bindActivate(row, () => {
       const childId = Number(row.getAttribute("data-jump-child-sub"));
       if (childId) onSelectPrimarySub?.(childId);
     });
@@ -1977,6 +2029,7 @@ const EU_FUEL_COLORS = {
   WIND: "#22c55e",
   SOLAR: "#facc15",
   HYDRO: "#06b6d4",
+  STORAGE: "#3b82f6",
   GEOTHERMAL: "#ec4899",
   BIOMASS: "#84cc16",
   GAS: "#f97316",
@@ -1991,6 +2044,7 @@ const EU_FUEL_LABELS = {
   WIND: "Wind",
   SOLAR: "Solar",
   HYDRO: "Hydro",
+  STORAGE: "Pumped Storage",
   GEOTHERMAL: "Geothermal",
   BIOMASS: "Biomass",
   GAS: "Gas",
@@ -2028,7 +2082,7 @@ export function renderEuropeStatusStrip(containerEl, euData) {
   const maxP = summary.max_price;
   const spreadSub =
     minP && maxP
-      ? `${minP.zone} €${Math.round(minP.eur_mwh)} → ${maxP.zone} €${Math.round(maxP.eur_mwh)}`
+      ? `${minP.zone} ${formatSignedCurrency(Math.round(minP.eur_mwh), "€", 0)} → ${maxP.zone} ${formatSignedCurrency(Math.round(maxP.eur_mwh), "€", 0)}`
       : "Day-Ahead EUR/MWh";
   const carbon = summary.carbon_gco2_kwh;
   const carbonCls = carbon == null ? "neutral" : carbon <= 140 ? "ok" : carbon <= 260 ? "warn" : "crit";
@@ -2048,7 +2102,7 @@ export function renderEuropeStatusStrip(containerEl, euData) {
     <div class="strip-item" title="Average current-hour Day-Ahead spot price across European bidding zones">
       <div class="strip-text">
         <span class="strip-label">EU Avg Price</span>
-        <span class="strip-value neutral">${avgP != null ? `€${Number(avgP).toFixed(0)}` : "—"}</span>
+        <span class="strip-value neutral">${avgP != null ? formatSignedCurrency(avgP, "€", 0) : "—"}</span>
       </div>
       <span class="strip-sub">${escapeHtml(spreadSub)}</span>
     </div>
@@ -2131,7 +2185,11 @@ export function renderEuropeLeftPanel(
     .filter((z) => z.price_eur_mwh != null && z.zone_id !== "GB")
     .sort((a, b) => b.price_eur_mwh - a.price_eur_mwh);
   const topHigh = pricedZones.slice(0, 4);
-  const topLow = pricedZones.slice(-4).reverse();
+  const topHighIds = new Set(topHigh.map((z) => z.zone_id));
+  const topLow = pricedZones
+    .filter((z) => !topHighIds.has(z.zone_id))
+    .slice(-4)
+    .reverse();
 
   const zonePillRow = (z) => `
     <div class="fuel-row clickable" data-eu-zone="${escapeHtml(z.zone_id)}" role="button" tabindex="0">
@@ -2141,7 +2199,7 @@ export function renderEuropeLeftPanel(
           <span>${escapeHtml(z.name)} (${escapeHtml(z.zone_id)})</span>
         </div>
         <div class="fuel-metrics">
-          <span class="fuel-mw">€${Number(z.price_eur_mwh).toFixed(0)}</span>
+          <span class="fuel-mw">${formatSignedCurrency(z.price_eur_mwh, "€", 0)}</span>
           <span class="fuel-pct">/MWh</span>
         </div>
       </div>
@@ -2169,8 +2227,8 @@ export function renderEuropeLeftPanel(
         <div class="carbon-gradient"></div>
         <div class="carbon-legend-labels">
           <span>15</span>
-          <span>120</span>
-          <span>260</span>
+          <span>180</span>
+          <span>320</span>
           <span>520+ gCO₂/kWh</span>
         </div>
         <div class="dso-hint">Estimated from live generation mix · Click any bidding zone</div>
@@ -2190,6 +2248,7 @@ export function renderEuropeLeftPanel(
     `;
   }
 
+  const prevScrollTop = panelBodyEl.scrollTop;
   panelBodyEl.innerHTML = `
     <section class="kpi-grid" aria-label="European grid summary">
       <div class="kpi-card">
@@ -2261,7 +2320,7 @@ export function renderEuropeLeftPanel(
       <section aria-label="European price spread">
         <div class="section-header">
           <span>Price Spread (Highest / Lowest)</span>
-          <span class="badge neutral">${summary.zones_with_price || 0} zones</span>
+          <span class="badge neutral">${pricedZones.length} zones</span>
         </div>
         <div class="fuel-list">
           ${topHigh.map(zonePillRow).join("")}
@@ -2280,6 +2339,8 @@ export function renderEuropeLeftPanel(
     </button>
   `;
 
+  panelBodyEl.scrollTop = prevScrollTop;
+
   panelBodyEl.querySelectorAll("[data-eu-mode]").forEach((btn) => {
     btn.addEventListener("click", () => onChangeEuMode?.(btn.getAttribute("data-eu-mode")));
   });
@@ -2296,7 +2357,7 @@ export function renderEuropeLeftPanel(
     onToggleAnimateFlows?.(Boolean(e.target.checked));
   });
   panelBodyEl.querySelectorAll("[data-eu-zone]").forEach((row) => {
-    row.addEventListener("click", () => onSelectZone?.(row.getAttribute("data-eu-zone")));
+    bindActivate(row, () => onSelectZone?.(row.getAttribute("data-eu-zone")));
   });
   panelBodyEl.querySelector("#eu-jump-gb-btn")?.addEventListener("click", () => {
     onSwitchToGb?.();
@@ -2316,16 +2377,27 @@ export function renderEuropeZoneDrawer(
 
   const priceStr =
     zone.price_eur_mwh != null
-      ? `€${Number(zone.price_eur_mwh).toFixed(2)}`
+      ? formatSignedCurrency(zone.price_eur_mwh, "€", 2)
       : "—";
   const priceSub = zone.price_gbp_mwh != null
-    ? `£${Number(zone.price_gbp_mwh).toFixed(2)}/MWh imbalance`
+    ? `${formatSignedCurrency(zone.price_gbp_mwh, "£", 2)}/MWh imbalance`
     : "Day-Ahead EUR/MWh";
   const genMw = Number(zone.generation_mw || 0);
   const loadMw = Number(zone.load_mw || 0);
-  const balMw = Number(zone.net_balance_mw || 0);
-  const balLabel = balMw >= 0 ? "Net Exporter" : "Net Importer";
-  const balCls = balMw >= 0 ? "generating" : "outage-pill";
+  const hasBal = zone.net_balance_mw != null;
+  const balMw = hasBal ? Number(zone.net_balance_mw) : 0;
+  const balLabel = !hasBal
+    ? "No Exchange Data"
+    : Math.abs(balMw) < 0.5
+      ? "Balanced"
+      : balMw > 0
+        ? "Net Exporter"
+        : "Net Importer";
+  const balCls = !hasBal || Math.abs(balMw) < 0.5
+    ? "neutral"
+    : balMw > 0
+      ? "generating"
+      : "outage-pill";
 
   const fuels = Array.isArray(zone.fuels) ? zone.fuels : [];
   const maxMw = Math.max(1, ...fuels.map((f) => Number(f.mw) || 0));
@@ -2393,7 +2465,7 @@ export function renderEuropeZoneDrawer(
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Net Exchange</span>
-          <span class="kpi-value">${balMw >= 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}</span>
+          <span class="kpi-value">${!hasBal ? "—" : Math.abs(balMw) < 0.5 ? "0.00 GW" : `${balMw > 0 ? "+" : "−"}${formatGW(Math.abs(balMw))}`}</span>
           <span class="kpi-sub">${balLabel}</span>
         </div>
       </div>
@@ -2418,7 +2490,7 @@ export function renderEuropeZoneDrawer(
       </section>
 
       <div class="drawer-coords">
-        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${formatUtcStamp(zone.timestamp_utc)}` : ""}
+        Source: Fraunhofer ISE Energy-Charts (CC BY 4.0)${zone.timestamp_utc ? ` · Data: ${escapeHtml(formatUtcStamp(zone.timestamp_utc))}` : ""}
       </div>
     </div>
   `;
@@ -2459,7 +2531,7 @@ export function renderEuropeStationDrawer(
             ${escapeHtml(fuelLabel)}
           </span>
           <span class="pill">${escapeHtml(station.cc)}</span>
-          ${station.year ? `<span class="pill">Built ${station.year}</span>` : ""}
+          ${station.year ? `<span class="pill">Built ${escapeHtml(station.year)}</span>` : ""}
         </div>
       </div>
       <button type="button" class="icon-btn" id="drawer-close-btn" title="Close station inspector" aria-label="Close station inspector">
@@ -2508,7 +2580,7 @@ export function renderEuropeStationDrawer(
       </div>
 
       <div class="drawer-coords">
-        Location: ${Number(station.lat).toFixed(4)}°N, ${Number(station.lon).toFixed(4)}°E · ID ${escapeHtml(station.id)}
+        Location: ${formatCoords(station.lat, station.lon)} · ID ${escapeHtml(station.id)}
       </div>
     </div>
   `;
@@ -2536,24 +2608,31 @@ export function renderBoundaryDrawer(
   const flowMw = boundary.flow_mw != null ? Number(boundary.flow_mw) : null;
   const limitMw = boundary.limit_mw != null ? Number(boundary.limit_mw) : null;
   const utilPct = boundary.utilization_pct != null ? Number(boundary.utilization_pct) : null;
+  const displayPct =
+    boundary.forecast_pct != null ? Number(boundary.forecast_pct) : utilPct;
   const isOver = Boolean(boundary.is_over_limit);
   const overMw = Number(boundary.over_limit_mw || 0);
-  const headroomMw = flowMw != null && limitMw != null ? Math.round(limitMw - flowMw) : null;
+  const headroomMw = flowMw != null && limitMw != null ? Math.round(limitMw - Math.abs(flowMw)) : null;
 
   let statusLabel = "Normal";
   let statusCls = "generating";
   let barColor = "#22c55e";
-  if (isOver || (utilPct != null && utilPct >= 90)) {
+  if (isOver || (displayPct != null && displayPct >= 90)) {
     statusLabel = isOver ? "Over Limit (BM Active)" : "Constrained";
     statusCls = "outage-pill";
     barColor = "#f43f5e";
-  } else if (utilPct != null && utilPct >= 75) {
+  } else if (displayPct != null && displayPct >= 75) {
     statusLabel = "Elevated";
     statusCls = "charging";
     barColor = "#f59e0b";
   }
 
-  const barW = utilPct != null ? Math.min(100, Math.max(2, utilPct)) : 0;
+  const barW = displayPct != null ? Math.min(100, Math.max(2, displayPct)) : 0;
+  const stampText = boundary.timestamp_local
+    ? String(boundary.timestamp_local)
+    : boundary.timestamp_utc
+      ? formatUtcStamp(boundary.timestamp_utc)
+      : "";
 
   drawerContentEl.innerHTML = `
     <header class="drawer-header">
@@ -2587,7 +2666,7 @@ export function renderBoundaryDrawer(
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Utilization</span>
-          <span class="kpi-value">${utilPct != null ? `${Math.round(utilPct)}%` : "—"}</span>
+          <span class="kpi-value">${displayPct != null ? `${Math.round(displayPct)}%` : "—"}</span>
           <span class="kpi-sub">${isOver ? "Exceeds pre-BM limit" : "Of thermal limit"}</span>
         </div>
         <div class="kpi-card">
@@ -2604,11 +2683,11 @@ export function renderBoundaryDrawer(
       </div>
 
       ${
-        utilPct != null
+        displayPct != null
           ? `
         <div style="margin-top:2px;">
-          <div class="fuel-bar-track" style="height:8px;">
-            <div class="fuel-bar-fill" style="width:${barW.toFixed(1)}%;background:${barColor};"></div>
+          <div class="fuel-track" style="height:8px;">
+            <div class="fuel-fill" style="width:${barW.toFixed(1)}%;background:${barColor};"></div>
           </div>
         </div>
       `
@@ -2620,7 +2699,7 @@ export function renderBoundaryDrawer(
       </div>
 
       <div class="drawer-coords">
-        Source: NESO Day-Ahead Constraint Flows &amp; Limits${boundary.timestamp_utc ? ` · ${formatUtcStamp(boundary.timestamp_utc)}` : ""}
+        Source: NESO Day-Ahead Constraint Flows &amp; Limits${stampText ? ` · ${escapeHtml(stampText)}` : ""}
       </div>
     </div>
   `;

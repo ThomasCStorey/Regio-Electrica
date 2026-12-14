@@ -16,6 +16,7 @@ Live station outputs are derived by:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import os
@@ -98,8 +99,8 @@ PVLIVE_PES_TO_REGION_ID: dict[int, int] = {
 
 REMIT_CAUSE_LABELS: dict[str, str] = {
     "B18": "Unplanned failure",
-    "B19": "Forced outage / breakdown",
-    "B20": "Planned maintenance",
+    "B19": "Planned maintenance",
+    "B20": "Shutdown",
 }
 
 STATIONS_STATIC_PATH = REPO_ROOT / "site" / "static" / "stations.json"
@@ -151,6 +152,8 @@ def _to_float(value: Any, decimals: int | None = None) -> float | None:
     try:
         num = float(value)
     except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
         return None
     return round(num, decimals) if decimals is not None else num
 
@@ -205,10 +208,24 @@ def fetch_json(url: str) -> Any:
                 charset = response.headers.get_content_charset() or "utf-8"
                 payload = response.read().decode(charset)
                 return json.loads(payload)
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            # Do not waste retries on deterministic client errors (except 408 / 429)
+            if 400 <= exc.code < 500 and exc.code not in (408, 429):
+                break
+            if attempt < MAX_RETRIES:
+                delay = RETRY_BACKOFF_SECONDS * attempt
+                print(
+                    f"Attempt {attempt}/{MAX_RETRIES} failed for {url} ({exc}); "
+                    f"retrying in {delay:.1f}s...",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
         except (
             urllib.error.URLError,
-            urllib.error.HTTPError,
+            http.client.HTTPException,
             TimeoutError,
+            OSError,
             json.JSONDecodeError,
         ) as exc:
             last_error = exc
@@ -268,6 +285,7 @@ def compute_bmu_outputs(
     """
     pn_by_bmu: dict[str, list[dict[str, Any]]] = {}
     ngc_lookup: dict[str, str] = {}
+    ngc_to_canonical: dict[str, str] = {}
 
     for rec in pn_records:
         elexon_id, ngc_id = _bmu_key(rec)
@@ -290,11 +308,13 @@ def compute_bmu_outputs(
         )
         if ngc_id:
             ngc_lookup[key] = ngc_id
+            if elexon_id:
+                ngc_to_canonical[ngc_id] = elexon_id
 
     boalf_by_bmu: dict[str, list[dict[str, Any]]] = {}
     for rec in boalf_records:
         elexon_id, ngc_id = _bmu_key(rec)
-        key = elexon_id or ngc_id
+        key = elexon_id or ngc_to_canonical.get(ngc_id, "") or ngc_id
         if not key:
             continue
         t_from = _parse_iso_utc(rec.get("timeFrom"))
@@ -370,8 +390,9 @@ def compute_bmu_outputs(
 
         if live_mw is None:
             continue
+        # If a BMU has an active BOALF with no PN record at target_utc, its FPN is 0 MW.
         if fpn_mw is None:
-            fpn_mw = live_mw
+            fpn_mw = 0.0
 
         outputs[key] = {
             "bmu_id": key,
@@ -439,7 +460,7 @@ def build_fuel_mix(
             continue
 
         label, category = _classify_fuel(fuel_type)
-        if fuel_type in signed and (category == "interconnector" or fuel_type == "PS"):
+        if fuel_type in signed and category in ("interconnector", "storage"):
             current_mw = signed[fuel_type]
         if fuel_type == "SOLAR":
             has_solar = True
@@ -549,8 +570,13 @@ def build_fuel_mix(
 
 
 def _is_non_station_bmu(bmu_id: str) -> bool:
-    """Return True for interconnectors (I_*) and retail/supplier portfolios (2__*)."""
-    return bmu_id.startswith("I_") or bmu_id.startswith("2__")
+    """Return True for interconnectors (I_*), supplier portfolios (2__*), VLPs (V__*), and demand units (*-D)."""
+    return (
+        bmu_id.startswith("I_")
+        or bmu_id.startswith("2__")
+        or bmu_id.startswith("V__")
+        or bmu_id.endswith("-D")
+    )
 
 
 def process_remit_outages(
@@ -589,17 +615,25 @@ def process_remit_outages(
         if unavail_mw is None or unavail_mw <= 0:
             continue
 
-        unit_raw = (
-            str(rec.get("affectedUnit") or rec.get("assetId") or "").strip().upper()
-        )
-        if not unit_raw:
+        candidates = [
+            str(rec.get(fld) or "").strip().upper()
+            for fld in ("affectedUnit", "assetId")
+            if str(rec.get(fld) or "").strip()
+        ]
+        if not candidates:
             continue
 
-        st_id = (
-            bmu_to_station.get(unit_raw)
-            or bmu_to_station.get(f"T_{unit_raw}")
-            or bmu_to_station.get(f"E_{unit_raw}")
-        )
+        unit_raw = candidates[0]
+        st_id = None
+        for cand in candidates:
+            st_id = (
+                bmu_to_station.get(cand)
+                or bmu_to_station.get(f"T_{cand}")
+                or bmu_to_station.get(f"E_{cand}")
+            )
+            if st_id:
+                unit_raw = cand
+                break
         if not st_id:
             continue
 
@@ -671,14 +705,17 @@ def aggregate_stations(
         mw = round(sum(b["mw"] for b in bmus), 1)
         fpn_mw = round(sum(b["fpn_mw"] for b in bmus), 1)
 
-        # Wind curtailment: BOALF negative bid delta where soFlag == True.
+        # Wind curtailment: BOALF negative bid delta where soFlag == True and FPN > 0.
         curtailed_mw = 0.0
         if meta.get("fuel") == "WIND":
             curtailed_mw = round(
                 sum(
-                    max(0.0, b["fpn_mw"] - b["mw"])
+                    max(0.0, b["fpn_mw"] - max(0.0, b["mw"]))
                     for b in bmus
-                    if b["boalf_active"] and b["so_flag"] and b["mw"] < b["fpn_mw"]
+                    if b["boalf_active"]
+                    and b["so_flag"]
+                    and b["fpn_mw"] > 0.0
+                    and b["mw"] < b["fpn_mw"]
                 ),
                 1,
             )
@@ -708,10 +745,10 @@ def aggregate_stations(
         ]
 
         st_outages = outages_map.get(st_id, [])
-        # Aggregate unavailable MW per unique unit to avoid double-counting overlapping notices.
+        # Aggregate unavailable MW per normalized unit to avoid double-counting overlapping notices.
         unit_max_outage: dict[str, float] = {}
         for o in st_outages:
-            u = o["unit"]
+            u = o["unit"].removeprefix("T_").removeprefix("E_")
             unit_max_outage[u] = max(
                 unit_max_outage.get(u, 0.0), float(o["unavailable_mw"])
             )
@@ -952,12 +989,24 @@ def fetch_neso_embedded(
     settlement_date: str, settlement_period: int
 ) -> tuple[dict[str, Any], str]:
     """Fetch NESO Embedded Solar & Embedded Wind forecast for the current settlement period."""
-    url = f"{NESO_CKAN_BASE}/datastore_search?" + urllib.parse.urlencode(
+    sql = (
+        f'SELECT * FROM "{NESO_EMBEDDED_RESOURCE_ID}" '
+        f"WHERE \"SETTLEMENT_DATE\" >= '{settlement_date}' "
+        f'ORDER BY "SETTLEMENT_DATE" ASC, "SETTLEMENT_PERIOD" ASC LIMIT 96'
+    )
+    sql_url = f"{NESO_CKAN_BASE}/datastore_search_sql?" + urllib.parse.urlencode({"sql": sql})
+    fallback_url = f"{NESO_CKAN_BASE}/datastore_search?" + urllib.parse.urlencode(
         {"resource_id": NESO_EMBEDDED_RESOURCE_ID, "limit": 96}
     )
     try:
-        raw = fetch_json(url)
-        records = raw.get("result", {}).get("records", [])
+        try:
+            raw = fetch_json(sql_url)
+            records = raw.get("result", {}).get("records", [])
+        except Exception:
+            records = []
+        if not records:
+            raw = fetch_json(fallback_url)
+            records = raw.get("result", {}).get("records", [])
         match = None
         for rec in records:
             rec_date = str(rec.get("SETTLEMENT_DATE") or "")[:10]
@@ -966,7 +1015,19 @@ def fetch_neso_embedded(
                 match = rec
                 break
         if match is None and records:
-            match = records[0]
+            # Pick the nearest record to (settlement_date, settlement_period) instead of blind records[0].
+            valid_recs = [
+                (
+                    (str(r.get("SETTLEMENT_DATE") or "")[:10], _to_int(r.get("SETTLEMENT_PERIOD")) or 0),
+                    r,
+                )
+                for r in records
+                if str(r.get("SETTLEMENT_DATE") or "")[:10]
+            ]
+            if valid_recs:
+                target_key = (settlement_date, settlement_period)
+                prior = [r for k, r in sorted(valid_recs, key=lambda x: x[0]) if k <= target_key]
+                match = prior[-1] if prior else sorted(valid_recs, key=lambda x: x[0])[0][1]
         if not match:
             return {}, "empty"
         return {
@@ -1039,22 +1100,27 @@ def classify_neso_warnings(
         w_text = str(rec.get("warningText") or "").strip()
         haystack = f"{w_type} {w_text}".upper()
 
-        step = 0
-        if "DEMAND CONTROL IMMINENT" in haystack or "DCI" in w_type.upper():
-            step = 3
-        elif "HIGH RISK OF DEMAND REDUCTION" in haystack or "HRDR" in w_type.upper():
-            step = 2
-        elif any(
+        is_cancellation = any(
             kw in haystack
-            for kw in (
-                "ELECTRICITY MARGIN NOTICE",
-                "CAPACITY MARKET NOTICE",
-                "INADEQUATE SYSTEM MARGIN",
-                "MARGIN NOTICE",
-                "SYSTEM WARNING",
-            )
-        ):
-            step = 1
+            for kw in ("CANCEL", "WITHDRAWN", "WITHDRAW", "NO LONGER IN FORCE", "TEST MESSAGE", "TEST WARNING")
+        )
+        step = 0
+        if not is_cancellation:
+            if "DEMAND CONTROL IMMINENT" in haystack or "DCI" in w_type.upper():
+                step = 3
+            elif "HIGH RISK OF DEMAND REDUCTION" in haystack or "HRDR" in w_type.upper():
+                step = 2
+            elif any(
+                kw in haystack
+                for kw in (
+                    "ELECTRICITY MARGIN NOTICE",
+                    "CAPACITY MARKET NOTICE",
+                    "INADEQUATE SYSTEM MARGIN",
+                    "MARGIN NOTICE",
+                    "SYSTEM WARNING",
+                )
+            ):
+                step = 1
 
         entry = {
             "step": step,
@@ -1067,6 +1133,10 @@ def classify_neso_warnings(
             active_margin_warnings.append(entry)
         else:
             info_notices.append(entry)
+
+    active_margin_warnings.sort(
+        key=lambda w: (w["step"], w.get("publish_utc") or ""), reverse=True
+    )
 
     step_labels = {
         0: "Normal",
@@ -1131,8 +1201,10 @@ def fetch_derated_margin(
             same_sp.sort(key=lambda c: c[1])
             chosen = same_sp[-1][2]
         elif rows:
-            rows.sort(key=lambda r: str(r.get("publishTime") or ""))
-            chosen = rows[-1]
+            non_null = [r for r in rows if _to_float(r.get("deratedMargin"), 1) is not None]
+            if non_null:
+                non_null.sort(key=lambda r: str(r.get("publishTime") or ""))
+                chosen = non_null[-1]
 
         if not chosen:
             return {}, "empty"
@@ -1182,9 +1254,10 @@ def fetch_imbalance_price(settlement_date: str) -> tuple[dict[str, Any], str]:
             return {}, "empty"
         valid.sort(key=lambda r: int(r["settlementPeriod"]))
         latest = valid[-1]
+        niv_mwh = _to_float(latest.get("netImbalanceVolume"))
         return {
             "imbalance_price_gbp_mwh": _to_float(latest.get("systemSellPrice"), 2),
-            "net_imbalance_volume_mw": _to_float(latest.get("netImbalanceVolume"), 1),
+            "net_imbalance_volume_mw": round(niv_mwh * 2.0, 1) if niv_mwh is not None else None,
             "imbalance_settlement_period": _to_int(latest.get("settlementPeriod")),
             "imbalance_settlement_date": str(latest.get("settlementDate") or settlement_date)[:10],
         }, "ok"
@@ -1271,15 +1344,21 @@ def fetch_pvlive_solar(
     try:
         payload = fetch_json(nat_url)
         rows = payload.get("data") if isinstance(payload, dict) else []
+        latest_dt: datetime | None = None
         for row in rows or []:
             if not isinstance(row, list) or len(row) < 3:
                 continue
             ts = str(row[1] or "").strip()
+            dt = _parse_iso_utc(ts)
             gen = _to_float(row[2], 1)
             cap = _to_float(row[3], 1) if len(row) > 3 else None
-            if ts and gen is not None:
-                solar_24h[ts] = max(0.0, gen)
-                if national_mw is None:
+            if dt is not None and gen is not None:
+                # PV_Live timestamps mark the END of a 30-min SP; align to SP start (-30 min)
+                # so solar_24h matches Elexon INDO / FUELHH startTime keys.
+                sp_start_key = (dt - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                solar_24h[sp_start_key] = max(0.0, gen)
+                if latest_dt is None or dt > latest_dt:
+                    latest_dt = dt
                     national_mw = max(0.0, gen)
                     capacity_mwp = cap
     except Exception as exc:
@@ -1294,11 +1373,18 @@ def fetch_pvlive_solar(
         try:
             res = fetch_json(url)
             rows = res.get("data") if isinstance(res, dict) else []
+            best_dt: datetime | None = None
+            best_val: float | None = None
             for row in rows or []:
                 if isinstance(row, list) and len(row) >= 3:
+                    dt = _parse_iso_utc(row[1])
                     val = _to_float(row[2], 1)
-                    if val is not None:
-                        return pes_id, max(0.0, val)
+                    if dt is not None and val is not None:
+                        if best_dt is None or dt > best_dt:
+                            best_dt = dt
+                            best_val = max(0.0, val)
+            if best_val is not None:
+                return pes_id, best_val
         except Exception:
             pass
         return pes_id, None
@@ -1318,8 +1404,9 @@ def fetch_24h_demand_and_fuelhh(
     """Fetch trailing 24h half-hourly GB demand (`INDO`/`ITSDO`) and generation (`FUELHH`)
     from Elexon BMRS so the 24h daily demand & generation graph is populated immediately.
     """
-    date_from = (now_utc - timedelta(days=1)).strftime("%Y-%m-%d")
-    date_to = now_utc.strftime("%Y-%m-%d")
+    london_now = now_utc.astimezone(LONDON_TZ)
+    date_from = (london_now - timedelta(days=1)).strftime("%Y-%m-%d")
+    date_to = london_now.strftime("%Y-%m-%d")
     t0 = (now_utc - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
     t1 = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1365,6 +1452,8 @@ def fetch_24h_demand_and_fuelhh(
 
     try:
         fh_payload = fetch_json(fuelhh_url)
+        # Deduplicate revised (iso_key, fuelType) records by keeping the latest publishTime.
+        latest_fh: dict[tuple[str, str], tuple[str, float]] = {}
         for rec in _extract_records(fh_payload):
             ts = str(rec.get("startTime") or "").strip()
             dt = _parse_iso_utc(ts)
@@ -1375,10 +1464,21 @@ def fetch_24h_demand_and_fuelhh(
             if not ft or mw is None:
                 continue
             iso_key = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-            bucket = fuelhh_24h.setdefault(iso_key, {"supply_mw": 0.0, "wind_mw": 0.0})
+            pub = str(rec.get("publishTime") or "")
+            prev_rec = latest_fh.get((iso_key, ft))
+            if prev_rec is None or pub >= prev_rec[0]:
+                latest_fh[(iso_key, ft)] = (pub, mw)
+        fuel_counts: dict[str, int] = {}
+        raw_buckets: dict[str, dict[str, float]] = {}
+        for (iso_key, ft), (_, mw) in latest_fh.items():
+            fuel_counts[iso_key] = fuel_counts.get(iso_key, 0) + 1
+            bucket = raw_buckets.setdefault(iso_key, {"supply_mw": 0.0, "wind_mw": 0.0})
             bucket["supply_mw"] = round(bucket["supply_mw"] + mw, 1)
             if ft == "WIND":
                 bucket["wind_mw"] = round(bucket["wind_mw"] + max(0.0, mw), 1)
+        for iso_key, bucket in raw_buckets.items():
+            if fuel_counts.get(iso_key, 0) >= 2:
+                fuelhh_24h[iso_key] = bucket
     except Exception as exc:
         print(f"Warning: 24h Elexon FUELHH fetch failed ({exc}).", file=sys.stderr)
 
@@ -1581,10 +1681,11 @@ def update_rolling_history(
 
     new_pt = build_history_point(snapshot)
     new_dt = _parse_iso_utc(new_pt.get("t")) or now_utc
-    if deduped and (new_dt - deduped[-1][0]).total_seconds() < HISTORY_MIN_GAP_SECONDS:
+    if deduped and abs((new_dt - deduped[-1][0]).total_seconds()) < HISTORY_MIN_GAP_SECONDS:
         deduped[-1] = (new_dt, new_pt)
     else:
         deduped.append((new_dt, new_pt))
+        deduped.sort(key=lambda pair: pair[0])
 
     return {
         "updated_utc": snapshot.get("updated_utc"),
@@ -1600,11 +1701,19 @@ def enrich_dso_regions(
     stations: list[dict[str, Any]],
     total_gb_supply_mw: float,
     dno_solar_mw: dict[str, float] | None = None,
+    mapped_station_bmus: set[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Enrich the 14 DNO/DSO regions with live BM supplier demand, estimated total
     demand, PV_Live embedded solar, embedded/VLP exports, in-area tx gen, and net balance.
     """
     solar_by_rid = dno_solar_mw or {}
+    station_bmu_set: set[str] = set(mapped_station_bmus or ())
+    if not station_bmu_set:
+        for st in stations:
+            for b in st.get("bmus") or []:
+                bid = b.get("bmu_id") if isinstance(b, dict) else str(b)
+                if bid:
+                    station_bmu_set.add(bid)
     enriched: dict[str, dict[str, Any]] = {}
     for rid in range(1, 15):
         key = str(rid)
@@ -1646,7 +1755,9 @@ def enrich_dso_regions(
             else:
                 reg["embedded_export_mw"] += mw
         elif bmu_id.startswith(("E_", "V__")):
-            if mw > 0:
+            # Exclude E_*/V__* BMUs already mapped to a station in `tx_generation_mw` to prevent double-counting.
+            ngc_id = str(bmu.get("ngc_bmu_id") or bmu.get("ngc_id") or "")
+            if mw > 0 and bmu_id not in station_bmu_set and (not ngc_id or ngc_id not in station_bmu_set):
                 reg["embedded_export_mw"] += mw
 
     # 2. Aggregate in-area transmission power station generation, curtailment & outages.
@@ -1765,7 +1876,9 @@ def solve_dc_power_flow_detailed(
     # generation does not accumulate artificially at the single slack bus.
     total_gen_ic = sum(gen_bus)
     total_gsp_load = sum(load_bus)
-    if total_gsp_load > 1e-6 and total_gen_ic > 1e-6:
+    if total_gsp_load <= 1e-6:
+        return empty_res
+    if total_gen_ic > 1e-6:
         load_scale = total_gen_ic / total_gsp_load
     else:
         load_scale = 1.0
@@ -1976,10 +2089,14 @@ def solve_dc_power_flow_detailed(
         if not b_list:
             continue
         s_gen = sum(gen_bus[i] for i in b_list if 0 <= i < n)
-        s_load = sum(load_bus[i] for i in b_list if 0 <= i < n)
+        s_load = sum(scaled_load[i] for i in b_list if 0 <= i < n)
         s_net = sum(p[i] for i in b_list if 0 <= i < n)
-        # Primary bus (index 0 in b_list) holds the highest-voltage busbar angle
-        prim_i = b_list[0]
+        # Pick the highest-voltage busbar in b_list for the site's phase angle
+        prim_i = max(
+            (i for i in b_list if 0 <= i < n),
+            key=lambda i: int(buses[i][3]) if len(buses[i]) > 3 else 0,
+            default=b_list[0],
+        )
         s_ang = theta[prim_i] * deg_scale if 0 <= prim_i < n else 0.0
         etys_site_flows[site_id] = [
             round(s_gen, 1),
@@ -2079,6 +2196,27 @@ def main(argv: list[str] | None = None) -> int:
         warn_data, warn_status = fut_warn.result()
         price_data, price_status = fut_price.result()
         dno_carbon, national_carbon, carbon_status = fut_carbon.result()
+
+    # Apply NESO embedded fallback BEFORE build_fuel_mix so solar can fall back cleanly.
+    if embed_status != "ok":
+        prev = get_prev_live()
+        if (
+            prev
+            and isinstance(prev.get("system"), dict)
+            and prev["system"].get("embedded_wind_mw") is not None
+        ):
+            embedded = {
+                "embedded_wind_mw": prev["system"].get("embedded_wind_mw"),
+                "embedded_wind_capacity_mw": prev["system"].get(
+                    "embedded_wind_capacity_mw"
+                ),
+                "embedded_solar_mw": prev["system"].get("embedded_solar_mw"),
+                "embedded_solar_capacity_mw": prev["system"].get(
+                    "embedded_solar_capacity_mw"
+                ),
+            }
+            embed_status = f"fallback ({embed_status})"
+            stale_sections.append("embedded")
 
     # Prefer Sheffield Solar PV_Live for live GB solar; fall back to NESO embedded solar.
     live_solar_mw: float | None = pv_nat_mw
@@ -2187,26 +2325,6 @@ def main(argv: list[str] | None = None) -> int:
             warn_status = f"fallback ({warn_status})"
             stale_sections.append("warnings")
 
-    if embed_status != "ok":
-        prev = get_prev_live()
-        if (
-            prev
-            and isinstance(prev.get("system"), dict)
-            and prev["system"].get("embedded_wind_mw") is not None
-        ):
-            embedded = {
-                "embedded_wind_mw": prev["system"].get("embedded_wind_mw"),
-                "embedded_wind_capacity_mw": prev["system"].get(
-                    "embedded_wind_capacity_mw"
-                ),
-                "embedded_solar_mw": prev["system"].get("embedded_solar_mw"),
-                "embedded_solar_capacity_mw": prev["system"].get(
-                    "embedded_solar_capacity_mw"
-                ),
-            }
-            embed_status = f"fallback ({embed_status})"
-            stale_sections.append("embedded")
-
     if not national_carbon:
         prev = get_prev_live()
         if (
@@ -2251,6 +2369,16 @@ def main(argv: list[str] | None = None) -> int:
             outages_by_station = process_remit_outages(
                 remit_records, static_registry.get("bmu_to_station", {}), now_utc
             )
+            if remit_status != "ok" and not outages_by_station:
+                prev = get_prev_live()
+                if prev and isinstance(prev.get("stations"), list):
+                    for ps in prev["stations"]:
+                        if ps.get("outages"):
+                            outages_by_station[ps["id"]] = ps["outages"]
+                    if outages_by_station:
+                        remit_status = f"fallback ({remit_status})"
+                        source_status["elexon_remit"] = remit_status
+                        stale_sections.append("remit_outages")
             stations, unmapped_over_20mw = aggregate_stations(
                 static_registry, bmu_outputs, outages_by_station=outages_by_station
             )
@@ -2272,14 +2400,41 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if dno_carbon or bmu_outputs:
-        dno_carbon = enrich_dso_regions(
-            dno_carbon,
-            bmu_outputs,
-            bmu_to_gsp,
-            stations,
-            float(fuel_mix.get("summary", {}).get("total_supply_mw") or 0.0),
-            dno_solar_mw=dno_solar_mw,
-        )
+        if bmu_outputs:
+            mapped_station_bmus = (
+                set(static_registry.get("bmu_to_station", {}).keys())
+                if STATIONS_STATIC_PATH.exists()
+                else set()
+            )
+            dno_carbon = enrich_dso_regions(
+                dno_carbon,
+                bmu_outputs,
+                bmu_to_gsp,
+                stations,
+                float(fuel_mix.get("summary", {}).get("total_supply_mw") or 0.0),
+                dno_solar_mw=dno_solar_mw,
+                mapped_station_bmus=mapped_station_bmus,
+            )
+        else:
+            # Preserve cached DSO demand/balance from previous snapshot when PN is unavailable.
+            prev = get_prev_live()
+            prev_dno = (prev or {}).get("dno_carbon") or {}
+            for k, reg in dno_carbon.items():
+                old = prev_dno.get(k) or {}
+                for fld in (
+                    "bm_demand_mw",
+                    "est_total_demand_mw",
+                    "solar_mw",
+                    "embedded_export_mw",
+                    "tx_generation_mw",
+                    "net_balance_mw",
+                    "curtailed_mw",
+                    "outage_mw",
+                    "active_stations",
+                    "active_supplier_bmus",
+                ):
+                    if fld not in reg and fld in old:
+                        reg[fld] = old[fld]
 
     gsp_demand: dict[str, float] = {}
     if GSPS_STATIC_PATH.exists() and dno_carbon:
@@ -2313,13 +2468,22 @@ def main(argv: list[str] | None = None) -> int:
             flop_transfers = dc_res["flop_transfers"]
             pinch_points = dc_res["pinch_points"]
             if not corridor_flows:
+                prev = get_prev_live()
                 corridor_flows, _, fb_cf = apply_section_fallback(
-                    {}, "empty", get_prev_live(), ("corridor_flows",)
+                    {}, "empty", prev, ("corridor_flows",)
                 )
                 if fb_cf:
+                    etys_site_flows = (prev or {}).get("etys_site_flows") or {}
+                    flop_transfers = (prev or {}).get("flop_transfers") or []
+                    pinch_points = (prev or {}).get("pinch_points") or []
                     stale_sections.append("corridor_flows")
         except Exception as exc:
             print(f"Warning: DC power flow solver failed ({exc}).", file=sys.stderr)
+
+    if latest_indo_mw is None:
+        prev = get_prev_live()
+        if prev and isinstance(prev.get("system"), dict):
+            latest_indo_mw = prev["system"].get("indo_demand_mw")
 
     active_stations = [s for s in stations if abs(s["mw"]) > 0.5]
     mapped_mw = round(sum(s["mw"] for s in stations), 1)

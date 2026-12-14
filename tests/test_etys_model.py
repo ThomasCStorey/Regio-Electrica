@@ -181,6 +181,88 @@ class TestEtysTransmissionModel(unittest.TestCase):
         self.assertIn("lynemouth-generator", by_id)
         self.assertEqual(by_id["lynemouth-generator"]["target_kind"], "bsp")
         self.assertLess(by_id["lynemouth-generator"]["dist_km"], 1.5)
+        for sid in ("dogger-bank-a", "dogger-bank-b", "hornsea", "hornsea-two", "viking-wind-farm"):
+            self.assertIn(sid, by_id, f"Missing station spur for {sid}")
+
+    def test_etys_voltage_integrity_flop_signs_and_shetland_hvdc(self) -> None:
+        import math
+        import re
+
+        buses = self.flow_model["buses"]
+        edges = self.flow_model["edges"]
+        bus_by_id = {b[2]: b for b in buses}
+        site_flop = {s["id"]: s.get("minor_flop", "") for s in self.etys_subs["sites"]}
+
+        # 1. Explicit 5-char ETYS 132/275 kV busbars must not be promoted to 400 kV,
+        #    while 400 kV Supergrid hubs/interconnector landfalls resolve to 400 kV.
+        self.assertEqual(bus_by_id["ABBA1"][3], 132)
+        self.assertEqual(bus_by_id["BLYT2"][3], 275)
+        self.assertEqual(bus_by_id["SPIT2"][3], 275)
+        for hub400 in ("DRAX_1", "SELL_1", "CANTN1", "DUNG", "KEMS_1", "RICH_J", "CONQA1", "CHIL", "LOVE_1", "BOLN_1", "PEMB_1"):
+            self.assertEqual(bus_by_id[hub400][3], 400, f"{hub400} should be 400 kV")
+        promoted_1 = [
+            b[2] for b in buses
+            if re.match(r"^[A-Z]{4}1[-]?$", b[2]) and b[2] != "SEAB1" and b[3] == 400
+        ]
+        promoted_2 = [
+            b[2] for b in buses
+            if re.match(r"^[A-Z]{4}2[-]?$", b[2]) and b[3] == 400
+        ]
+        self.assertEqual(promoted_1, [])
+        self.assertEqual(promoted_2, [])
+
+        # 2. Inter-FLOP edge orientation must match u -> v (zero reversed pairs)
+        for e in edges:
+            fp = e.get("flop_pair")
+            if fp:
+                fa, fb = [x.strip() for x in re.split(r"->|→|–|-", fp, maxsplit=1)]
+                fu = site_flop.get(buses[e["u"]][4], "")
+                fv = site_flop.get(buses[e["v"]][4], "")
+                self.assertFalse(
+                    fu == fb and fv == fa,
+                    f"Reversed flop_pair on edge {e['id']}: {fp} vs {fu}->{fv}",
+                )
+
+        # 3. SGT couplers must be strictly intra-site (no cross-site shorts)
+        for e in edges:
+            if e.get("sgt") or e.get("virtual"):
+                bu, bv = buses[e["u"]], buses[e["v"]]
+                self.assertEqual(bu[4], bv[4], f"Cross-site SGT short: {bu[2]} ({bu[4]}) <-> {bv[2]} ({bv[4]})")
+                dlat = math.radians(bv[1] - bu[1])
+                dlon = math.radians(bv[0] - bu[0])
+                a = (
+                    math.sin(dlat / 2) ** 2
+                    + math.cos(math.radians(bu[1])) * math.cos(math.radians(bv[1])) * math.sin(dlon / 2) ** 2
+                )
+                d_km = 2 * 6371.0 * math.asin(math.sqrt(min(1.0, a)))
+                self.assertLessEqual(d_km, 2.5)
+
+        # 4. Shetland HVDC exists and Viking Wind Farm attaches to KERG_HVDC
+        self.assertIn("KERG_HVDC", bus_by_id)
+        hvdc_edges = [e for e in edges if e.get("hvdc")]
+        self.assertGreaterEqual(len(hvdc_edges), 3)
+        shet_edges = [e for e in hvdc_edges if "Shetland" in e.get("name", "")]
+        self.assertEqual(len(shet_edges), 1)
+        self.assertEqual(buses[self.flow_model["station_bus"]["viking-wind-farm"]][2], "KERG_HVDC")
+
+        # 5. Non-Western-Link domestic cables must NOT fall back onto Western Link
+        wl_ids = {e["id"] for e in hvdc_edges if "Western" in e.get("name", "")}
+        segs = {(s[0], s[1]): s[2] for s in self.flow_model["segments"]}
+        grid = json.loads((REPO_ROOT / "site" / "static" / "grid_lines.geojson").read_text(encoding="utf-8"))
+        for fi, feat in enumerate(grid["features"]):
+            name = str(feat.get("properties", {}).get("name") or "").lower()
+            if "angle" in name or "stornoway" in name:
+                nparts = len(feat["geometry"]["coordinates"]) if feat["geometry"]["type"] == "MultiLineString" else 1
+                for pi in range(nparts):
+                    self.assertNotIn(segs.get((fi, pi)), wl_ids, f"{name} mis-mapped to Western Link")
+
+        # 6. Primary substation dno_id stays synchronized with parent GSP dno_region_id
+        prims = json.loads((REPO_ROOT / "site" / "static" / "primary_substations.json").read_text(encoding="utf-8"))["items"]
+        gsp_dno = {g["id"]: g.get("dno_region_id") for g in self.gsps["gsps"]}
+        for row in prims:
+            gid, did = row[6], row[7]
+            if gid and gid in gsp_dno and gsp_dno[gid] is not None:
+                self.assertEqual(did, gsp_dno[gid])
 
 
 if __name__ == "__main__":

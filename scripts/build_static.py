@@ -31,7 +31,8 @@ import requests
 from pyproj import Transformer
 from shapely import transform as shapely_transform, wkt as shapely_wkt
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, mapping, shape
-from shapely.ops import linemerge
+from shapely.geometry.polygon import orient as shapely_orient
+from shapely.ops import linemerge, unary_union
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OVERRIDES_PATH = REPO_ROOT / "data" / "manual_bmu_overrides.json"
@@ -105,21 +106,21 @@ GB_AC_CLIP_POLYGON = Polygon(
 # `gb_landfall` / `remote_landfall` are WGS84 (lon, lat) used to orient OSM
 # polylines strictly Remote -> GB (so positive MW = import flows forward).
 INTERCONNECTOR_SPECS: dict[str, dict[str, Any]] = {
-    "INTFR": {
-        "name": "IFA (France)",
-        "short_name": "IFA",
-        "capacity_mw": 2000,
-        "gb_landfall": (1.03, 51.10),
-        "remote_landfall": (1.76, 50.91),
-        "patterns": [r"\bifa\b(?!\s*2)", r"ifa[\s_-]*1", r"interconnexion france"],
-    },
     "INTIFA2": {
         "name": "IFA2 (France)",
         "short_name": "IFA2",
         "capacity_mw": 1000,
         "gb_landfall": (-1.21, 50.81),
         "remote_landfall": (-0.21, 49.28),
-        "patterns": [r"\bifa\s*[-]?\s*2\b"],
+        "patterns": [r"\bifa\s*[-]?\s*2\b", r"interconnexion\s+france.*2\b"],
+    },
+    "INTFR": {
+        "name": "IFA (France)",
+        "short_name": "IFA",
+        "capacity_mw": 2000,
+        "gb_landfall": (1.03, 51.10),
+        "remote_landfall": (1.76, 50.91),
+        "patterns": [r"\bifa\b(?!\s*[-]?\s*2\b)", r"ifa[\s_-]*1\b", r"interconnexion\s+france(?!.*2\b)"],
     },
     "INTELEC": {
         "name": "ElecLink (France)",
@@ -893,6 +894,18 @@ def build_stations(skip_repd: bool = False, repd_csv: str | None = None) -> dict
                 if f.get("properties", {}).get("kind") == "dno_region"
             ]
             if dno_polys:
+                import numpy as np
+
+                wgs84_to_bng = Transformer.from_crs("EPSG:4326", "EPSG:27700", always_xy=True)
+
+                def _wgs84_to_bng(coords_arr: Any) -> Any:
+                    xs, ys = wgs84_to_bng.transform(coords_arr[:, 0], coords_arr[:, 1])
+                    return np.column_stack([xs, ys])
+
+                dno_polys_bng = [
+                    (rid, shapely_transform(poly, _wgs84_to_bng))
+                    for rid, poly in dno_polys
+                ]
                 for st in stations.values():
                     pt = Point(st["lon"], st["lat"])
                     matched_rid = None
@@ -901,7 +914,9 @@ def build_stations(skip_repd: bool = False, repd_csv: str | None = None) -> dict
                             matched_rid = rid
                             break
                     if matched_rid is None:
-                        matched_rid = min(dno_polys, key=lambda item: item[1].distance(pt))[0]
+                        px, py = wgs84_to_bng.transform(st["lon"], st["lat"])
+                        pt_bng = Point(px, py)
+                        matched_rid = min(dno_polys_bng, key=lambda item: item[1].distance(pt_bng))[0]
                     st["dno_region_id"] = matched_rid
         except Exception as exc:
             print(f"  Warning: Could not spatially assign station DNO regions ({exc})", file=sys.stderr)
@@ -997,7 +1012,10 @@ def _match_interconnector_code(name: str, tags: dict[str, Any], line: LineString
         for code, spec in INTERCONNECTOR_SPECS.items():
             gb = Point(spec["gb_landfall"])
             rem = Point(spec["remote_landfall"])
-            if min(p0.distance(gb), p1.distance(gb)) < 0.35 and min(p0.distance(rem), p1.distance(rem)) < 1.2:
+            if (
+                (p0.distance(gb) < 0.35 and p1.distance(rem) < 1.2)
+                or (p1.distance(gb) < 0.35 and p0.distance(rem) < 1.2)
+            ):
                 return code
     return None
 
@@ -1238,6 +1256,7 @@ def build_grid_lines(tolerance: float = 0.0015) -> dict[str, Any]:
 
             if (
                 "eastern green link" in combined_name
+                or re.search(r"\begl\s*[1-4]\b", combined_name)
                 or "neuconnect" in combined_name
                 or ("sea link" in combined_name and "north sea link" not in combined_name)
             ):
@@ -1588,6 +1607,10 @@ def build_boundaries(dno_tolerance: float = 0.012) -> dict[str, Any]:
         if cleaned is None:
             continue
 
+        if isinstance(cleaned, Polygon):
+            cleaned = shapely_orient(cleaned, sign=1.0)
+        elif isinstance(cleaned, MultiPolygon):
+            cleaned = MultiPolygon([shapely_orient(p, sign=1.0) for p in cleaned.geoms])
         geom_dict = mapping(cleaned)
         geom_dict["coordinates"] = _round_geom_coords(geom_dict["coordinates"], 4)
         dno_features.append(
@@ -1682,11 +1705,17 @@ def build_gsps() -> dict[str, Any]:
         if gsp_code in gsps_by_id:
             continue
 
-        # Match exact GSP code or 4-letter prefix (e.g. COWL_1 -> COWL)
+        # Match exact GSP code, base prefix, or 4-letter stem (e.g. COWL_1 -> COWL, ABNE_P -> ABNE)
         gwh_weight = tresp_gwh_by_code.get(gsp_code)
         if gwh_weight is None:
             prefix = gsp_code.split("_")[0]
-            prefix_matches = [v for k, v in tresp_gwh_by_code.items() if k.startswith(prefix + "_")]
+            gwh_weight = tresp_gwh_by_code.get(prefix)
+        if gwh_weight is None:
+            prefix = gsp_code.split("_")[0]
+            prefix_matches = [
+                v for k, v in tresp_gwh_by_code.items()
+                if k == prefix or k.startswith(prefix + "_") or (len(prefix) >= 4 and k[:4] == prefix[:4])
+            ]
             if prefix_matches:
                 gwh_weight = sum(prefix_matches) / len(prefix_matches)
 
@@ -1751,6 +1780,20 @@ def build_subtransmission_132kv(tolerance: float = 0.002) -> dict[str, Any]:
     }
     """
     rows = query_qlever_osm(sparql, "GB 132kV lines & cables")
+    scotland_poly = None
+    if OUTPUT_BOUNDARIES_PATH.exists():
+        try:
+            b_geo = json.loads(OUTPUT_BOUNDARIES_PATH.read_text(encoding="utf-8"))
+            scot_parts = [
+                shape(f["geometry"])
+                for f in b_geo.get("features", [])
+                if f.get("properties", {}).get("kind") == "dno_region"
+                and int(f["properties"].get("region_id") or 0) in (1, 2)
+            ]
+            if scot_parts:
+                scotland_poly = unary_union(scot_parts).buffer(0.02)
+        except Exception:
+            scotland_poly = None
     groups: dict[tuple[str, bool], list[LineString]] = {}
     seen: set[str] = set()
 
@@ -1771,7 +1814,7 @@ def build_subtransmission_132kv(tolerance: float = 0.002) -> dict[str, Any]:
             if not GB_AC_CLIP_POLYGON.intersects(ls):
                 continue
             mid = ls.interpolate(0.5, normalized=True)
-            is_scotland = mid.y >= 55.05
+            is_scotland = bool(scotland_poly.contains(mid)) if scotland_poly is not None else (mid.y >= 55.05)
             groups.setdefault((name, is_scotland), []).append(ls)
 
     features: list[dict[str, Any]] = []
@@ -2281,10 +2324,10 @@ def build_primary_substations() -> dict[str, Any]:
     deduped: list[dict[str, Any]] = []
 
     for c in candidates:
-        bx = int(c["lon"] / 0.003)
-        by = int(c["lat"] / 0.003)
+        bx = math.floor(c["lon"] / 0.003)
+        by = math.floor(c["lat"] / 0.003)
         dup = False
-        for nx in (bx - 1, bx, bx + 1):
+        for nx in range(bx - 2, bx + 3):
             for ny in (by - 1, by, by + 1):
                 for prev in grid_buckets.get((nx, ny), ()):
                     if math.hypot((c["lon"] - prev["lon"]) * 0.62, c["lat"] - prev["lat"]) < 0.0025:
@@ -2509,6 +2552,8 @@ def main() -> int:
 
     if do_flow_model:
         if (REPO_ROOT / "data" / "etys" / "coordinates.csv").exists():
+            if str(REPO_ROOT) not in sys.path:
+                sys.path.insert(0, str(REPO_ROOT))
             from scripts.build_etys import build_etys_assets
 
             build_etys_assets()

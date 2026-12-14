@@ -189,9 +189,12 @@ map.addControl(
 );
 
 function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = String(text ?? "");
-  return div.innerHTML;
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function buildEtysIsolationLinks(site, corridorFlows) {
@@ -305,7 +308,7 @@ function selectStation(stationId) {
         selectGsp(g.id);
       } else if ((conn.target_kind === "etys" || conn.target_kind === "line_tap") && state.etysSubsById.has(conn.target_id)) {
         flyToAndSelectEtysSite(conn.target_id);
-      } else if (conn.target_kind === "bsp" && state.primarySubsById.has(Number(conn.target_id))) {
+      } else if ((conn.target_kind === "bsp" || conn.target_kind === "line_tap") && state.primarySubsById.has(Number(conn.target_id))) {
         const b = state.primarySubsById.get(Number(conn.target_id));
         map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
         selectPrimarySub(b.id);
@@ -356,6 +359,7 @@ function selectPrimarySub(subId) {
   if (parentBsp) {
     isoLinks.push({
       dir: "in",
+      kv: Number(sub.kv || 132),
       from: [parentBsp.lon, parentBsp.lat],
       to: [sub.lon, sub.lat],
       mw: 40,
@@ -369,6 +373,7 @@ function selectPrimarySub(subId) {
     const gspTarget = parentBsp || sub;
     isoLinks.push({
       dir: "in",
+      kv: 132,
       from: [parentGsp.lon, parentGsp.lat],
       to: [gspTarget.lon, gspTarget.lat],
       mw: Math.max(50, Number(parentGspDemand || 50)),
@@ -382,6 +387,7 @@ function selectPrimarySub(subId) {
       if (peer) {
         isoLinks.push({
           dir: "in",
+          kv: Number(feeder.kv || 400),
           edge_id: Number(feeder.edge_id),
           raw_flow_mw: Number(corridorFlows[String(feeder.edge_id)] ?? 0),
           from: [peer.lon, peer.lat],
@@ -398,6 +404,7 @@ function selectPrimarySub(subId) {
   for (const child of childPrimaries.slice(0, 14)) {
     isoLinks.push({
       dir: "out",
+      kv: Number(child.kv || 33),
       from: [sub.lon, sub.lat],
       to: [child.lon, child.lat],
       mw: 20,
@@ -690,9 +697,24 @@ function selectEuropeStation(stationId) {
     return;
   }
   const zones = Object.values(state.europeLiveData?.zones || {});
-  const parentZone =
-    zones.find((z) => String(z.country_code || "").toUpperCase() === String(st.cc || "").toUpperCase()) ||
-    null;
+  const stCc = String(st.cc || "").toUpperCase();
+  const mappedCc = stCc === "LU" ? "DE" : stCc;
+  const matchingZones = zones.filter(
+    (z) => String(z.country_code || "").toUpperCase() === mappedCc
+  );
+  let parentZone = matchingZones[0] || null;
+  if (matchingZones.length > 1 && typeof st.lat === "number" && typeof st.lon === "number") {
+    let bestD = Infinity;
+    for (const z of matchingZones) {
+      const c = getEuropeZoneCenter(z.zone_id);
+      if (!c) continue;
+      const d = Math.hypot((c[0] - st.lon) * Math.cos((st.lat * Math.PI) / 180), c[1] - st.lat);
+      if (d < bestD) {
+        bestD = d;
+        parentZone = z;
+      }
+    }
+  }
   renderEuropeStationDrawer(drawerEl, drawerContentEl, st, parentZone, {
     onClose: () => selectEuropeStation(null),
     onSelectZone: (zid) => {
@@ -743,12 +765,22 @@ function setViewMode(mode) {
   }
 
   syncHeaderSubtitle();
-  syncMapData();
-  syncUI();
+  if (state.mapLoaded) {
+    const isGb = state.viewMode === "gb";
+    setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
+    setEuropeLayerState(map, { ...state.euLayers, active: !isGb });
+  }
+  syncUI({ refreshMap: true });
 }
 
 function syncHeaderSubtitle() {
-  if (state.viewMode === "europe" && state.europeLiveData) {
+  if (state.viewMode === "europe") {
+    if (!state.europeLiveData) {
+      updatedLabelEl.textContent = "Loading European telemetry…";
+      utcStampEl.textContent = "—";
+      settlementStampEl.textContent = "European Grid · Keyless";
+      return;
+    }
     const gw =
       state.europeLiveData.summary?.total_generation_mw != null
         ? `${(Number(state.europeLiveData.summary.total_generation_mw) / 1000).toFixed(0)} GW · `
@@ -769,7 +801,7 @@ function syncHeaderSubtitle() {
   if (data.settlement_date && data.settlement_period) {
     settlementStampEl.textContent = `${data.settlement_date} · SP ${data.settlement_period}`;
   } else {
-    settlementStampEl.textContent = "Auto-refresh: 5 min";
+    settlementStampEl.textContent = "Auto-refresh: 2 min";
   }
 }
 
@@ -808,7 +840,7 @@ function buildCrownDependencyStations(liveData) {
       mw: pulroseMw,
       fpn_mw: pulroseMw,
       curtailed_mw: 0,
-      capacity_factor: Math.round((pulroseMw / 87.0) * 1000) / 10,
+      capacity_factor: Math.round((pulroseMw / 87.0) * 1000) / 1000,
       status: pulroseMw > 0.5 ? "generating" : "offline",
       outage_mw: 0,
       bmus: [],
@@ -846,7 +878,7 @@ function buildCrownDependencyStations(liveData) {
       mw: valeMw,
       fpn_mw: valeMw,
       curtailed_mw: 0,
-      capacity_factor: Math.round((valeMw / 86.0) * 1000) / 10,
+      capacity_factor: Math.round((valeMw / 86.0) * 1000) / 1000,
       status: valeMw > 0.5 ? "generating" : "offline",
       outage_mw: 0,
       bmus: [],
@@ -931,14 +963,27 @@ function syncMapData() {
   setSelectedDsoRegionOnMap(map, state.selectedDsoRegionId);
   setSelectedGspOnMap(map, state.selectedGspId);
   setSelectedEtysSubOnMap(map, state.selectedEtysSubId);
+  setSelectedPrimarySubOnMap(
+    map,
+    state.selectedPrimarySubId != null ? state.primarySubsById.get(Number(state.selectedPrimarySubId)) || null : null,
+    null
+  );
+  setSelectedBoundaryOnMap(state.selectedBoundaryId);
   setSelectedEuropeZoneOnMap(map, state.selectedEuropeZoneId);
   setSelectedEuropeStationOnMap(map, state.selectedEuropeStationId);
 }
 
-function syncUI() {
+function syncUI({ refreshMap = true } = {}) {
   if (state.viewMode === "europe") {
     if (state.europeLiveData) {
       renderEuropeStatusStrip(statusStripContentEl, state.europeLiveData);
+    } else if (statusStripContentEl) {
+      statusStripContentEl.innerHTML = `
+        <div class="strip-item">
+          <span class="strip-label">European Grid</span>
+          <span class="strip-value">Loading…</span>
+        </div>
+      `;
     }
     renderEuropeLeftPanel(panelBodyEl, state.europeLiveData, {
       euState: state.euLayers,
@@ -1017,7 +1062,7 @@ function syncUI() {
         specialFilter: state.specialFilter,
         showOffline: state.showOffline,
       });
-      syncUI();
+      syncUI({ refreshMap: false });
     },
     onToggleSpecialFilter: (mode) => {
       state.specialFilter = state.specialFilter === mode ? null : mode;
@@ -1029,7 +1074,7 @@ function syncUI() {
         specialFilter: state.specialFilter,
         showOffline: state.showOffline,
       });
-      syncUI();
+      syncUI({ refreshMap: false });
     },
     onToggleOffline: (checked) => {
       state.showOffline = checked;
@@ -1042,6 +1087,12 @@ function syncUI() {
     onToggleGridLayer: (key, checked) => {
       if (key in state.gridLayers) {
         state.gridLayers[key] = checked;
+        if (!checked) {
+          if (key === "gsps" && state.selectedGspId) selectGsp(null);
+          else if (key === "etysSubs" && state.selectedEtysSubId) selectEtysSub(null);
+          else if (key === "primarySubs" && state.selectedPrimarySubId != null) selectPrimarySub(null);
+          else if (key === "boundaries" && state.selectedBoundaryId) selectBoundary(null);
+        }
         setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
       }
     },
@@ -1051,7 +1102,7 @@ function syncUI() {
         selectDsoRegion(null);
       }
       setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
-      syncUI();
+      syncUI({ refreshMap: false });
     },
     onFocusInterconnector: (code) => {
       const midpoint = getInterconnectorMidpoint(code);
@@ -1075,7 +1126,7 @@ function syncUI() {
     },
   });
 
-  if (state.mapLoaded) {
+  if (state.mapLoaded && refreshMap) {
     updateStationData(map, getAllDisplayStations(state.liveData));
     updateInterconnectorFlows(map, state.liveData.fuel_mix?.interconnectors || [], {
       supplyMw: state.liveData.fuel_mix?.summary?.total_supply_mw,
@@ -1250,10 +1301,17 @@ function ensureStaticStations() {
     staticStationsPromise = fetch(STATIONS_STATIC_URL)
       .then((r) => (r.ok ? r.json() : null))
       .then((val) => {
-        if (val) state.staticStationsData = val;
+        if (val) {
+          state.staticStationsData = val;
+        } else {
+          staticStationsPromise = null;
+        }
         return val;
       })
-      .catch(() => null);
+      .catch(() => {
+        staticStationsPromise = null;
+        return null;
+      });
   }
   return staticStationsPromise;
 }
@@ -1268,7 +1326,10 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
   refreshBtn.classList.add("spinning");
   try {
     const stationsReg = await ensureStaticStations();
-    const upgraded = await fetchBrowserLiveOverlay(state.liveData, stationsReg);
+    const upgraded = await fetchBrowserLiveOverlay(state.liveData, stationsReg, {
+      gspsData: state.gspsData,
+      flowModelData: state.flowModelData,
+    });
     if (!upgraded) return;
 
     state.liveData = upgraded;
@@ -1281,9 +1342,17 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
     if (state.europeLiveData) {
       state.europeLiveData = syncLiveIrelandFlow(state.europeLiveData, upgraded);
     }
+    const remainingStale = Array.isArray(upgraded.meta?.stale_sections)
+      ? upgraded.meta.stale_sections
+      : [];
     liveDotEl.classList.remove("error", "stale");
-    const feeds = upgraded.meta?.browser_refreshed_feeds?.length || 0;
-    liveDotEl.title = `Live direct from Elexon BMRS, NESO & Carbon Intensity (${feeds} live feeds)`;
+    if (remainingStale.length > 0) {
+      liveDotEl.classList.add("stale");
+      liveDotEl.title = `Using cached fallback for: ${remainingStale.join(", ")}`;
+    } else {
+      const feeds = upgraded.meta?.browser_refreshed_feeds?.length || 0;
+      liveDotEl.title = `Live direct from Elexon BMRS, NESO & Carbon Intensity (${feeds} live feeds)`;
+    }
     syncHeaderSubtitle();
     syncUI();
   } catch (err) {
@@ -1294,7 +1363,29 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
   }
 }
 
+async function refreshEuropeSnapshot() {
+  try {
+    const resp = await fetch(`${EUROPE_LIVE_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp.ok) return;
+    const eu = await resp.json();
+    if (eu && eu.zones) {
+      state.europeLiveData = state.liveData ? syncLiveIrelandFlow(eu, state.liveData) : eu;
+      if (state.viewMode === "europe") {
+        syncHeaderSubtitle();
+        syncUI();
+      }
+    }
+  } catch {
+    // Keep existing Europe snapshot
+  }
+}
+
 async function loadLiveData(forceDirect = false) {
+  if (forceDirect && state.liveData) {
+    await Promise.all([applyBrowserLiveUpgrade(true), refreshEuropeSnapshot()]);
+    return;
+  }
+
   refreshBtn.classList.add("spinning");
   try {
     const cacheBust = Date.now();
@@ -1338,7 +1429,9 @@ async function loadLiveData(forceDirect = false) {
   } catch (err) {
     renderError(err);
   } finally {
-    refreshBtn.classList.remove("spinning");
+    if (!liveOverlayInFlight) {
+      refreshBtn.classList.remove("spinning");
+    }
   }
 
   // Upgrade seamlessly to second-by-second live browser feeds whenever snapshot >90s old
@@ -1402,7 +1495,7 @@ toggleBtn.addEventListener("click", () => {
   setPanelCollapsed(!panelEl.classList.contains("collapsed"));
 });
 
-if (window.matchMedia("(max-width: 640px)").matches) {
+if (window.matchMedia("(max-width: 780px)").matches) {
   setPanelCollapsed(true);
 }
 
@@ -1434,6 +1527,13 @@ ensureStaticStations();
 loadLiveData(false);
 setInterval(() => {
   if (!document.hidden) {
-    applyBrowserLiveUpgrade(true);
+    if (!state.liveData) {
+      loadLiveData(false);
+    } else {
+      applyBrowserLiveUpgrade(true);
+      if (state.viewMode === "europe") {
+        refreshEuropeSnapshot();
+      }
+    }
   }
 }, AUTO_REFRESH_MS);

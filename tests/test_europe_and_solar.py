@@ -14,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.fetch_europe import (  # noqa: E402
+    CBPF_HUB_COUNTRIES,
     parse_ec_cbpf_payload,
     parse_ec_price_payload,
     parse_ec_public_power_payload,
@@ -124,6 +125,32 @@ class SolarAndEuropeTests(unittest.TestCase):
         self.assertEqual(flows["fr"], 1500.0)
         self.assertEqual(flows["nl"], -600.0)
         self.assertNotIn("sum", flows)
+
+    def test_europe_pumped_storage_missing_load_and_croatia_hub(self) -> None:
+        self.assertIn("hr", CBPF_HUB_COUNTRIES)
+
+        now_ts = 1796305200
+        # Poland-style payload: omits "Load", includes positive "Hydro pumped storage"
+        payload = {
+            "unix_seconds": [now_ts - 900, now_ts],
+            "production_types": [
+                {"name": "Cross border electricity trading", "data": [1000.0, 1000.0]},  # +1000 import -> net_balance = -1000
+                {"name": "Wind onshore", "data": [4000.0, 4000.0]},
+                {"name": "Hydro pumped storage", "data": [1000.0, 1000.0]},
+                {"name": "Fossil hard coal", "data": [5000.0, 5000.0]},
+            ],
+        }
+        parsed = parse_ec_public_power_payload(payload, now_ts)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["generation_mw"], 10000.0)
+        # net_balance = -1000 (importing 1000 MW), so inferred load = 10000 - (-1000) = 11000 MW
+        self.assertEqual(parsed["net_balance_mw"], -1000.0)
+        self.assertEqual(parsed["load_mw"], 11000.0)
+        # Hydro pumped storage classified as STORAGE (not renewable): renewable_pct = 4000 / 10000 = 40%
+        by_fuel = {f["fuel"]: f["mw"] for f in parsed["fuels"]}
+        self.assertIn("STORAGE", by_fuel)
+        self.assertEqual(by_fuel["STORAGE"], 1000.0)
+        self.assertEqual(parsed["renewable_pct"], 40.0)
 
 
 if __name__ == "__main__":

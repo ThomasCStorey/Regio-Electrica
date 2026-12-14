@@ -167,7 +167,7 @@ WRI_FUEL_MAP: dict[str, str] = {
     "Petcoke": "coal",
     "Biomass": "biomass",
     "Waste": "biomass",
-    "Geothermal": "biomass",
+    "Geothermal": "geothermal",
     "Oil": "oil",
     "Storage": "other",
     "Cogeneration": "gas",
@@ -230,20 +230,25 @@ def simplify_rdp(coords: list[list[float]], tol: float) -> list[list[float]]:
 
 
 def parse_wkt_linestring(wkt: str) -> list[list[float]]:
-    """Parse WKT LINESTRING (lon lat, ...) into [[lon, lat], ...]."""
+    """Parse WKT LINESTRING / MULTILINESTRING (including Z) into [[lon, lat], ...]."""
     text = (wkt or "").strip().strip("'\"")
-    m = re.search(r"LINESTRING\s*\(([^)]+)\)", text, re.IGNORECASE)
-    if not m:
+    if not text:
         return []
-    pts: list[list[float]] = []
-    for pair in m.group(1).split(","):
-        parts = pair.strip().split()
-        if len(parts) >= 2:
-            try:
-                pts.append([float(parts[0]), float(parts[1])])
-            except ValueError:
-                continue
-    return pts
+    # Match every coordinate group inside parentheses, picking the longest part if MULTILINESTRING.
+    groups = re.findall(r"\(([^()]+)\)", text)
+    best_pts: list[list[float]] = []
+    for grp in groups:
+        pts: list[list[float]] = []
+        for pair in grp.split(","):
+            parts = pair.strip().split()
+            if len(parts) >= 2:
+                try:
+                    pts.append([float(parts[0]), float(parts[1])])
+                except ValueError:
+                    continue
+        if len(pts) > len(best_pts):
+            best_pts = pts
+    return best_pts
 
 
 def in_europe_bbox(coords: list[list[float]]) -> bool:
@@ -311,7 +316,7 @@ def build_europe_grid() -> dict[str, Any]:
             if len(simp) < 2:
                 continue
             span = math.hypot((simp[-1][0] - simp[0][0]) * 0.65, simp[-1][1] - simp[0][1])
-            if span < 0.08:
+            if span < 0.08 and len(simp) == 2:
                 continue
             rounded = [[round(p[0], 3), round(p[1], 3)] for p in simp]
             hvdc_features.append(
@@ -345,7 +350,7 @@ def build_europe_grid() -> dict[str, Any]:
         "source": "PyPSA-Eur Prebuilt OSM Electricity Network (Zenodo 23896564, ODbL)",
         "stats": {
             "ac_400kv_segments": len(ac_400_parts),
-            "hvdc_links": len(hvdc_features),
+            "hvdc_links": len(hvdc_features) + len(SUPPLEMENTAL_EU_SUBSEA),
         },
         "features": features,
     }
@@ -455,7 +460,7 @@ def ensure_cyprus_malta_zones() -> None:
                     "type": "Feature",
                     "geometry": {
                         "type": "Polygon",
-                        "coordinates": [[
+                        "coordinates": [list(reversed([
                             [32.273, 35.095], [32.432, 35.043], [32.558, 35.192],
                             [32.918, 35.337], [33.320, 35.341], [33.710, 35.378],
                             [34.122, 35.515], [34.590, 35.695], [34.482, 35.565],
@@ -463,7 +468,7 @@ def ensure_cyprus_malta_zones() -> None:
                             [33.890, 34.970], [33.635, 34.918], [33.425, 34.775],
                             [33.040, 34.672], [32.992, 34.572], [32.655, 34.668],
                             [32.405, 34.762], [32.273, 35.095],
-                        ]],
+                        ]))],
                     },
                     "properties": {
                         "zone_id": "CY",
@@ -482,15 +487,15 @@ def ensure_cyprus_malta_zones() -> None:
                     "geometry": {
                         "type": "MultiPolygon",
                         "coordinates": [
-                            [[
+                            [list(reversed([
                                 [14.336, 35.986], [14.432, 35.955], [14.518, 35.902],
                                 [14.576, 35.840], [14.545, 35.806], [14.455, 35.812],
                                 [14.365, 35.855], [14.325, 35.925], [14.336, 35.986],
-                            ]],
-                            [[
+                            ]))],
+                            [list(reversed([
                                 [14.185, 36.058], [14.268, 36.078], [14.325, 36.040],
                                 [14.275, 36.012], [14.198, 36.022], [14.185, 36.058],
-                            ]],
+                            ]))],
                         ],
                     },
                     "properties": {
@@ -533,6 +538,8 @@ def ensure_cyprus_malta_zones() -> None:
                 }
             )
             b_data["features"] = b_feats
+            if isinstance(b_data.get("metadata"), dict):
+                b_data["metadata"]["corridor_count"] = len(b_feats)
             EU_BORDERS_PATH.write_text(json.dumps(b_data, separators=(",", ":")), encoding="utf-8")
             print(f"Added IT-MT subsea border to {EU_BORDERS_PATH.name} (total {len(b_feats)} borders)")
 

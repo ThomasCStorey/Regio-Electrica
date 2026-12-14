@@ -19,9 +19,11 @@ Writes `site/data/europe_live.json` (untracked in Git, generated fresh in GitHub
 from __future__ import annotations
 
 import argparse
+import email.utils
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -81,7 +83,7 @@ CBPF_NAME_TO_CC: dict[str, str] = {
     "Great Britain": "gb",
 }
 
-# Hub countries whose `cbpf` endpoints collectively cover all 56 mapped European borders
+# Hub countries whose `cbpf` endpoints collectively cover all mapped European borders (including HR-RS)
 CBPF_HUB_COUNTRIES: tuple[str, ...] = (
     "de",
     "fr",
@@ -104,6 +106,7 @@ CBPF_HUB_COUNTRIES: tuple[str, ...] = (
     "ee",
     "dk",
     "si",
+    "hr",
 )
 
 # Energy-Charts `public_power` country codes (all countries in europe_zones except gb)
@@ -135,6 +138,7 @@ CARBON_FACTORS_GCO2_KWH: dict[str, float] = {
     "OIL": 650.0,
     "COAL": 820.0,
     "LIGNITE": 1050.0,
+    "STORAGE": 150.0,
     "OTHER": 350.0,
 }
 
@@ -155,6 +159,8 @@ def classify_ec_fuel(raw_name: str) -> tuple[str, str] | None:
         return "WIND", "Wind"
     if "solar" in low:
         return "SOLAR", "Solar"
+    if "pumped storage" in low:
+        return "STORAGE", "Pumped Storage"
     if "hydro" in low or "marine" in low:
         return "HYDRO", "Hydro"
     if "geothermal" in low:
@@ -189,8 +195,18 @@ def fetch_json(url: str) -> Any:
         except urllib.error.HTTPError as exc:
             last_err = exc
             if exc.code == 429 and attempt < MAX_RETRIES:
-                retry_after = float(exc.headers.get("Retry-After") or (2.0 * (attempt + 1)))
-                time.sleep(min(retry_after, 6.0))
+                raw_ra = exc.headers.get("Retry-After")
+                retry_after = 2.0 * (attempt + 1)
+                if raw_ra:
+                    try:
+                        retry_after = float(raw_ra)
+                    except ValueError:
+                        try:
+                            ra_dt = email.utils.parsedate_to_datetime(raw_ra)
+                            retry_after = max(1.0, (ra_dt - datetime.now(UTC)).total_seconds())
+                        except Exception:
+                            pass
+                time.sleep(min(max(0.5, retry_after), 6.0))
                 continue
             if exc.code in (500, 502, 503, 504) and attempt < MAX_RETRIES:
                 time.sleep(1.5 * (attempt + 1))
@@ -257,7 +273,7 @@ def parse_ec_public_power_payload(payload: dict[str, Any], now_ts: int) -> dict[
         return None
 
     # Walk backward from current UTC time to find the latest populated timestamp.
-    start_idx = max((i for i, t in enumerate(ts_list) if int(t) <= now_ts), default=len(ts_list) - 1)
+    start_idx = max((i for i, t in enumerate(ts_list) if int(t) <= now_ts), default=0)
     chosen_idx: int | None = None
     for idx in range(start_idx, max(-1, start_idx - 24), -1):
         gen_sum = 0.0
@@ -334,11 +350,16 @@ def parse_ec_public_power_payload(payload: dict[str, Any], now_ts: int) -> dict[
         reverse=True,
     )
 
+    inferred_load = (
+        load_mw
+        if load_mw is not None
+        else round(max(0.0, total_gen_mw - net_balance_mw), 1)
+    )
     iso = datetime.fromtimestamp(int(ts_list[chosen_idx]), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "timestamp_utc": iso,
         "generation_mw": total_gen_mw,
-        "load_mw": load_mw if load_mw is not None else total_gen_mw,
+        "load_mw": inferred_load,
         "net_balance_mw": net_balance_mw,
         "pumping_mw": pumping_mw,
         "renewable_mw": ren_mw,
@@ -363,7 +384,7 @@ def parse_ec_cbpf_payload(
     if not ts_list or not countries:
         return {}
 
-    start_idx = max((i for i, t in enumerate(ts_list) if int(t) <= now_ts), default=len(ts_list) - 1)
+    start_idx = max((i for i, t in enumerate(ts_list) if int(t) <= now_ts), default=0)
     # Pick the freshest timestamp in the last 4 hours that has the most active non-zero borders.
     best_idx = start_idx
     best_score = -1
@@ -443,7 +464,13 @@ def fetch_sync_frequencies(gb_live: dict[str, Any] | None) -> dict[str, dict[str
 
     # 4. All-Island Ireland (best-effort EirGrid Smart Grid Dashboard public feed)
     try:
-        today = datetime.now(UTC).strftime("%d-%b-%Y")
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        try:
+            dublin_now = datetime.now(ZoneInfo("Europe/Dublin"))
+        except ZoneInfoNotFoundError:
+            dublin_now = datetime.now(UTC)
+        months_en = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        today = f"{dublin_now.day:02d}-{months_en[dublin_now.month - 1]}-{dublin_now.year}"
         ie_url = (
             "https://www.smartgriddashboard.com/DashboardService.svc/data"
             f"?area=frequency&region=ROI&datefrom={today}+00%3A00&dateto={today}+23%3A59"
@@ -521,6 +548,7 @@ def build_gb_europe_entry(gb_live: dict[str, Any] | None) -> dict[str, Any] | No
             float(sys_data.get("gb_demand_mw") or summary.get("total_supply_mw") or total_gen), 1
         ),
         "net_balance_mw": round(-net_ic, 1),
+        "pumping_mw": 0.0,
         "renewable_mw": round(float(summary.get("renewable_mw") or 0.0), 1),
         "renewable_pct": float(summary.get("renewable_pct") or 0.0),
         "low_carbon_mw": round(float(summary.get("low_carbon_mw") or 0.0), 1),
@@ -580,22 +608,28 @@ def main(argv: list[str] | None = None) -> int:
     prices: dict[str, dict[str, Any]] = {}
     countries: dict[str, dict[str, Any]] = {}
     cbpf_by_cc: dict[str, dict[str, float]] = {}
+    rl_lock = threading.Lock()
     rate_limit_hits = 0
     rate_limited = False
 
     def _safe_ec_fetch(url: str) -> Any | None:
         nonlocal rate_limit_hits, rate_limited
-        if rate_limited:
-            return None
+        with rl_lock:
+            if rate_limited:
+                return None
+        # Polite pacing prevents Energy-Charts burst 429s across threads.
+        time.sleep(0.18)
         try:
             data = fetch_json(url)
-            rate_limit_hits = 0
+            with rl_lock:
+                rate_limit_hits = 0
             return data
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                rate_limit_hits += 1
-                if rate_limit_hits >= 4:
-                    rate_limited = True
+                with rl_lock:
+                    rate_limit_hits += 1
+                    if rate_limit_hits >= 6:
+                        rate_limited = True
             return None
         except Exception:
             return None
@@ -626,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
         CBPF_HUB_COUNTRIES,
         key=lambda cc: 0 if cc in ("es", "pt", "it", "fr", "de") else 1,
     )
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         cbpf_futs = [pool.submit(_fetch_cbpf, cc) for cc in ordered_cbpf_ccs]
         price_futs = [pool.submit(_fetch_price, bzn) for bzn in price_bzns]
         power_futs = [pool.submit(_fetch_power, cc) for cc in ordered_power_ccs]
@@ -669,6 +703,13 @@ def main(argv: list[str] | None = None) -> int:
             "timestamp_utc": (gb_live or {}).get("updated_utc"),
             "is_imbalance_price": True,
         }
+    elif "GB" in prev_zones and prev_zones["GB"].get("price_eur_mwh") is not None:
+        prices["GB"] = {
+            "eur_mwh": prev_zones["GB"]["price_eur_mwh"],
+            "gbp_mwh": prev_zones["GB"].get("price_gbp_mwh"),
+            "timestamp_utc": prev_zones["GB"].get("price_utc"),
+            "is_imbalance_price": bool(prev_zones["GB"].get("is_imbalance_price", True)),
+        }
 
     # 3. Assemble per-bidding-zone records combining zone price + parent country fuel mix/carbon
     zones_out: dict[str, dict[str, Any]] = {}
@@ -684,6 +725,7 @@ def main(argv: list[str] | None = None) -> int:
             "price_eur_mwh": p_data.get("eur_mwh"),
             "price_gbp_mwh": p_data.get("gbp_mwh"),
             "price_utc": p_data.get("timestamp_utc"),
+            "is_imbalance_price": bool(p_data.get("is_imbalance_price", False)),
             "carbon_gco2_kwh": c_data.get("carbon_gco2_kwh"),
             "generation_mw": c_data.get("generation_mw"),
             "load_mw": c_data.get("load_mw"),
@@ -719,7 +761,10 @@ def main(argv: list[str] | None = None) -> int:
     if "IE-SEM" in zones_out and "ie" in gb_ic_by_cc:
         ie_bal = zones_out["IE-SEM"].get("net_balance_mw")
         if ie_bal is None or abs(float(ie_bal)) < 1.0:
-            zones_out["IE-SEM"]["net_balance_mw"] = round(gb_ic_by_cc["ie"], 1)
+            synced_ie = round(gb_ic_by_cc["ie"], 1)
+            zones_out["IE-SEM"]["net_balance_mw"] = synced_ie
+            if "ie" in countries:
+                countries["ie"]["net_balance_mw"] = synced_ie
 
     # Malta is electrically coupled to IT-Sicily via the 200 MW Ragusa–Maghtab subsea interconnector
     if "MT" in zones_out and "IT-Sicily" in zones_out:

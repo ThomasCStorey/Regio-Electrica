@@ -32,6 +32,23 @@ const NESO_BOUNDARY_GROUPS = {
   CANDUNEX: { id: "B14", tier: "secondary", name: "B14 — South East / Kent" },
 };
 
+const GSP_GROUP_TO_REGION_ID = {
+  _P: 1,
+  _N: 2,
+  _G: 3,
+  _F: 4,
+  _M: 5,
+  _D: 6,
+  _K: 7,
+  _E: 8,
+  _B: 9,
+  _A: 10,
+  _L: 11,
+  _H: 12,
+  _C: 13,
+  _J: 14,
+};
+
 const FUEL_METADATA = {
   WIND: ["Wind", "renewable"],
   SOLAR: ["Solar", "renewable"],
@@ -162,11 +179,12 @@ function extractLatestFuelinst(rawPayload) {
   for (const rec of extractRecords(rawPayload)) {
     const ft = String(rec.fuelType || "").trim().toUpperCase();
     const gen = toNum(rec.generation, 2);
-    const ts = parseIsoMs(rec.startTime || rec.publishTime);
-    if (!ft || gen === null || ts === null) continue;
+    const startMs = parseIsoMs(rec.startTime || rec.publishTime);
+    const pubMs = parseIsoMs(rec.publishTime) ?? startMs ?? 0;
+    if (!ft || gen === null || startMs === null) continue;
     const prev = latest.get(ft);
-    if (!prev || ts >= prev.ts) {
-      latest.set(ft, { ts, mw: gen });
+    if (!prev || startMs > prev.startMs || (startMs === prev.startMs && pubMs >= prev.pubMs)) {
+      latest.set(ft, { startMs, pubMs, mw: gen });
     }
   }
   const out = {};
@@ -190,7 +208,7 @@ function normalizeFuelMix(rawPayload, signedOverrides, embeddedSolarMw, solarLab
     if (currentMw === null) continue;
 
     let [label, category] = classifyFuel(fuelType);
-    if (fuelType in signed && (category === "interconnector" || fuelType === "PS")) {
+    if (fuelType in signed && (category === "interconnector" || category === "storage" || fuelType === "PS")) {
       currentMw = signed[fuelType];
     }
     if (fuelType === "SOLAR") {
@@ -334,18 +352,28 @@ function classifyWarnings(rawPayload, nowMs) {
     const hay = `${wType} ${wText}`.toUpperCase();
 
     let step = 0;
-    if (hay.includes("DEMAND CONTROL IMMINENT") || wType.toUpperCase().includes("DCI")) {
-      step = 3;
-    } else if (hay.includes("HIGH RISK OF DEMAND REDUCTION") || wType.toUpperCase().includes("HRDR")) {
-      step = 2;
-    } else if (
-      hay.includes("ELECTRICITY MARGIN NOTICE") ||
-      hay.includes("CAPACITY MARKET NOTICE") ||
-      hay.includes("INADEQUATE SYSTEM MARGIN") ||
-      hay.includes("MARGIN NOTICE") ||
-      hay.includes("SYSTEM WARNING")
-    ) {
-      step = 1;
+    const isCancellation =
+      hay.includes("CANCELLED") ||
+      hay.includes("CANCELED") ||
+      hay.includes("CANCELLATION") ||
+      hay.includes("WITHDRAWN") ||
+      hay.includes("WITHDRAWAL") ||
+      hay.includes("TEST MESSAGE") ||
+      hay.includes("EXERCISE");
+    if (!isCancellation) {
+      if (hay.includes("DEMAND CONTROL IMMINENT") || wType.toUpperCase().includes("DCI")) {
+        step = 3;
+      } else if (hay.includes("HIGH RISK OF DEMAND REDUCTION") || wType.toUpperCase().includes("HRDR")) {
+        step = 2;
+      } else if (
+        hay.includes("ELECTRICITY MARGIN NOTICE") ||
+        hay.includes("CAPACITY MARKET NOTICE") ||
+        hay.includes("INADEQUATE SYSTEM MARGIN") ||
+        hay.includes("MARGIN NOTICE") ||
+        hay.includes("SYSTEM WARNING")
+      ) {
+        step = 1;
+      }
     }
 
     const entry = {
@@ -368,6 +396,7 @@ function classifyWarnings(rawPayload, nowMs) {
     2: "Step 2 — High Risk Demand Reduction",
     3: "Step 3 — Demand Control Imminent",
   };
+  active.sort((a, b) => b.step - a.step || String(b.publish_utc || "").localeCompare(String(a.publish_utc || "")));
   return {
     level: highestStep,
     label: labels[highestStep],
@@ -420,9 +449,11 @@ function parseSystemPrices(rawPayload, fallbackDate) {
   if (!valid.length) return null;
   valid.sort((a, b) => Number(a.settlementPeriod) - Number(b.settlementPeriod));
   const latest = valid[valid.length - 1];
+  const nivMwh = toNum(latest.netImbalanceVolume, 1);
   return {
     imbalance_price_gbp_mwh: toNum(latest.systemSellPrice, 2),
-    net_imbalance_volume_mw: toNum(latest.netImbalanceVolume, 1),
+    net_imbalance_volume_mw: nivMwh !== null ? toNum(nivMwh * 2, 1) : null,
+    net_imbalance_volume_mwh: nivMwh,
     imbalance_settlement_period: toNum(latest.settlementPeriod),
     imbalance_settlement_date: String(latest.settlementDate || fallbackDate).slice(0, 10),
   };
@@ -534,6 +565,8 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
   if (!staticRegistry?.stations || !pnRecords.length) return null;
 
   const pnByBmu = new Map();
+  const ngcLookup = new Map();
+  const ngcToCanonical = new Map();
   for (const rec of pnRecords) {
     const elexonId = String(rec.bmUnit || "").trim().toUpperCase();
     const ngcId = String(rec.nationalGridBmUnit || "").trim().toUpperCase();
@@ -546,13 +579,21 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
     if (tFrom === null || tTo === null || lFrom === null || lTo === null) continue;
     if (!pnByBmu.has(key)) pnByBmu.set(key, []);
     pnByBmu.get(key).push({ tFrom, tTo, lFrom, lTo });
+    if (ngcId) {
+      ngcLookup.set(key, ngcId);
+      if (elexonId) ngcToCanonical.set(ngcId, elexonId);
+    }
   }
 
+  const seenBoalf = new Set();
   const boalfByBmu = new Map();
   for (const rec of boalfRecords) {
+    const dedupKey = `${rec.bmUnit}|${rec.nationalGridBmUnit}|${rec.acceptanceNumber}|${rec.timeFrom}|${rec.timeTo}|${rec.levelFrom}|${rec.levelTo}`;
+    if (seenBoalf.has(dedupKey)) continue;
+    seenBoalf.add(dedupKey);
     const elexonId = String(rec.bmUnit || "").trim().toUpperCase();
     const ngcId = String(rec.nationalGridBmUnit || "").trim().toUpperCase();
-    const key = elexonId || ngcId;
+    const key = elexonId || ngcToCanonical.get(ngcId) || ngcId;
     if (!key) continue;
     const tFrom = parseIsoMs(rec.timeFrom);
     const tTo = parseIsoMs(rec.timeTo);
@@ -569,6 +610,7 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
       accNum,
       soFlag: Boolean(rec.soFlag),
     });
+    if (ngcId && !ngcLookup.has(key)) ngcLookup.set(key, ngcId);
   }
 
   // Evaluate every BMU referenced in PN or BOALF at targetMs.
@@ -604,26 +646,33 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
     }
 
     if (liveMw === null) continue;
-    const fpnVal = fpnMw !== null ? fpnMw : liveMw;
-    const bidDelta = boalfActive ? liveMw - fpnVal : 0;
+    const fpnVal = fpnMw !== null ? fpnMw : 0;
+    const soCurtailMw =
+      boalfActive && soFlag && fpnVal > 0 && liveMw < fpnVal
+        ? Math.max(0, fpnVal - Math.max(0, liveMw))
+        : 0;
     bmuOut.set(key, {
       bmu_id: key,
+      ngc_bmu_id: ngcLookup.get(key) || "",
       mw: liveMw,
       fpn_mw: fpnVal,
       boalf_active: boalfActive,
       acceptance_number: accNum,
       so_flag: soFlag,
-      so_curtail_mw: soFlag && bidDelta < -0.5 ? -bidDelta : 0,
+      so_curtail_mw: soCurtailMw,
     });
   }
 
-  // Map BMU -> station using staticRegistry.bmu_to_station (and station.bmus / ngc_bmus)
+  // Guard against browser clock skew or empty SP boundary wiping all stations offline.
+  if (bmuOut.size < 20) return null;
+
+  // Map BMU -> station using staticRegistry.bmu_to_station (with ngc_bmu_id fallback)
   const bmuToStation = staticRegistry.bmu_to_station || {};
   const prevById = new Map((Array.isArray(prevStations) ? prevStations : []).map((s) => [s.id, s]));
   const grouped = new Map();
 
   for (const [bmuKey, info] of bmuOut.entries()) {
-    const stId = bmuToStation[bmuKey];
+    const stId = bmuToStation[bmuKey] || (info.ngc_bmu_id ? bmuToStation[info.ngc_bmu_id] : null);
     if (!stId || !staticRegistry.stations[stId]) continue;
     if (!grouped.has(stId)) grouped.set(stId, []);
     grouped.get(stId).push(info);
@@ -639,10 +688,47 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
       ? toNum(bmus.reduce((s, b) => s + b.so_curtail_mw, 0), 1)
       : 0;
     const cap = toNum(meta.capacity_mw, 1);
-    const capFactor = cap && cap > 0 ? toNum((mw / cap) * 100, 1) : null;
+    // Match fetch_grid.py convention: 0..1 ratio (panels.js multiplies by 100 for %).
+    const capFactor = cap && cap > 0 ? toNum(mw / cap, 3) : null;
     const status = mw < -0.5 ? "charging" : mw > 0.5 ? "generating" : "offline";
 
     const prev = prevById.get(stId);
+    // Filter out expired cached REMIT outages whose end_utc has already passed.
+    let activeOutages = Array.isArray(prev?.outages)
+      ? prev.outages.filter((o) => {
+          const endMs = parseIsoMs(o?.end_utc);
+          return endMs === null || endMs >= targetMs;
+        })
+      : [];
+    let outageMw = 0;
+    let outageType = null;
+    let outageReason = null;
+    let outageEndUtc = null;
+    if (activeOutages.length) {
+      const unitMax = new Map();
+      for (const o of activeOutages) {
+        const u = String(o.unit || "").replace(/^[TE]_/, "");
+        unitMax.set(u, Math.max(unitMax.get(u) || 0, Number(o.unavailable_mw || 0)));
+      }
+      outageMw = toNum(Array.from(unitMax.values()).reduce((s, v) => s + v, 0), 1);
+      outageType = activeOutages.some((o) => String(o.type || "").toLowerCase().startsWith("unplan"))
+        ? "Unplanned"
+        : activeOutages[0].type || null;
+      outageReason = activeOutages[0].cause || null;
+      outageEndUtc = activeOutages.reduce(
+        (maxE, o) => (!maxE || String(o.end_utc || "") > maxE ? o.end_utc : maxE),
+        null
+      );
+    } else if (!prev?.outages && (prev?.outage_mw || 0) > 0) {
+      const prevEnd = parseIsoMs(prev.outage_end_utc);
+      if (prevEnd === null || prevEnd >= targetMs) {
+        outageMw = prev.outage_mw;
+        outageType = prev.outage_type ?? null;
+        outageReason = prev.outage_reason ?? null;
+        outageEndUtc = prev.outage_end_utc ?? null;
+      }
+    }
+
     const entry = {
       id: stId,
       name: meta.name,
@@ -656,10 +742,10 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
       curtailed_mw: curtailedMw,
       capacity_factor: capFactor,
       status,
-      outage_mw: prev?.outage_mw ?? 0,
-      outage_type: prev?.outage_type ?? null,
-      outage_reason: prev?.outage_reason ?? null,
-      outage_end_utc: prev?.outage_end_utc ?? null,
+      outage_mw: outageMw,
+      outage_type: outageType,
+      outage_reason: outageReason,
+      outage_end_utc: outageEndUtc,
       bmus: bmus.map((b) => ({
         bmu_id: b.bmu_id,
         mw: toNum(b.mw, 1),
@@ -669,7 +755,7 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
         so_flag: b.so_flag,
       })),
     };
-    if (prev?.outages) entry.outages = prev.outages;
+    if (activeOutages.length) entry.outages = activeOutages;
     stationsOut.push(entry);
   }
 
@@ -680,14 +766,371 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
       (b.capacity_mw || 0) - (a.capacity_mw || 0) ||
       a.name.localeCompare(b.name)
   );
-  return stationsOut;
+  return { stations: stationsOut, bmuOut };
+}
+
+function enrichDsoRegionsJs(dnoCarbon, bmuOut, bmuToGsp, stations, totalGbSupplyMw) {
+  if (!dnoCarbon || !bmuOut || !bmuOut.size) return dnoCarbon;
+  const stationBmus = new Set();
+  for (const st of stations || []) {
+    for (const b of st.bmus || []) {
+      if (b?.bmu_id) stationBmus.add(b.bmu_id);
+    }
+  }
+  const enriched = {};
+  for (let rid = 1; rid <= 14; rid += 1) {
+    const key = String(rid);
+    const prev = dnoCarbon[key] || { region_id: rid };
+    enriched[key] = {
+      ...prev,
+      bm_demand_mw: 0,
+      est_total_demand_mw: 0,
+      solar_mw: Number(prev.solar_mw || 0),
+      embedded_export_mw: 0,
+      tx_generation_mw: 0,
+      net_balance_mw: 0,
+      curtailed_mw: 0,
+      outage_mw: 0,
+      active_stations: 0,
+      active_supplier_bmus: 0,
+    };
+  }
+  for (const [bmuId, bmu] of bmuOut.entries()) {
+    let gsp = (bmuToGsp || {})[bmuId];
+    if (!gsp && bmuId.startsWith("2__") && bmuId.length >= 4) {
+      const cand = `_${bmuId[3]}`;
+      if (cand in GSP_GROUP_TO_REGION_ID) gsp = cand;
+    }
+    const rid = GSP_GROUP_TO_REGION_ID[gsp || ""];
+    if (!rid) continue;
+    const reg = enriched[String(rid)];
+    const mw = Number(bmu.mw || 0);
+    if (bmuId.startsWith("2__")) {
+      if (Math.abs(mw) > 0.1) reg.active_supplier_bmus += 1;
+      if (mw < 0) reg.bm_demand_mw += -mw;
+      else reg.embedded_export_mw += mw;
+    } else if ((bmuId.startsWith("E_") || bmuId.startsWith("V__")) && mw > 0 && !stationBmus.has(bmuId)) {
+      reg.embedded_export_mw += mw;
+    }
+  }
+  for (const st of stations || []) {
+    const rid = st.dno_region_id;
+    if (!rid || !enriched[String(rid)]) continue;
+    const reg = enriched[String(rid)];
+    const mw = Number(st.mw || 0);
+    reg.tx_generation_mw += mw;
+    reg.curtailed_mw += Number(st.curtailed_mw || 0);
+    reg.outage_mw += Number(st.outage_mw || 0);
+    if (Math.abs(mw) > 0.5) reg.active_stations += 1;
+  }
+  let totalBm = 0;
+  for (const reg of Object.values(enriched)) totalBm += reg.bm_demand_mw;
+  const scale = totalBm > 500 && totalGbSupplyMw > 0 ? totalGbSupplyMw / totalBm : 1;
+  for (const reg of Object.values(enriched)) {
+    reg.bm_demand_mw = toNum(reg.bm_demand_mw, 1);
+    reg.est_total_demand_mw = toNum(reg.bm_demand_mw * scale, 1);
+    reg.embedded_export_mw = toNum(reg.embedded_export_mw, 1);
+    reg.tx_generation_mw = toNum(reg.tx_generation_mw, 1);
+    reg.curtailed_mw = toNum(reg.curtailed_mw, 1);
+    reg.outage_mw = toNum(reg.outage_mw, 1);
+    reg.net_balance_mw = toNum(
+      reg.tx_generation_mw + reg.embedded_export_mw + reg.solar_mw - reg.est_total_demand_mw,
+      1
+    );
+  }
+  return enriched;
+}
+
+function allocateGspDemandJs(gspsData, dnoRegions) {
+  if (!gspsData?.gsps || !dnoRegions) return null;
+  const out = {};
+  let sumPos = 0;
+  for (const gsp of gspsData.gsps) {
+    if (!gsp?.id) continue;
+    const dso = dnoRegions[String(gsp.dno_region_id || "")];
+    const dem = Number(dso?.est_total_demand_mw || 0);
+    const w = Number(gsp.weight_in_dso || 0);
+    const val = toNum(Math.max(0, dem * w), 1);
+    out[gsp.id] = val;
+    sumPos += val;
+  }
+  return sumPos > 100 ? out : null;
+}
+
+function solveDcPowerFlowJs(flowModel, stations, interconnectors, gspDemand) {
+  const buses = flowModel?.buses;
+  const edges = flowModel?.edges;
+  if (!Array.isArray(buses) || !Array.isArray(edges) || buses.length < 2 || !edges.length) return null;
+  const n = buses.length;
+  const stationBus = flowModel.station_bus || {};
+  const gspBus = flowModel.gsp_bus || {};
+  const icBus = flowModel.ic_bus || {};
+  const siteBuses = flowModel.site_buses || {};
+  let slackBus = Number(flowModel.slack_bus || 0);
+  if (slackBus < 0 || slackBus >= n) slackBus = 0;
+
+  const genBus = new Float64Array(n);
+  for (const st of stations || []) {
+    const bIdx = stationBus[st.id];
+    if (bIdx != null && bIdx >= 0 && bIdx < n) genBus[bIdx] += Number(st.mw || 0);
+  }
+  for (const ic of interconnectors || []) {
+    const bIdx = icBus[ic.fuel_type];
+    if (bIdx != null && bIdx >= 0 && bIdx < n) genBus[bIdx] += Number(ic.mw || 0);
+  }
+  const loadBus = new Float64Array(n);
+  for (const [gid, dem] of Object.entries(gspDemand || {})) {
+    const bIdx = gspBus[gid];
+    if (bIdx != null && bIdx >= 0 && bIdx < n && Number(dem) > 0) loadBus[bIdx] += Number(dem);
+  }
+
+  let totalGen = 0;
+  let totalLoad = 0;
+  for (let i = 0; i < n; i += 1) {
+    totalGen += genBus[i];
+    totalLoad += loadBus[i];
+  }
+  if (totalLoad <= 1e-6) return null;
+  const loadScale = totalGen > 1e-6 ? totalGen / totalLoad : 1.0;
+
+  const scaledLoad = new Float64Array(n);
+  const p = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    scaledLoad[i] = loadBus[i] * loadScale;
+    p[i] = genBus[i] - scaledLoad[i];
+  }
+
+  const adj = Array.from({ length: n }, () => []);
+  const diag = new Float64Array(n);
+  for (const e of edges) {
+    const u = Number(e.u);
+    const v = Number(e.v);
+    const bVal = Number(e.b || 0);
+    if (u === v || bVal <= 0 || u < 0 || u >= n || v < 0 || v >= n) continue;
+    adj[u].push([v, bVal]);
+    adj[v].push([u, bVal]);
+    diag[u] += bVal;
+    diag[v] += bVal;
+  }
+
+  const refBuses = new Set([slackBus]);
+  const visited = new Uint8Array(n);
+  const bfs = (start) => {
+    const stack = [start];
+    visited[start] = 1;
+    while (stack.length) {
+      const cur = stack.pop();
+      for (const [nb] of adj[cur]) {
+        if (!visited[nb]) {
+          visited[nb] = 1;
+          stack.push(nb);
+        }
+      }
+    }
+  };
+  bfs(slackBus);
+  for (let i = 0; i < n; i += 1) {
+    if (!visited[i]) {
+      refBuses.add(i);
+      if (diag[i] > 0) bfs(i);
+      else visited[i] = 1;
+    }
+  }
+
+  const free = new Uint8Array(n);
+  const invDiag = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    if (!refBuses.has(i) && diag[i] > 0) {
+      free[i] = 1;
+      invDiag[i] = 1.0 / diag[i];
+    }
+  }
+
+  const theta = new Float64Array(n);
+  const r = new Float64Array(n);
+  let normBSq = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (free[i]) {
+      r[i] = p[i];
+      normBSq += p[i] * p[i];
+    }
+  }
+  const normB = Math.sqrt(normBSq);
+  if (normB > 1e-9) {
+    const z = new Float64Array(n);
+    const d = new Float64Array(n);
+    const ad = new Float64Array(n);
+    let rz = 0;
+    for (let i = 0; i < n; i += 1) {
+      if (free[i]) {
+        z[i] = r[i] * invDiag[i];
+        d[i] = z[i];
+        rz += r[i] * z[i];
+      }
+    }
+    const tol = 1e-6 * Math.max(1.0, normB);
+    const maxIter = Math.max(400, n * 5);
+    for (let it = 0; it < maxIter; it += 1) {
+      if (rz <= 1e-24) break;
+      let dad = 0;
+      for (let i = 0; i < n; i += 1) {
+        if (!free[i]) continue;
+        let acc = diag[i] * d[i];
+        const nbs = adj[i];
+        for (let k = 0; k < nbs.length; k += 1) {
+          const nb = nbs[k][0];
+          if (free[nb]) acc -= nbs[k][1] * d[nb];
+        }
+        ad[i] = acc;
+        dad += d[i] * acc;
+      }
+      if (dad <= 1e-24) break;
+      const alpha = rz / dad;
+      let resSq = 0;
+      for (let i = 0; i < n; i += 1) {
+        if (free[i]) {
+          theta[i] += alpha * d[i];
+          r[i] -= alpha * ad[i];
+          resSq += r[i] * r[i];
+        }
+      }
+      if (Math.sqrt(resSq) <= tol) break;
+      let rzNew = 0;
+      for (let i = 0; i < n; i += 1) {
+        if (free[i]) {
+          z[i] = r[i] * invDiag[i];
+          rzNew += r[i] * z[i];
+        }
+      }
+      const beta = rzNew / rz;
+      for (let i = 0; i < n; i += 1) {
+        if (free[i]) d[i] = z[i] + beta * d[i];
+      }
+      rz = rzNew;
+    }
+  }
+
+  const corridorFlows = {};
+  const flopAgg = new Map();
+  const pinchCandidates = [];
+  for (const e of edges) {
+    if (e.virtual) continue;
+    const u = Number(e.u);
+    const v = Number(e.v);
+    const flowMw = toNum(Number(e.b || 0) * (theta[u] - theta[v]), 1);
+    corridorFlows[String(e.id)] = flowMw;
+
+    const bu = buses[u];
+    const bv = buses[v];
+    const midLon = toNum((Number(bu[0]) + Number(bv[0])) * 0.5, 4);
+    const midLat = toNum((Number(bu[1]) + Number(bv[1])) * 0.5, 4);
+    const capMw = Number(e.cap_mw || 0);
+    const kv = Number(e.kv || 0);
+    const absMw = Math.abs(flowMw);
+    if (capMw > 0 && e.u_site !== e.v_site && kv >= 275 && absMw >= 100) {
+      pinchCandidates.push({
+        edge_id: Number(e.id),
+        name: String(e.name || `Corridor ${e.id}`),
+        u_site: e.u_site || "",
+        v_site: e.v_site || "",
+        kv,
+        circuits: Number(e.circuits || 1),
+        flow_mw: flowMw,
+        cap_mw: Math.round(capMw),
+        load_pct: toNum((100 * absMw) / capMw, 1),
+        hvdc: Boolean(e.hvdc),
+        flop_pair: String(e.flop_pair || ""),
+        lat: midLat,
+        lon: midLon,
+      });
+    }
+    if (e.inter_flop && e.flop_pair) {
+      const parts = String(e.flop_pair).replace(/,/g, "–").split("–").map((s) => s.trim()).filter(Boolean);
+      if (parts.length === 2 && parts[0] !== parts[1]) {
+        const [fa, fb] = parts;
+        const canon = fa < fb ? `${fa}–${fb}` : `${fb}–${fa}`;
+        const dirMw = fa < fb ? flowMw : -flowMw;
+        const f1 = fa < fb ? fa : fb;
+        const f2 = fa < fb ? fb : fa;
+        const cur = flopAgg.get(canon);
+        if (!cur) {
+          flopAgg.set(canon, { f1, f2, mw: dirMw, circuits: Number(e.circuits || 1), latSum: midLat, lonSum: midLon, cnt: 1 });
+        } else {
+          cur.mw += dirMw;
+          cur.circuits += Number(e.circuits || 1);
+          cur.latSum += midLat;
+          cur.lonSum += midLon;
+          cur.cnt += 1;
+        }
+      }
+    }
+  }
+
+  pinchCandidates.sort((a, b) => b.load_pct - a.load_pct || Math.abs(b.flow_mw) - Math.abs(a.flow_mw));
+  const flopTransfers = [];
+  for (const agg of flopAgg.values()) {
+    const net = toNum(agg.mw, 1);
+    if (Math.abs(net) < 15) continue;
+    const fromF = net >= 0 ? agg.f1 : agg.f2;
+    const toF = net >= 0 ? agg.f2 : agg.f1;
+    flopTransfers.push({
+      pair: `${fromF} → ${toF}`,
+      from_flop: fromF,
+      to_flop: toF,
+      mw: toNum(Math.abs(net), 1),
+      circuits: agg.circuits,
+      lat: toNum(agg.latSum / agg.cnt, 4),
+      lon: toNum(agg.lonSum / agg.cnt, 4),
+    });
+  }
+  flopTransfers.sort((a, b) => b.mw - a.mw);
+
+  let maxAbsTheta = 0;
+  for (let i = 0; i < n; i += 1) maxAbsTheta = Math.max(maxAbsTheta, Math.abs(theta[i]));
+  const degScale = maxAbsTheta > 1e-6 ? 35.0 / maxAbsTheta : 0;
+  const etysSiteFlows = {};
+  for (const [siteId, bList] of Object.entries(siteBuses)) {
+    if (!Array.isArray(bList) || !bList.length) continue;
+    let sGen = 0;
+    let sLoad = 0;
+    let sNet = 0;
+    let primI = bList[0];
+    let bestKv = -1;
+    for (const idx of bList) {
+      if (idx < 0 || idx >= n) continue;
+      sGen += genBus[idx];
+      sLoad += scaledLoad[idx];
+      sNet += p[idx];
+      const kv = Number(buses[idx]?.[3] || 0);
+      if (kv > bestKv) {
+        bestKv = kv;
+        primI = idx;
+      }
+    }
+    etysSiteFlows[siteId] = [
+      toNum(sGen, 1),
+      toNum(sLoad, 1),
+      toNum(sNet, 1),
+      toNum(theta[primI] * degScale, 1),
+    ];
+  }
+  return {
+    corridor_flows: corridorFlows,
+    etys_site_flows: etysSiteFlows,
+    flop_transfers: flopTransfers.slice(0, 16),
+    pinch_points: pinchCandidates.slice(0, 15),
+  };
 }
 
 /**
  * Fetch fresh live GB grid telemetry directly from CORS-open official APIs
  * and merge it cleanly onto `baseLiveData`. Never throws on partial failures.
  */
-export async function fetchBrowserLiveOverlay(baseLiveData, staticStationsRegistry) {
+export async function fetchBrowserLiveOverlay(
+  baseLiveData,
+  staticStationsRegistry,
+  { gspsData = null, flowModelData = null } = {}
+) {
   if (!baseLiveData || typeof baseLiveData !== "object") return null;
 
   const nowUtc = new Date();
@@ -739,15 +1182,18 @@ export async function fetchBrowserLiveOverlay(baseLiveData, staticStationsRegist
     res[k] = settled[i].status === "fulfilled" ? settled[i].value : null;
   });
 
-  // Yesterday fallback for imbalance price right after local midnight (SP 1).
+  // Yesterday fallback whenever today's system price hasn't published yet (covers SP 1–3).
   let priceData = res.prices ? parseSystemPrices(res.prices, settlementDate) : null;
-  if (!priceData && prevSp.settlementDate !== settlementDate) {
+  if (!priceData) {
     try {
+      const yDate = new Date(Date.parse(`${settlementDate}T12:00:00Z`) - 24 * 3600 * 1000)
+        .toISOString()
+        .slice(0, 10);
       const prevPriceRaw = await fetchJsonTimed(
-        `${ELEXON_BASE}/balancing/settlement/system-prices/${encodeURIComponent(prevSp.settlementDate)}`,
+        `${ELEXON_BASE}/balancing/settlement/system-prices/${encodeURIComponent(yDate)}`,
         6000
       );
-      priceData = parseSystemPrices(prevPriceRaw, prevSp.settlementDate);
+      priceData = parseSystemPrices(prevPriceRaw, yDate);
     } catch {
       // Keep fallback from live.json
     }
@@ -762,9 +1208,20 @@ export async function fetchBrowserLiveOverlay(baseLiveData, staticStationsRegist
   if (embeddedData) refreshedFeeds.push("neso_embedded");
 
   const signedOverrides = res.fuelinst ? extractLatestFuelinst(res.fuelinst) : {};
-  const liveSolarMw =
-    embeddedData?.embedded_solar_mw ?? baseLiveData.system?.embedded_solar_mw ?? null;
-  const solarLabel = embeddedData?.embedded_solar_mw != null ? "Solar (NESO Est.)" : "Solar (PV_Live)";
+  // Prefer measured PV_Live from snapshot when fresh (<45m), else NESO embedded forecast.
+  const baseAgeMs = Date.now() - (parseIsoMs(baseLiveData.updated_utc) ?? 0);
+  const preferBasePv =
+    baseLiveData.system?.pvlive_solar_mw != null && baseAgeMs < 45 * 60 * 1000;
+  const liveSolarMw = preferBasePv
+    ? baseLiveData.system.pvlive_solar_mw
+    : embeddedData?.embedded_solar_mw ?? baseLiveData.system?.embedded_solar_mw ?? null;
+  const solarLabel = preferBasePv
+    ? "Solar (PV_Live)"
+    : embeddedData?.embedded_solar_mw != null
+      ? "Solar (NESO est.)"
+      : baseLiveData.system?.pvlive_solar_mw != null
+        ? "Solar (PV_Live)"
+        : "Solar (NESO est.)";
 
   let fuelMix = baseLiveData.fuel_mix;
   if (res.outturn) {
@@ -806,27 +1263,67 @@ export async function fetchBrowserLiveOverlay(baseLiveData, staticStationsRegist
   }
 
   let stations = baseLiveData.stations;
-  if (res.pn && staticStationsRegistry) {
+  let liveBmuOut = null;
+  // Require both PN and current-SP BOALF to succeed so a BOALF timeout never wipes curtailment.
+  if (res.pn && res.boalfCurr !== null && staticStationsRegistry) {
     const pnRecs = extractRecords(res.pn);
     const boalfRecs = [
       ...extractRecords(res.boalfCurr),
       ...extractRecords(res.boalfPrev),
     ];
-    const computedStations = computeLiveStations(
+    const computed = computeLiveStations(
       pnRecs,
       boalfRecs,
       staticStationsRegistry,
       baseLiveData.stations,
       nowMs
     );
-    if (computedStations && computedStations.length) {
-      stations = computedStations;
+    if (computed && computed.stations.length) {
+      stations = computed.stations;
+      liveBmuOut = computed.bmuOut;
       updatedAny = true;
       refreshedFeeds.push("elexon_bmus");
     }
   }
 
   if (!updatedAny) return null;
+
+  // Recompute integrated GB network state (DSO balances -> GSP demand -> 688-bus DC power flow)
+  // so Supergrid flows, pinch points, and regional balances match live station/interconnector outputs.
+  let nextDnoCarbon = carbonParsed ? carbonParsed.dnoCarbon : baseLiveData.dno_carbon;
+  if (liveBmuOut && nextDnoCarbon) {
+    nextDnoCarbon = enrichDsoRegionsJs(
+      nextDnoCarbon,
+      liveBmuOut,
+      staticStationsRegistry?.bmu_to_gsp || {},
+      stations,
+      Number(fuelMix?.summary?.total_supply_mw || 0)
+    );
+  }
+  let nextGspDemand = baseLiveData.gsp_demand;
+  if (liveBmuOut && gspsData && nextDnoCarbon) {
+    const alloc = allocateGspDemandJs(gspsData, nextDnoCarbon);
+    if (alloc) nextGspDemand = alloc;
+  }
+  let nextCorridorFlows = baseLiveData.corridor_flows;
+  let nextEtysSiteFlows = baseLiveData.etys_site_flows;
+  let nextFlopTransfers = baseLiveData.flop_transfers;
+  let nextPinchPoints = baseLiveData.pinch_points;
+  if (flowModelData && (liveBmuOut || res.outturn) && stations?.length && nextGspDemand) {
+    const dcRes = solveDcPowerFlowJs(
+      flowModelData,
+      stations,
+      fuelMix?.interconnectors || [],
+      nextGspDemand
+    );
+    if (dcRes) {
+      nextCorridorFlows = dcRes.corridor_flows;
+      nextEtysSiteFlows = dcRes.etys_site_flows;
+      nextFlopTransfers = dcRes.flop_transfers;
+      nextPinchPoints = dcRes.pinch_points;
+      refreshedFeeds.push("dc_power_flow");
+    }
+  }
 
   const activeStations = (stations || []).filter((s) => Math.abs(s.mw) > 0.5);
   const mappedMw = toNum((stations || []).reduce((s, x) => s + (x.mw || 0), 0), 1);
@@ -850,24 +1347,53 @@ export async function fetchBrowserLiveOverlay(baseLiveData, staticStationsRegist
   if (liveSolarMw !== null) {
     nextSystem.embedded_solar_mw = liveSolarMw;
   }
+  if (res.outturn && fuelMix?.summary?.total_supply_mw != null) {
+    nextSystem.gb_demand_mw = fuelMix.summary.total_supply_mw;
+  }
+
+  // Only clear stale flags for sections that actually refreshed; preserve unrefreshed stale flags.
+  const refreshedSet = new Set(refreshedFeeds);
+  const clearedSections = new Set();
+  if (refreshedSet.has("elexon_fuel")) clearedSections.add("fuel_mix");
+  if (refreshedSet.has("elexon_freq")) clearedSections.add("frequency");
+  if (refreshedSet.has("elexon_drm")) clearedSections.add("derated_margin");
+  if (refreshedSet.has("elexon_price")) clearedSections.add("imbalance_price");
+  if (refreshedSet.has("elexon_warnings")) clearedSections.add("warnings");
+  if (refreshedSet.has("neso_embedded")) clearedSections.add("embedded");
+  if (refreshedSet.has("neso_boundaries")) clearedSections.add("boundaries");
+  if (refreshedSet.has("carbon_intensity")) clearedSections.add("dno_carbon");
+  if (refreshedSet.has("elexon_bmus")) clearedSections.add("stations");
+  if (refreshedSet.has("dc_power_flow")) {
+    clearedSections.add("gsp_demand");
+    clearedSections.add("corridor_flows");
+  }
+  const remainingStale = (baseLiveData.meta?.stale_sections || []).filter(
+    (s) => !clearedSections.has(s)
+  );
+  const coreUpdated = refreshedSet.has("elexon_fuel") || refreshedSet.has("elexon_bmus");
 
   return {
     ...baseLiveData,
-    updated_utc: toIso,
-    settlement_date: settlementDate,
-    settlement_period: settlementPeriod,
+    updated_utc: coreUpdated ? toIso : baseLiveData.updated_utc,
+    settlement_date: coreUpdated ? settlementDate : baseLiveData.settlement_date,
+    settlement_period: coreUpdated ? settlementPeriod : baseLiveData.settlement_period,
     system: nextSystem,
     fuel_mix: fuelMix,
     boundaries: boundariesParsed
       ? { ...(baseLiveData.boundaries || {}), ...boundariesParsed }
       : baseLiveData.boundaries,
-    dno_carbon: carbonParsed ? carbonParsed.dnoCarbon : baseLiveData.dno_carbon,
+    dno_carbon: nextDnoCarbon,
+    gsp_demand: nextGspDemand,
+    corridor_flows: nextCorridorFlows,
+    etys_site_flows: nextEtysSiteFlows,
+    flop_transfers: nextFlopTransfers,
+    pinch_points: nextPinchPoints,
     stations,
     meta: {
       ...(baseLiveData.meta || {}),
       browser_live: true,
       browser_refreshed_feeds: refreshedFeeds,
-      stale_sections: [],
+      stale_sections: remainingStale,
       station_summary: {
         total_stations: (stations || []).length,
         active_stations: activeStations.length,
@@ -926,11 +1452,22 @@ export function appendLiveHistoryPoint(historyData, liveSnapshot) {
   };
 
   const cutoff = nowMs - 24 * 3600 * 1000;
-  const kept = historyData.points.filter((p) => {
-    const ms = parseIsoMs(p?.t);
-    return ms !== null && ms >= cutoff && Math.abs(nowMs - ms) >= 4 * 60 * 1000;
-  });
-  kept.push(pt);
+  const kept = historyData.points
+    .filter((p) => {
+      const ms = parseIsoMs(p?.t);
+      return ms !== null && ms >= cutoff;
+    })
+    .sort((a, b) => (parseIsoMs(a.t) || 0) - (parseIsoMs(b.t) || 0));
+
+  // Only replace the trailing point if the last committed point is < 4 min old;
+  // never delete older points so 2-min refreshes accumulate smoothly without gaps.
+  const lastMs = kept.length ? parseIsoMs(kept[kept.length - 1].t) : null;
+  if (lastMs !== null && Math.abs(nowMs - lastMs) < 4 * 60 * 1000) {
+    kept[kept.length - 1] = pt;
+  } else {
+    kept.push(pt);
+    kept.sort((a, b) => (parseIsoMs(a.t) || 0) - (parseIsoMs(b.t) || 0));
+  }
   return {
     ...historyData,
     updated_utc: liveSnapshot.updated_utc,
@@ -939,32 +1476,75 @@ export function appendLiveHistoryPoint(historyData, liveSnapshot) {
 }
 
 /**
- * Keep Ireland (IE-SEM) net interconnector balance in europeLiveData synced
- * with live Elexon GB-Ireland interconnectors (INTIRL, INTEW, INTGRNL).
+ * Keep Europe live state (GB zone, GB frequency, IE-SEM balance, and all *-GB borders)
+ * synchronized with the browser-refreshed GB live snapshot.
  */
 export function syncLiveIrelandFlow(europeLiveData, liveSnapshot) {
-  if (!europeLiveData?.zones?.["IE-SEM"] || !liveSnapshot?.fuel_mix?.interconnectors) {
+  if (!europeLiveData?.zones || !liveSnapshot?.fuel_mix?.interconnectors) {
     return europeLiveData;
   }
-  const ics = liveSnapshot.fuel_mix.interconnectors;
-  let ieNet = 0;
-  let found = false;
-  for (const row of ics) {
-    if (row.fuel_type === "INTIRL" || row.fuel_type === "INTEW" || row.fuel_type === "INTGRNL") {
-      // GB perspective: positive = import into GB (so IE exporting to GB = positive net export for IE)
-      ieNet += Number(row.mw || 0);
-      found = true;
+  const icToCc = {
+    INTFR: "fr",
+    INTIFA2: "fr",
+    INTELEC: "fr",
+    INTNED: "nl",
+    INTNEM: "be",
+    INTNSL: "no",
+    INTVKL: "dk",
+    INTIRL: "ie",
+    INTEW: "ie",
+    INTGRNL: "ie",
+  };
+  const gbIcByCc = {};
+  for (const row of liveSnapshot.fuel_mix.interconnectors) {
+    const cc = icToCc[String(row.fuel_type || "").toUpperCase()];
+    if (cc) {
+      gbIcByCc[cc] = toNum((gbIcByCc[cc] || 0) + Number(row.mw || 0), 1);
     }
   }
-  if (!found) return europeLiveData;
+
+  const nextZones = { ...europeLiveData.zones };
+  if (nextZones["IE-SEM"] && gbIcByCc.ie != null) {
+    nextZones["IE-SEM"] = {
+      ...nextZones["IE-SEM"],
+      net_balance_mw: gbIcByCc.ie,
+    };
+  }
+  if (nextZones.GB) {
+    const sum = liveSnapshot.fuel_mix.summary || {};
+    const sys = liveSnapshot.system || {};
+    const gbp = sys.imbalance_price_gbp_mwh;
+    nextZones.GB = {
+      ...nextZones.GB,
+      generation_mw: sum.total_generation_mw ?? nextZones.GB.generation_mw,
+      load_mw: sys.gb_demand_mw ?? sum.total_supply_mw ?? nextZones.GB.load_mw,
+      net_balance_mw: sum.net_interconnector_mw != null ? toNum(-sum.net_interconnector_mw, 1) : nextZones.GB.net_balance_mw,
+      renewable_pct: sum.renewable_pct ?? nextZones.GB.renewable_pct,
+      low_carbon_pct: sum.low_carbon_pct ?? nextZones.GB.low_carbon_pct,
+      carbon_gco2_kwh: sys.national_carbon_gco2_kwh ?? nextZones.GB.carbon_gco2_kwh,
+      price_gbp_mwh: gbp != null ? toNum(gbp, 2) : nextZones.GB.price_gbp_mwh,
+      price_eur_mwh: gbp != null ? toNum(Number(gbp) * 1.18, 2) : nextZones.GB.price_eur_mwh,
+      timestamp_utc: liveSnapshot.updated_utc || nextZones.GB.timestamp_utc,
+    };
+  }
+
+  const nextBorders = { ...(europeLiveData.borders || {}) };
+  for (const [cc, mw] of Object.entries(gbIcByCc)) {
+    const up = cc.toUpperCase();
+    if (`${up}-GB` in nextBorders) nextBorders[`${up}-GB`] = mw;
+    if (`GB-${up}` in nextBorders) nextBorders[`GB-${up}`] = toNum(-mw, 1);
+  }
+
+  const nextFreqs = { ...(europeLiveData.frequencies || {}) };
+  const gbHz = liveSnapshot.system?.frequency_hz;
+  if (gbHz != null && nextFreqs.GB) {
+    nextFreqs.GB = { ...nextFreqs.GB, hz: toNum(gbHz, 3) };
+  }
+
   return {
     ...europeLiveData,
-    zones: {
-      ...europeLiveData.zones,
-      "IE-SEM": {
-        ...europeLiveData.zones["IE-SEM"],
-        net_balance_mw: toNum(ieNet, 1),
-      },
-    },
+    frequencies: nextFreqs,
+    zones: nextZones,
+    borders: nextBorders,
   };
 }

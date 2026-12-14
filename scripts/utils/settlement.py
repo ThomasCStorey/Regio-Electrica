@@ -88,6 +88,8 @@ except ZoneInfoNotFoundError:
 
 def _parse_date(value: str | date) -> date:
     if isinstance(value, datetime):
+        if value.tzinfo is not None and value.utcoffset() is not None:
+            return value.astimezone(LONDON_TZ).date()
         return value.date()
     if isinstance(value, date):
         return value
@@ -124,7 +126,7 @@ def utc_to_settlement(dt_utc: datetime) -> tuple[str, int]:
     Returns:
         Tuple of ("YYYY-MM-DD", period_int) where period_int is 1..46/48/50.
     """
-    if dt_utc.tzinfo is None:
+    if dt_utc.tzinfo is None or dt_utc.utcoffset() is None:
         raise ValueError("dt_utc must be timezone-aware (UTC).")
 
     utc_instant = dt_utc.astimezone(timezone.utc)

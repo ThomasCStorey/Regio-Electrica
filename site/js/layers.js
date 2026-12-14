@@ -230,9 +230,12 @@ export function setSelectedBoundaryOnMap(boundaryId) {
 }
 
 function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = String(text ?? "");
-  return div.innerHTML;
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function formatSignedMW(mw, forcePlus = false) {
@@ -475,114 +478,97 @@ function buildRadiusExpression(extraPx = 0) {
 function getDsoFillColorExpression(mode) {
   if (mode === "demand") {
     return [
-      "interpolate",
-      ["linear"],
-      ["coalesce", ["get", "est_total_demand_mw"], 1500],
-      600, "#1e3a8a",
-      1800, "#2563eb",
-      2800, "#0ea5e9",
-      3800, "#a855f7",
-      4800, "#ec4899",
+      "case",
+      ["==", ["get", "est_total_demand_mw"], null],
+      "rgba(51, 65, 85, 0.42)",
+      [
+        "interpolate",
+        ["linear"],
+        ["get", "est_total_demand_mw"],
+        600, "#1e3a8a",
+        1800, "#2563eb",
+        2800, "#0ea5e9",
+        3800, "#a855f7",
+        4800, "#ec4899",
+      ],
     ];
   }
   if (mode === "balance") {
     return [
-      "interpolate",
-      ["linear"],
-      ["coalesce", ["get", "net_balance_mw"], 0],
-      -3500, "#ef4444",
-      -1200, "#f97316",
-      0, "#64748b",
-      1200, "#22c55e",
-      3500, "#10b981",
+      "case",
+      ["==", ["get", "net_balance_mw"], null],
+      "rgba(51, 65, 85, 0.42)",
+      [
+        "interpolate",
+        ["linear"],
+        ["get", "net_balance_mw"],
+        -3500, "#ef4444",
+        -1200, "#f97316",
+        0, "#64748b",
+        1200, "#22c55e",
+        3500, "#10b981",
+      ],
     ];
   }
   // Default: Carbon Intensity (gCO2/kWh)
   return [
-    "interpolate",
-    ["linear"],
-    ["coalesce", ["get", "forecast"], 150],
-    0, "#10b981",
-    70, "#84cc16",
-    150, "#eab308",
-    240, "#f97316",
-    340, "#ef4444",
+    "case",
+    ["==", ["get", "forecast"], null],
+    "rgba(51, 65, 85, 0.42)",
+    [
+      "interpolate",
+      ["linear"],
+      ["get", "forecast"],
+      0, "#10b981",
+      70, "#84cc16",
+      150, "#eab308",
+      240, "#f97316",
+      340, "#ef4444",
+    ],
   ];
 }
 
 function startFlowAnimationLoop(map) {
   if (animFrameId !== null) return;
+  if (!currentGbActive || !currentAnimateFlows || !layersInitialized) return;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reducedMotion) return;
 
+  const isVisible = (id) =>
+    map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none";
+
   function tick(timestamp) {
-    if (!document.hidden && currentGbActive && currentAnimateFlows && layersInitialized) {
-      // Interconnectors flow smoothly at ~14 steps/sec; 400 kV / domestic HVDC pulse gently at ~7 steps/sec.
+    if (!currentGbActive || !currentAnimateFlows || !layersInitialized) {
+      animFrameId = null;
+      return;
+    }
+    if (!document.hidden) {
       const icStep = Math.floor(timestamp / 70) % DASH_SEQUENCE_IC.length;
       if (icStep !== lastAnimStep) {
         lastAnimStep = icStep;
-        if (map.getLayer(LAYER_IC_ANIM)) {
+        if (isVisible(LAYER_IC_ANIM)) {
           map.setPaintProperty(LAYER_IC_ANIM, "line-dasharray", DASH_SEQUENCE_IC[icStep]);
         }
       }
       const gridStep = Math.floor(timestamp / 95) % DASH_SEQUENCE_GRID.length;
       if (gridStep !== lastGridStep) {
         lastGridStep = gridStep;
-        if (map.getLayer(LAYER_CORRIDOR_FLOW_ANIM)) {
-          map.setPaintProperty(
-            LAYER_CORRIDOR_FLOW_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
+        const dash = DASH_SEQUENCE_GRID[gridStep];
+        for (const lid of [
+          LAYER_CORRIDOR_FLOW_ANIM,
+          LAYER_132KV_SCOTLAND_ANIM,
+          LAYER_132KV_DSO_ANIM,
+          LAYER_132KV_BRIDGES_ANIM,
+          LAYER_UG_PULSES,
+          LAYER_PRIMARY_PULSES,
+          LAYER_STATION_SPURS_ANIM,
+        ]) {
+          if (isVisible(lid)) {
+            map.setPaintProperty(lid, "line-dasharray", dash);
+          }
         }
-        if (map.getLayer(LAYER_132KV_SCOTLAND_ANIM)) {
-          map.setPaintProperty(
-            LAYER_132KV_SCOTLAND_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (map.getLayer(LAYER_132KV_DSO_ANIM)) {
-          map.setPaintProperty(
-            LAYER_132KV_DSO_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (map.getLayer(LAYER_132KV_BRIDGES_ANIM)) {
-          map.setPaintProperty(
-            LAYER_132KV_BRIDGES_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (map.getLayer(LAYER_UG_PULSES)) {
-          map.setPaintProperty(
-            LAYER_UG_PULSES,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (map.getLayer(LAYER_PRIMARY_PULSES)) {
-          map.setPaintProperty(
-            LAYER_PRIMARY_PULSES,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (map.getLayer(LAYER_STATION_SPURS_ANIM)) {
-          map.setPaintProperty(
-            LAYER_STATION_SPURS_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
-        }
-        if (currentIsolationActive && map.getLayer(LAYER_ISOLATE_ANIM)) {
-          map.setPaintProperty(
-            LAYER_ISOLATE_ANIM,
-            "line-dasharray",
-            DASH_SEQUENCE_GRID[gridStep]
-          );
+        if (currentIsolationActive && isVisible(LAYER_ISOLATE_ANIM)) {
+          map.setPaintProperty(LAYER_ISOLATE_ANIM, "line-dasharray", dash);
         }
       }
     }
@@ -590,6 +576,13 @@ function startFlowAnimationLoop(map) {
   }
 
   animFrameId = requestAnimationFrame(tick);
+}
+
+function stopFlowAnimationLoop() {
+  if (animFrameId !== null) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
 }
 
 export function initGridAndStationLayers(
@@ -1375,31 +1368,6 @@ export function initGridAndStationLayers(
   });
 
   map.addLayer({
-    id: LAYER_ISOLATE_LABELS,
-    type: "symbol",
-    source: NODE_ISOLATION_LABELS_SOURCE,
-    layout: {
-      "text-field": ["get", "label"],
-      "text-font": ["Noto Sans Bold"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 5.5, 10, 9, 11.5],
-      "text-allow-overlap": true,
-      "text-ignore-placement": false,
-      "text-padding": 3,
-    },
-    paint: {
-      "text-color": [
-        "match",
-        ["get", "dir"],
-        "in", "#6ee7b7",
-        "out", "#fdba74",
-        "#cbd5e1",
-      ],
-      "text-halo-color": "rgba(11, 15, 23, 0.94)",
-      "text-halo-width": 2.0,
-    },
-  });
-
-  map.addLayer({
     id: LAYER_PRIMARY_SELECTED,
     type: "circle",
     source: PRIMARY_SUBS_SOURCE,
@@ -1485,7 +1453,7 @@ export function initGridAndStationLayers(
     type: "symbol",
     source: ETYS_SUBS_SOURCE,
     minzoom: 6.5,
-    filter: ["all", ["==", ["get", "max_kv"], 275], ["==", ["get", "is_gsp"], 0]],
+    filter: ["all", [">=", ["get", "max_kv"], 275], ["<", ["get", "max_kv"], 400], ["==", ["get", "is_gsp"], 0]],
     layout: {
       "icon-image": "etys-hex-275",
       "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.5, 9.5, 0.82, 12.5, 1.0],
@@ -1583,8 +1551,9 @@ export function initGridAndStationLayers(
       "PS", FUEL_COLORS.PS,
       "BESS", FUEL_COLORS.BESS,
       "SOLAR", FUEL_COLORS.SOLAR,
+      "COAL", FUEL_COLORS.COAL,
       "OIL", FUEL_COLORS.OIL,
-      "#94a3b8",
+      FUEL_COLORS.OTHER,
     ],
   ];
 
@@ -1781,6 +1750,32 @@ export function initGridAndStationLayers(
     },
   });
 
+  // Render Node Spotlight MW labels above stations & spurs so they are never obscured.
+  map.addLayer({
+    id: LAYER_ISOLATE_LABELS,
+    type: "symbol",
+    source: NODE_ISOLATION_LABELS_SOURCE,
+    layout: {
+      "text-field": ["get", "label"],
+      "text-font": ["Noto Sans Bold"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 5.5, 10, 9, 11.5],
+      "text-allow-overlap": true,
+      "text-ignore-placement": false,
+      "text-padding": 3,
+    },
+    paint: {
+      "text-color": [
+        "match",
+        ["get", "dir"],
+        "in", "#6ee7b7",
+        "out", "#fdba74",
+        "#cbd5e1",
+      ],
+      "text-halo-color": "rgba(11, 15, 23, 0.94)",
+      "text-halo-width": 2.0,
+    },
+  });
+
   hoverPopup = new maplibregl.Popup({
     closeButton: false,
     closeOnClick: false,
@@ -1879,13 +1874,25 @@ export function initGridAndStationLayers(
     LAYER_PRIMARY_PULSES,
   ];
 
-  for (const layerId of hoverableLineLayers) {
+  for (let idx = 0; idx < hoverableLineLayers.length; idx += 1) {
+    const layerId = hoverableLineLayers[idx];
+    const higherLineLayers = hoverableLineLayers.slice(0, idx);
+    const isClickableLine =
+      layerId === LAYER_BOUNDARIES_PRIMARY || layerId === LAYER_BOUNDARIES_SECONDARY;
     map.on("mousemove", layerId, (e) => {
-      const pointHits = map.queryRenderedFeatures(e.point, {
-        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS],
+      if (!currentGbActive) return;
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [
+          LAYER_CIRCLES,
+          LAYER_GSPS,
+          ...etysLayers,
+          LAYER_BSP_SUBS,
+          LAYER_PRIMARY_SUBS,
+          ...higherLineLayers,
+        ],
       });
-      if (pointHits.length) return;
-      map.getCanvas().style.cursor = "pointer";
+      if (higherHits.length) return;
+      map.getCanvas().style.cursor = isClickableLine ? "pointer" : "";
       const feat = e.features && e.features[0];
       if (feat) showLineHoverPopup(map, e.lngLat, feat);
     });
@@ -2246,7 +2253,7 @@ function showLineHoverPopup(map, lngLat, feature) {
     const dirLabel =
       mw > 0 ? "Import → GB" : mw < 0 ? "Export ← GB" : "0 MW idle";
     const color = mw > 0 ? "#38bdf8" : mw < 0 ? "#fb923c" : "#94a3b8";
-    const capText = props.capacity_mw ? ` / ${props.capacity_mw} MW` : "";
+    const capText = props.capacity_mw ? ` / ${escapeHtml(String(props.capacity_mw))} MW` : "";
     hoverPopup
       .setLngLat(lngLat)
       .setHTML(
@@ -2459,8 +2466,8 @@ export function setStaticGridLines(map, geojson) {
         interconnectorMidpoints.set(code, mid);
       }
     } else if (feat?.properties?.hvdc_kind === "subsea_ac") {
+      // Rendered exclusively via IC_LIVE_SOURCE with live estimated flows (avoid duplicate static draw)
       rawSubseaAcFeatures.push(feat);
-      staticFeatures.push(feat);
     } else {
       staticFeatures.push(feat);
     }
@@ -2944,7 +2951,7 @@ function getPhysicalOsmGraph() {
     const cy = Math.floor(lat / 0.003);
     let bestId = -1;
     let bestD = 0.22; // 220 m junction merge
-    for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dx = -2; dx <= 2; dx += 1) {
       for (let dy = -1; dy <= 1; dy += 1) {
         const list = nodeBuckets.get(`${cx + dx},${cy + dy}`);
         if (!list) continue;
@@ -3690,7 +3697,7 @@ export function updateBoundaryFlows(map, liveBoundaries) {
       is_over_limit: isOver,
       over_limit_mw: overMw,
       severity,
-      timestamp_utc: live?.timestamp_utc ?? null,
+      timestamp_local: live?.timestamp_local ?? null,
     };
     if (props.id) {
       boundaryPropsById.set(props.id, enrichedProps);
@@ -3700,7 +3707,8 @@ export function updateBoundaryFlows(map, liveBoundaries) {
       const el = document.createElement("button");
       el.type = "button";
       el.dataset.boundaryId = props.id || "";
-      el.className = `boundary-pill ${severity} secondary${selectedBoundaryIdOnMap === props.id ? " active" : ""}`;
+      const tierClass = isPrimary ? "primary" : "secondary";
+      el.className = `boundary-pill ${severity} ${tierClass}${selectedBoundaryIdOnMap === props.id ? " active" : ""}`;
       const flowText = flowMw != null ? `${Math.round(flowMw).toLocaleString("en-GB")}` : "—";
       const limitText = limitMw != null ? `${Math.round(limitMw).toLocaleString("en-GB")}` : "—";
 
@@ -3715,7 +3723,7 @@ export function updateBoundaryFlows(map, liveBoundaries) {
         ? `Pre-BM forecast ${flowText} MW exceeds ${limitText} MW limit by +${Math.round(overMw).toLocaleString("en-GB")} MW`
         : `${flowText} / ${limitText} MW (${utilPct != null ? Math.round(utilPct) + "%" : "—"})`;
       el.setAttribute("aria-label", `${props.name || props.id}: ${ariaNote}. Click to inspect.`);
-      if (!currentBoundariesVisible) {
+      if (!currentGbActive || !currentBoundariesVisible) {
         el.style.display = "none";
       }
 
@@ -3783,7 +3791,7 @@ export function updateInterconnectorFlows(map, liveInterconnectors, liveContext 
       const arrow = flowDir === "import" ? "▶" : flowDir === "export" ? "◀" : "•";
       el.innerHTML = `<span class="ic-pill-name">${escapeHtml(props.short_name || code)}</span><span class="ic-pill-mw">${arrow} ${escapeHtml(formatSignedMW(mw, mw !== 0))}</span>`;
       el.title = `${props.name}: ${formatSignedMW(mw, true)} (${flowDir === "import" ? "importing to GB" : flowDir === "export" ? "exporting from GB" : "idle"})`;
-      if (!currentHvdcVisible) {
+      if (!currentGbActive || !currentHvdcVisible) {
         el.style.display = "none";
       }
 
@@ -3888,7 +3896,7 @@ export function updateInterconnectorFlows(map, liveInterconnectors, liveContext 
         el.className = `ic-flow-pill ${flowDir} est`;
         el.innerHTML = `<span class="ic-pill-name">${escapeHtml(shortLabel.split(" ")[0])}</span><span class="ic-pill-mw">~${absMw} MW*</span>`;
         el.title = `${name} (${dirLabel}): ~${absMw} MW estimated · ${basisNote}`;
-        if (!currentHvdcVisible) {
+        if (!currentGbActive || !currentHvdcVisible) {
           el.style.display = "none";
         }
         const marker = new maplibregl.Marker({ element: el, anchor: "center" })
@@ -3962,15 +3970,29 @@ export function setGridLayerVisibility(
     map.setPaintProperty(LAYER_DNO_FILL, "fill-color", getDsoFillColorExpression(dsoMode));
   }
 
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const effectiveAnim = animateFlows && !reducedMotion;
+
   setVis(LAYER_132KV_SCOTLAND, kv132);
-  setVis(LAYER_132KV_SCOTLAND_ANIM, kv132 && animateFlows);
+  setVis(LAYER_132KV_SCOTLAND_ANIM, kv132 && effectiveAnim);
   setVis(LAYER_132KV_DSO, kv132);
-  setVis(LAYER_132KV_DSO_ANIM, kv132 && animateFlows);
+  setVis(LAYER_132KV_DSO_ANIM, kv132 && effectiveAnim);
   setVis(LAYER_132KV_BRIDGES, kv132);
-  setVis(LAYER_132KV_BRIDGES_ANIM, kv132 && animateFlows);
-  setVis(LAYER_UG_TX, kv400 || kv275 || kv132);
+  setVis(LAYER_132KV_BRIDGES_ANIM, kv132 && effectiveAnim);
+  const ugKvClauses = [];
+  if (kv400) ugKvClauses.push([">=", ["get", "kv"], 380]);
+  if (kv275) ugKvClauses.push(["all", [">=", ["get", "kv"], 250], ["<", ["get", "kv"], 380]]);
+  if (kv132) ugKvClauses.push(["<", ["get", "kv"], 250]);
+  setVis(LAYER_UG_TX, ugKvClauses.length > 0);
+  if (gbActive && ugKvClauses.length > 0 && map.getLayer(LAYER_UG_TX)) {
+    map.setFilter(LAYER_UG_TX, [
+      "all",
+      ["==", ["get", "kind"], "underground_tx"],
+      ugKvClauses.length === 1 ? ugKvClauses[0] : ["any", ...ugKvClauses],
+    ]);
+  }
   setVis(LAYER_UG_CONES, kv132);
-  setVis(LAYER_UG_PULSES, kv132 && animateFlows);
+  setVis(LAYER_UG_PULSES, kv132 && effectiveAnim);
   setVis(LAYER_GSPS, gsps);
   setVis(LAYER_GSPS_SELECTED, gsps);
   setVis(LAYER_ETYS_400, etysSubs);
@@ -3980,13 +4002,13 @@ export function setGridLayerVisibility(
   if (gbActive && etysSubs) {
     // When GSP diamonds are visible, hide ETYS markers at GSP sites so icons never stack
     // (clicking the GSP diamond opens the unified GSP + ETYS drawer). When GSPs are OFF,
-    // display all 477 ETYS substations.
+    // display all ETYS substations.
     const gspClause = gsps ? ["==", ["get", "is_gsp"], 0] : ["==", 1, 1];
     if (map.getLayer(LAYER_ETYS_400)) {
       map.setFilter(LAYER_ETYS_400, ["all", [">=", ["get", "max_kv"], 400], gspClause]);
     }
     if (map.getLayer(LAYER_ETYS_275)) {
-      map.setFilter(LAYER_ETYS_275, ["all", ["==", ["get", "max_kv"], 275], gspClause]);
+      map.setFilter(LAYER_ETYS_275, ["all", [">=", ["get", "max_kv"], 275], ["<", ["get", "max_kv"], 400], gspClause]);
     }
     if (map.getLayer(LAYER_ETYS_132)) {
       map.setFilter(LAYER_ETYS_132, ["all", ["<", ["get", "max_kv"], 275], gspClause]);
@@ -4003,12 +4025,12 @@ export function setGridLayerVisibility(
   }
   setVis(LAYER_PRIMARY_SUBS, primarySubs);
   setVis(LAYER_PRIMARY_CONES, primarySubs);
-  setVis(LAYER_PRIMARY_PULSES, primarySubs && animateFlows);
+  setVis(LAYER_PRIMARY_PULSES, primarySubs && effectiveAnim);
   setVis(LAYER_PRIMARY_SELECTED, primarySubs);
   setVis(LAYER_PRIMARY_LINK, primarySubs);
   setVis(LAYER_ISOLATE_GLOW, currentIsolationActive);
   setVis(LAYER_ISOLATE_LINE, currentIsolationActive);
-  setVis(LAYER_ISOLATE_ANIM, currentIsolationActive && animateFlows);
+  setVis(LAYER_ISOLATE_ANIM, currentIsolationActive && effectiveAnim);
   setVis(LAYER_ISOLATE_ARROWS, currentIsolationActive);
   setVis(LAYER_ISOLATE_LABELS, currentIsolationActive);
 
@@ -4021,7 +4043,7 @@ export function setGridLayerVisibility(
   setVis(LAYER_CURTAIL_HALO, true);
   setVis(LAYER_STATION_SPURS, true);
   setVis(LAYER_STATION_SPURS_OFFLINE, true);
-  setVis(LAYER_STATION_SPURS_ANIM, animateFlows);
+  setVis(LAYER_STATION_SPURS_ANIM, effectiveAnim);
   setVis(LAYER_OUTAGE_RING, true);
   setVis(LAYER_STORAGE_DISCHARGE, true);
   setVis(LAYER_CHARGING, true);
@@ -4032,10 +4054,11 @@ export function setGridLayerVisibility(
   if (kv400) activeBuckets.push("400kv");
   if (kv275) activeBuckets.push("275kv");
   if (hvdc) activeBuckets.push("hvdc");
-  const showCorridorFlows = animateFlows && activeBuckets.length > 0;
-  setVis(LAYER_CORRIDOR_FLOW_ANIM, showCorridorFlows);
-  setVis(LAYER_CORRIDOR_FLOW_ARROWS, showCorridorFlows);
-  if (gbActive && showCorridorFlows) {
+  const hasCorridorBuckets = activeBuckets.length > 0;
+  // Keep directional chevrons visible even when marching dashes are paused.
+  setVis(LAYER_CORRIDOR_FLOW_ANIM, effectiveAnim && hasCorridorBuckets);
+  setVis(LAYER_CORRIDOR_FLOW_ARROWS, hasCorridorBuckets);
+  if (gbActive && hasCorridorBuckets) {
     const bucketFilter = ["in", ["get", "kv_bucket"], ["literal", activeBuckets]];
     map.setFilter(LAYER_CORRIDOR_FLOW_ANIM, bucketFilter);
     map.setFilter(
@@ -4046,7 +4069,7 @@ export function setGridLayerVisibility(
 
   setVis(LAYER_IC_GLOW, hvdc);
   setVis(LAYER_IC_LINES, hvdc);
-  setVis(LAYER_IC_ANIM, hvdc && animateFlows);
+  setVis(LAYER_IC_ANIM, hvdc && effectiveAnim);
   setVis(LAYER_IC_ARROWS, hvdc);
   setVis(LAYER_BOUNDARIES_PRIMARY_GLOW, boundaries);
   setVis(LAYER_BOUNDARIES_PRIMARY, boundaries);
@@ -4057,6 +4080,12 @@ export function setGridLayerVisibility(
   }
   for (const marker of boundaryMarkers) {
     marker.getElement().style.display = gbActive && boundaries ? "" : "none";
+  }
+
+  if (gbActive && effectiveAnim) {
+    startFlowAnimationLoop(map);
+  } else {
+    stopFlowAnimationLoop();
   }
 }
 
@@ -4087,6 +4116,7 @@ export function updateStationData(map, stations) {
       const mw = Number(st.mw || 0);
       const status = st.status || (mw > 0.5 ? "generating" : mw < -0.5 ? "charging" : "offline");
       const rawCoords = feat.geometry?.coordinates || [];
+      if (rawCoords.length < 2) continue;
       // Generating: Station -> Substation; Charging/Pumping: Substation -> Station
       const coords = status === "charging" ? [...rawCoords].reverse() : rawCoords;
       features.push({

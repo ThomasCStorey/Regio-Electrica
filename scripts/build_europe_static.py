@@ -21,6 +21,7 @@ from typing import Any
 
 import requests
 from shapely.geometry import LineString, MultiPolygon, Polygon, mapping, shape
+from shapely.geometry.polygon import orient as shapely_orient
 from shapely.ops import unary_union
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +32,6 @@ OUT_BORDERS_PATH = REPO_ROOT / "site" / "static" / "europe_borders.geojson"
 ENTSOE_GEO_RAW = (
     "https://raw.githubusercontent.com/EnergieID/entsoe-py/master/entsoe/geo/geojson"
 )
-QLEVER_OSM_ENDPOINT = "https://qlever.dev/api/osm-planet"
 HEADERS = {"User-Agent": "RegioElectricaBuilder/0.7 (+https://github.com)"}
 
 # entsoe-py filename stem -> (zone_id matching Energy-Charts bzn, country_code, display name, sync_area)
@@ -221,15 +221,53 @@ def _build_gb_geometry() -> Any:
     return _drop_tiny_islands(union.simplify(0.035, preserve_topology=True), min_area=0.012)
 
 
+def _orient_rfc7946(geom: Any) -> Any:
+    """Enforce RFC 7946 §3.1.6 winding order (CCW exterior rings, CW holes)."""
+    if isinstance(geom, Polygon):
+        return shapely_orient(geom, sign=1.0)
+    if isinstance(geom, MultiPolygon):
+        return MultiPolygon([shapely_orient(p, sign=1.0) for p in geom.geoms])
+    return geom
+
+
 def _fetch_ireland_geometry() -> Any:
-    """Fetch Ireland (Republic + NI island outline) via lightweight Natural Earth / GitHub GeoJSON."""
+    """Fetch All-Island Ireland (IE-SEM: Republic of Ireland + Northern Ireland)."""
+    try:
+        r_sem = requests.get(f"{ENTSOE_GEO_RAW}/IE_SEM.geojson", headers=HEADERS, timeout=25)
+        if r_sem.ok:
+            data = r_sem.json()
+            feats = data.get("features") if data.get("type") == "FeatureCollection" else [data]
+            geoms = [shape(f["geometry"]).buffer(0) for f in feats if f.get("geometry")]
+            if geoms:
+                geom = unary_union(geoms)
+                return _orient_rfc7946(_drop_tiny_islands(geom.simplify(0.035, preserve_topology=True), min_area=0.01))
+    except Exception:
+        pass
+
+    # Fallback: Republic of Ireland + Northern Ireland box union from GBR
     url = "https://raw.githubusercontent.com/johan/world.geo.json/master/countries/IRL.geo.json"
     r = requests.get(url, headers=HEADERS, timeout=30)
     r.raise_for_status()
     data = r.json()
     feats = data.get("features") or []
-    geom = unary_union([shape(f["geometry"]) for f in feats])
-    return _drop_tiny_islands(geom.simplify(0.035, preserve_topology=True), min_area=0.01)
+    geoms = [shape(f["geometry"]).buffer(0) for f in feats]
+    try:
+        from shapely.geometry import box
+
+        r_gbr = requests.get(
+            "https://raw.githubusercontent.com/johan/world.geo.json/master/countries/GBR.geo.json",
+            headers=HEADERS,
+            timeout=30,
+        )
+        if r_gbr.ok:
+            g_gbr = unary_union([shape(f["geometry"]).buffer(0) for f in (r_gbr.json().get("features") or [])])
+            ni_part = g_gbr.intersection(box(-8.3, 54.0, -5.3, 55.4))
+            if not ni_part.is_empty:
+                geoms.append(ni_part)
+    except Exception:
+        pass
+    geom = unary_union(geoms)
+    return _orient_rfc7946(_drop_tiny_islands(geom.simplify(0.035, preserve_topology=True), min_area=0.01))
 
 
 def _make_curved_line(
@@ -288,9 +326,9 @@ def build_europe_static() -> tuple[dict[str, Any], dict[str, Any]]:
         elif stem == "NO_4":
             from shapely.geometry import box
 
-            geom = geom.intersection(box(5.0, 65.0, 32.0, 71.5))
+            geom = geom.intersection(box(5.0, 64.5, 32.0, 71.5))
 
-        geom = _drop_tiny_islands(geom.simplify(0.035, preserve_topology=True), min_area=0.01)
+        geom = _orient_rfc7946(_drop_tiny_islands(geom.simplify(0.035, preserve_topology=True), min_area=0.01))
         if geom.is_empty:
             continue
         rep = geom.representative_point()
@@ -310,7 +348,7 @@ def build_europe_static() -> tuple[dict[str, Any], dict[str, Any]]:
 
     # Add GB from our official NESO DNO union
     if BOUNDARIES_PATH.exists():
-        gb_geom = _build_gb_geometry()
+        gb_geom = _orient_rfc7946(_build_gb_geometry())
         gb_rep = gb_geom.representative_point()
         zone_features.append(
             {

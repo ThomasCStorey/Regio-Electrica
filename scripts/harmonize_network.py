@@ -37,6 +37,7 @@ GSPS_PATH = STATIC_DIR / "gsps.json"
 PRIMARY_SUBS_PATH = STATIC_DIR / "primary_substations.json"
 STATIONS_PATH = STATIC_DIR / "stations.json"
 FLOW_MODEL_PATH = STATIC_DIR / "flow_model.json"
+BOUNDARIES_PATH = STATIC_DIR / "boundaries.geojson"
 STATION_SPURS_OUT = STATIC_DIR / "station_spurs.geojson"
 OVERRIDES_PATH = REPO_ROOT / "data" / "etys" / "coord_overrides.json"
 OSM_ALIGNED_OUT = REPO_ROOT / "data" / "etys" / "osm_aligned_coords.json"
@@ -268,6 +269,8 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
     seen_sigs: set[tuple[str, tuple[float, ...]]] = set()
     kept_records: list[tuple[int, str, list[list[float]]]] = []
 
+    # First pass: deduplicate & prune internal switchyard scraps
+    surviving_raw: list[tuple[int, str, list[list[float]]]] = []
     for li, (fi, _pi) in enumerate(line_refs):
         coords = [list(pt) for pt in indexed_lines[li]]
         if len(coords) < 2:
@@ -304,6 +307,18 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
         if seg_len < 0.25 and (s_dang or e_dang) and ((s_node and s_dist < 0.45) or (e_node and e_dist < 0.45)):
             stats["scraps_pruned"] += 1
             continue
+
+        surviving_raw.append((fi, layer, coords))
+
+    # Rebuild endpoint grid on surviving lines so endpoints exposed by dedup/scrap pruning snap cleanly
+    ep_grid_surv = _build_endpoint_grid([rec[2] for rec in surviving_raw])
+    for si, (fi, layer, coords) in enumerate(surviving_raw):
+        s_lat, s_lon = coords[0][1], coords[0][0]
+        e_lat, e_lon = coords[-1][1], coords[-1][0]
+        s_dang = _is_dangling_endpoint(si, s_lat, s_lon, ep_grid_surv)
+        e_dang = _is_dangling_endpoint(si, e_lat, e_lon, ep_grid_surv)
+        s_node, s_dist = _nearest_node(s_lat, s_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
+        e_node, e_dist = _nearest_node(e_lat, e_lon, tx_hubs, max_km=0.85, prefer_min_kv=275)
 
         # 2. Extend dangling terminal cleanly into its substation hub center
         if s_dang and s_node and 0.015 < s_dist <= 0.85:
@@ -365,6 +380,7 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
             continue
         best_d = 0.35
         best_pt: tuple[float, float] | None = None
+        already_touching = False
         for kj, (_fj, lay_j, c_j) in enumerate(kept_records):
             if kj == ki or lay_j != lay_i:
                 continue
@@ -379,9 +395,16 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
                 ):
                     continue
                 d_proj, plat, plon = _point_to_seg_proj_km(lati, loni, alat, alon, blat, blon)
-                if 0.015 < d_proj < best_d:
+                if d_proj <= 0.015:
+                    already_touching = True
+                    break
+                if d_proj < best_d:
                     best_d = d_proj
                     best_pt = (plat, plon)
+            if already_touching:
+                break
+        if already_touching:
+            continue
         if best_pt is not None:
             snap_pt = [round(best_pt[1], 5), round(best_pt[0], 5)]
             if ei == 0:
@@ -411,6 +434,26 @@ def harmonize_grid_lines(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
                 if node and 0.015 < d <= 0.95:
                     pts.append([round(node["lon"], 5), round(node["lat"], 5)])
                     feat = {**feat, "geometry": {"type": "LineString", "coordinates": pts}}
+                    stats["ic_landfalls_snapped"] += 1
+            elif geom.get("type") == "MultiLineString" and geom.get("coordinates"):
+                parts = [[list(p) for p in part] for part in geom["coordinates"]]
+                best_ic: tuple[float, int, int, dict[str, Any]] | None = None
+                for p_idx, part in enumerate(parts):
+                    if len(part) < 2:
+                        continue
+                    for end_i in (0, -1):
+                        pt = part[end_i]
+                        node, d = _nearest_node(pt[1], pt[0], tx_hubs, max_km=0.95, prefer_min_kv=275)
+                        if node and 0.015 < d <= 0.95 and (best_ic is None or d < best_ic[0]):
+                            best_ic = (d, p_idx, end_i, node)
+                if best_ic is not None:
+                    _d, p_idx, end_i, node = best_ic
+                    snap = [round(node["lon"], 5), round(node["lat"], 5)]
+                    if end_i == 0:
+                        parts[p_idx].insert(0, snap)
+                    else:
+                        parts[p_idx].append(snap)
+                    feat = {**feat, "geometry": {"type": "MultiLineString", "coordinates": parts}}
                     stats["ic_landfalls_snapped"] += 1
             new_features.append(feat)
             continue
@@ -460,6 +503,7 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
     seen_132_sigs: set[tuple[float, ...]] = set()
     kept_132: list[tuple[int, list[list[float]]]] = []
 
+    surviving_132: list[tuple[int, list[list[float]]]] = []
     for li, (fi, _pi) in enumerate(line_refs):
         coords = [list(pt) for pt in indexed_lines[li]]
         if len(coords) < 2:
@@ -485,6 +529,17 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
         if seg_len < 0.22 and (s_dang and e_dang) and (s_node or e_node):
             stats["scraps_pruned"] += 1
             continue
+
+        surviving_132.append((fi, coords))
+
+    ep_grid_132_surv = _build_endpoint_grid([rec[1] for rec in surviving_132])
+    for si, (fi, coords) in enumerate(surviving_132):
+        s_lat, s_lon = coords[0][1], coords[0][0]
+        e_lat, e_lon = coords[-1][1], coords[-1][0]
+        s_dang = _is_dangling_endpoint(si, s_lat, s_lon, ep_grid_132_surv)
+        e_dang = _is_dangling_endpoint(si, e_lat, e_lon, ep_grid_132_surv)
+        s_node, s_dist = _nearest_node(s_lat, s_lon, all_nodes, max_km=0.65)
+        e_node, e_dist = _nearest_node(e_lat, e_lon, all_nodes, max_km=0.65)
 
         if s_dang and s_node and 0.015 < s_dist <= 0.65:
             coords.insert(0, [round(s_node["lon"], 5), round(s_node["lat"], 5)])
@@ -653,14 +708,48 @@ def build_station_spurs(
     features: list[dict[str, Any]] = []
     counts = {"etys_exact": 0, "bsp_local": 0, "tx_nearest": 0, "line_tap": 0, "offshore_cable": 0}
 
+    # Load simplified DNO land polygons (stdlib ray-casting) so offshore wind detection
+    # distinguishes genuine marine wind farms from remote onshore Scottish Highland wind farms.
+    land_rings: list[tuple[float, float, float, float, list[list[float]]]] = []
+    if BOUNDARIES_PATH.exists():
+        b_geo = json.loads(BOUNDARIES_PATH.read_text(encoding="utf-8"))
+        for feat in b_geo.get("features") or []:
+            if (feat.get("properties") or {}).get("kind") != "dno_region":
+                continue
+            g = feat.get("geometry") or {}
+            polys = [g["coordinates"]] if g.get("type") == "Polygon" else (g.get("coordinates") if g.get("type") == "MultiPolygon" else [])
+            for poly in polys:
+                if poly and len(poly[0]) >= 4:
+                    ext = poly[0]
+                    xs = [p[0] for p in ext]
+                    ys = [p[1] for p in ext]
+                    land_rings.append((min(xs), max(xs), min(ys), max(ys), ext))
+
+    def _point_in_gb_land(lon: float, lat: float) -> bool:
+        for minx, maxx, miny, maxy, ring in land_rings:
+            if lon < minx or lon > maxx or lat < miny or lat > maxy:
+                continue
+            inside = False
+            j = len(ring) - 1
+            for i in range(len(ring)):
+                xi, yi = ring[i][0], ring[i][1]
+                xj, yj = ring[j][0], ring[j][1]
+                if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi):
+                    inside = not inside
+                j = i
+            if inside:
+                return True
+        return False
+
     for st_id, st in sorted(stations.items()):
         slat, slon = float(st["lat"]), float(st["lon"])
         fuel = str(st.get("fuel") or "OTHER").upper()
         cap_mw = float(st.get("capacity_mw") or 0.0)
         st_name_low = f"{st_id} {st.get('name') or ''}".lower()
 
-        # Find nearest visible transmission hub and nearest standalone 132 kV BSP
-        near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=120.0)
+        # Find nearest visible transmission hub (up to 220 km for far-offshore North Sea wind
+        # farms like Dogger Bank A/B and Hornsea) and nearest standalone 132 kV BSP.
+        near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=220.0)
         near_bsp, d_bsp = _nearest_node(slat, slon, standalone_bsps, max_km=30.0)
 
         # Check exact ETYS bus match from flow_model.json
@@ -699,18 +788,22 @@ def build_station_spurs(
         if chosen is None:
             continue
 
-        # Detect genuine offshore wind farms vs onshore wind farms with distant hubs
+        # Detect genuine offshore wind farms vs remote onshore Scottish wind farms
         near_line = _nearest_hv_line(slat, slon, max_km=8.0)
+        is_marine_point = bool(land_rings) and not _point_in_gb_land(slon, slat)
         is_truly_offshore = bool(
             fuel == "WIND"
             and (
-                "offshore" in st_name_low
-                or "array" in st_name_low
+                is_marine_point
+                or "offshore" in st_name_low
                 or "dogger" in st_name_low
                 or "hornsea" in st_name_low
                 or "seagreen" in st_name_low
                 or "triton" in st_name_low
-                or "moray" in st_name_low
+                or "moray-east" in st_name_low
+                or "moray-west" in st_name_low
+                or "moray east" in st_name_low
+                or "moray west" in st_name_low
                 or "beatrice" in st_name_low
                 or "sheringham" in st_name_low
                 or "dudgeon" in st_name_low
@@ -726,9 +819,8 @@ def build_station_spurs(
                 or "galloper" in st_name_low
                 or "greater-gabbard" in st_name_low
                 or "neart" in st_name_low
-                or "kincardine" in st_name_low
+                or "kincardine-offshore" in st_name_low
                 or "hywind" in st_name_low
-                or near_line is None
             )
         )
 
@@ -749,15 +841,15 @@ def build_station_spurs(
                 target_kv = l_kv
                 method = "line_tap"
 
+        # Skip visually zero-length spurs (< 40 m) where dot already sits directly atop the hub
+        if chosen_d < 0.04:
+            continue
+
         is_offshore = 1 if is_truly_offshore else 0
         if is_offshore:
             counts["offshore_cable"] += 1
         else:
             counts[method] += 1
-
-        # Skip visually zero-length spurs (< 40 m) where dot already sits directly atop the hub
-        if chosen_d < 0.04:
-            continue
 
         features.append(
             {
@@ -881,10 +973,12 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
     def nearest_seg_pt(lat: float, lon: float, segs: list[tuple[list[float], list[float]]], max_km: float):
         best_d = max_km
         best_pt = None
+        lat_tol = max_km / 80.0
+        lon_tol = max_km / 45.0
         for a, b in segs:
-            if abs(lat - a[1]) > max_km / 80.0 and abs(lat - b[1]) > max_km / 80.0:
+            if lat < min(a[1], b[1]) - lat_tol or lat > max(a[1], b[1]) + lat_tol:
                 continue
-            if abs(lon - a[0]) > max_km / 45.0 and abs(lon - b[0]) > max_km / 45.0:
+            if lon < min(a[0], b[0]) - lon_tol or lon > max(a[0], b[0]) + lon_tol:
                 continue
             d, pt = _pt_to_seg_km(lat, lon, a, b)
             if d < best_d:
@@ -961,7 +1055,6 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
                 if not closer_other:
                     new_lat, new_lon, method = jpt[0], jpt[1], "osm_junction"
                     claimed_junctions.add(jkey)
-                    stats["junction_snaps"] += 1
 
         # Priority 2: Sharp corner / cable-loop terminal vertex within 0.55 km
         # (e.g., West George Street 275 kV Glasgow cable turnaround!)
@@ -973,7 +1066,6 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
                 dc, cpt = nearest_anchor(lat, lon, corn_132, max_km=0.45)
             if cpt is not None and not collides(sid, cpt[0], cpt[1]):
                 new_lat, new_lon, method = cpt[0], cpt[1], "osm_corner"
-                stats["corner_snaps"] += 1
 
         # Priority 3: Nearest projected point on physical OSM line (1.4 km TX, 1.0 km 132 kV)
         if new_lat is None:
@@ -986,11 +1078,16 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
                 cand_pt = (pt_132[1], pt_132[0])
             if cand_pt is not None and not collides(sid, cand_pt[0], cand_pt[1]):
                 new_lat, new_lon, method = cand_pt[0], cand_pt[1], "osm_line"
-                stats["line_snaps"] += 1
 
         if new_lat is not None and new_lon is not None:
             shift_km = round(dist_km(lat, lon, new_lat, new_lon), 3)
             if shift_km > 0.015:
+                if method == "osm_junction":
+                    stats["junction_snaps"] += 1
+                elif method == "osm_corner":
+                    stats["corner_snaps"] += 1
+                elif method == "osm_line":
+                    stats["line_snaps"] += 1
                 nlat_r, nlon_r = round(new_lat, 6), round(new_lon, 6)
                 s["lat"] = nlat_r
                 s["lon"] = nlon_r
@@ -1023,12 +1120,17 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
 
     for g in gsps_payload.get("gsps", []):
         gid = str(g["id"])
+        if gid in overrides:
+            continue
         glat, glon = float(g["lat"]), float(g["lon"])
         gname = _clean_sub_name(g.get("name", ""))
         gstem = gid[:4].upper()
         best_s = None
         best_d = 1.8
         for s in sites:
+            s_bus_ids = list(s.get("bus_ids") or [s["id"]])
+            if s["id"] in overrides or any(bid in overrides for bid in s_bus_ids):
+                continue
             slat, slon = float(s["lat"]), float(s["lon"])
             d = dist_km(glat, glon, slat, slon)
             if 0.025 < d < best_d:
@@ -1044,15 +1146,22 @@ def align_nodes_to_physical_osm() -> dict[str, int]:
             # Pick whichever coordinate is closer to the actual OSM power lines!
             if dg_osm <= ds_osm:
                 ul_lat, ul_lon = round(glat, 6), round(glon, 6)
+                moved_old = (round(slat, 6), round(slon, 6))
             else:
                 ul_lat, ul_lon = round(slat, 6), round(slon, 6)
+                moved_old = (round(glat, 6), round(glon, 6))
             g["lat"], g["lon"] = ul_lat, ul_lon
             best_s["lat"], best_s["lon"] = ul_lat, ul_lon
+            if not g.get("etys_site_id"):
+                g["etys_site_id"] = best_s["id"]
+            if gid not in (best_s.get("gsp_ids") or []):
+                best_s.setdefault("gsp_ids", []).append(gid)
+                best_s["is_gsp"] = True
             rec = {
                 "lat": ul_lat,
                 "lon": ul_lon,
-                "old_lat": round(slat, 6),
-                "old_lon": round(slon, 6),
+                "old_lat": moved_old[0],
+                "old_lon": moved_old[1],
                 "shift_km": round(best_d, 3),
                 "method": "twin_gsp_etys_unify",
             }

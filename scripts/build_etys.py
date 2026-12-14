@@ -19,7 +19,7 @@ import heapq
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +76,15 @@ DOMESTIC_HVDC_LINKS: list[dict[str, Any]] = [
         "cap_mw": 1200,
         "b_val": 0.35,
         "pattern": re.compile(r"caithness|moray|spittal|blackhillock", re.IGNORECASE),
+    },
+    {
+        "u_candidates": ["KERG_HVDC"],
+        "v_candidates": ["SPIT2", "SPIT1"],
+        "name": "Shetland HVDC Link (Kergord – Noss Head)",
+        "kv": 320,
+        "cap_mw": 600,
+        "b_val": 0.28,
+        "pattern": re.compile(r"shetland|kergord|noss\s*head", re.IGNORECASE),
     },
 ]
 
@@ -162,9 +171,38 @@ def clean_substation_name(raw_name: str, fallback_id: str) -> str:
         return re.sub(r"\s+", " ", text)
 
     acronyms = {
-        "KV", "HVDC", "GIS", "LPN", "SPN", "ENW", "SPEN", "SSEN", "NPG", "NGED",
-        "UKPN", "ICI", "CHP", "CCGT", "BESS", "GSP", "BSP", "II", "III", "IV",
-        "A", "B", "C", "D", "E", "H", "J", "K", "L", "M", "N", "P",
+        "KV",
+        "HVDC",
+        "GIS",
+        "LPN",
+        "SPN",
+        "ENW",
+        "SPEN",
+        "SSEN",
+        "NPG",
+        "NGED",
+        "UKPN",
+        "ICI",
+        "CHP",
+        "CCGT",
+        "BESS",
+        "GSP",
+        "BSP",
+        "II",
+        "III",
+        "IV",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "H",
+        "J",
+        "K",
+        "L",
+        "M",
+        "N",
+        "P",
     }
     words = []
     for tok in re.split(r"(\s+|[-/()])", text):
@@ -252,11 +290,15 @@ def _build_underground_cone_polygon(
 def _polyline_length_km(coords: list[list[float]]) -> float:
     total = 0.0
     for i in range(1, len(coords)):
-        total += haversine_km(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0])
+        total += haversine_km(
+            coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]
+        )
     return total
 
 
-def _endpoint_outward_unit(coords: list[list[float]], at_start: bool) -> tuple[float, float] | None:
+def _endpoint_outward_unit(
+    coords: list[list[float]], at_start: bool
+) -> tuple[float, float] | None:
     """Return unit vector (dx_km, dy_km) pointing outward beyond a polyline endpoint."""
     if len(coords) < 2:
         return None
@@ -288,7 +330,15 @@ def _endpoint_outward_unit(coords: list[list[float]], at_start: bool) -> tuple[f
 # Major GB estuary / strait barrier polylines — prevent inferred distribution cones & links crossing open water
 GB_ESTUARY_BARRIERS: list[list[tuple[float, float]]] = [
     # Firth of Clyde (Clydebank/Renfrew -> Erskine Bridge -> Bowling, Dumbarton, Greenock, Gourock)
-    [(-4.38, 55.885), (-4.42, 55.895), (-4.46, 55.92), (-4.56, 55.935), (-4.68, 55.965), (-4.86, 55.975), (-4.95, 55.91)],
+    [
+        (-4.38, 55.885),
+        (-4.42, 55.895),
+        (-4.46, 55.92),
+        (-4.56, 55.935),
+        (-4.68, 55.965),
+        (-4.86, 55.975),
+        (-4.95, 55.91),
+    ],
     # Firth of Forth (Kincardine -> Forth Bridges -> Inchkeith -> outer Firth)
     [(-3.72, 56.07), (-3.40, 56.00), (-3.15, 56.04), (-2.75, 56.13)],
     # Severn Estuary (Severn Crossing -> Avonmouth -> Cardiff -> Weston -> Barry)
@@ -313,15 +363,23 @@ GB_ESTUARY_BARRIERS: list[list[tuple[float, float]]] = [
 
 
 def _seg_intersects(
-    ax: float, ay: float, bx: float, by: float, cx: float, cy: float, dx: float, dy: float
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+    cx: float,
+    cy: float,
+    dx: float,
+    dy: float,
 ) -> bool:
-    def ccw(p1x: float, p1y: float, p2x: float, p2y: float, p3x: float, p3y: float) -> bool:
+    def ccw(
+        p1x: float, p1y: float, p2x: float, p2y: float, p3x: float, p3y: float
+    ) -> bool:
         return (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x)
 
-    return (
-        ccw(ax, ay, cx, cy, dx, dy) != ccw(bx, by, cx, cy, dx, dy)
-        and ccw(ax, ay, bx, by, cx, cy) != ccw(ax, ay, bx, by, dx, dy)
-    )
+    return ccw(ax, ay, cx, cy, dx, dy) != ccw(bx, by, cx, cy, dx, dy) and ccw(
+        ax, ay, bx, by, cx, cy
+    ) != ccw(ax, ay, bx, by, dx, dy)
 
 
 def crosses_major_estuary(lon1: float, lat1: float, lon2: float, lat2: float) -> bool:
@@ -383,7 +441,7 @@ def _enforce_chain_continuity(
             cx, cy = int(math.floor(lon / 0.003)), int(math.floor(lat / 0.003))
             best_i = -1
             best_d = 0.24  # 240 m physical junction snap
-            for dx in (-1, 0, 1):
+            for dx in (-2, -1, 0, 1, 2):
                 for dy in (-1, 0, 1):
                     for nid in buckets.get((cx + dx, cy + dy), ()):
                         nx, ny = nodes[nid]
@@ -399,7 +457,9 @@ def _enforce_chain_continuity(
             return nid
 
         part_uv: dict[int, tuple[int, int]] = {}
-        inc: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)  # nid -> [(part_idx, end_flag: 0=start, 1=end)]
+        inc: dict[int, list[tuple[int, int]]] = collections.defaultdict(
+            list
+        )  # nid -> [(part_idx, end_flag: 0=start, 1=end)]
         for pidx in indices:
             coords = parts_meta[pidx]["coords"]
             u = get_node(float(coords[0][0]), float(coords[0][1]))
@@ -412,7 +472,11 @@ def _enforce_chain_continuity(
         is_hub = [False] * len(nodes)
         for nid, (nx, ny) in enumerate(nodes):
             for hx, hy in hub_pts:
-                if abs(ny - hy) < 0.006 and abs(nx - hx) < 0.01 and haversine_km(ny, nx, hy, hx) <= 0.45:
+                if (
+                    abs(ny - hy) < 0.006
+                    and abs(nx - hx) < 0.01
+                    and haversine_km(ny, nx, hy, hx) <= 0.45
+                ):
                     is_hub[nid] = True
                     break
 
@@ -455,7 +519,9 @@ def _enforce_chain_continuity(
             return len(inc[nid]) != 2 or is_hub[nid]
 
         visited_parts: set[int] = set()
-        chains: list[list[tuple[int, int]]] = []  # each chain: [(part_idx, fwd: +1 if u->v else -1)]
+        chains: list[
+            list[tuple[int, int]]
+        ] = []  # each chain: [(part_idx, fwd: +1 if u->v else -1)]
 
         # Start from every stopper node
         for nid in range(len(nodes)):
@@ -513,7 +579,11 @@ def _enforce_chain_continuity(
 
         # Unify each continuous chain
         for chain in chains:
-            mapped = [(pidx, fwd, parts_meta[pidx]["assign"]) for pidx, fwd in chain if parts_meta[pidx].get("assign") is not None]
+            mapped = [
+                (pidx, fwd, parts_meta[pidx]["assign"])
+                for pidx, fwd in chain
+                if parts_meta[pidx].get("assign") is not None
+            ]
             if not mapped:
                 continue
 
@@ -521,7 +591,9 @@ def _enforce_chain_continuity(
                 # 400/275/HVDC: pick dominant edge_id by total physical km along the chain
                 weight_by_eid: dict[int, float] = collections.defaultdict(float)
                 for pidx, _fwd, (eid, _sign) in mapped:
-                    weight_by_eid[int(eid)] += float(parts_meta[pidx].get("len_km") or 0.1)
+                    weight_by_eid[int(eid)] += float(
+                        parts_meta[pidx].get("len_km") or 0.1
+                    )
                 dom_eid = max(weight_by_eid.items(), key=lambda kv: kv[1])[0]
 
                 # Determine chain direction (+1 along chain walk vs -1 reverse) using net chord vs ETYS edge vector
@@ -551,13 +623,21 @@ def _enforce_chain_continuity(
             else:
                 # 132 kV: pick dominant (mode, ref_id) weighted by km (preferring 'e' > 't' > 'g')
                 mode_boost = {"e": 1.4, "t": 1.25, "g": 1.0}
-                weight_by_key: dict[tuple[str, Any], float] = collections.defaultdict(float)
-                share_by_key: dict[tuple[str, Any], list[tuple[float, float]]] = collections.defaultdict(list)
+                weight_by_key: dict[tuple[str, Any], float] = collections.defaultdict(
+                    float
+                )
+                share_by_key: dict[tuple[str, Any], list[tuple[float, float]]] = (
+                    collections.defaultdict(list)
+                )
                 for pidx, _fwd, (mode, ref, _sign, share) in mapped:
                     key = (mode, ref)
-                    w = float(parts_meta[pidx].get("len_km") or 0.1) * mode_boost.get(mode, 1.0)
+                    w = float(parts_meta[pidx].get("len_km") or 0.1) * mode_boost.get(
+                        mode, 1.0
+                    )
                     weight_by_key[key] += w
-                    share_by_key[key].append((float(parts_meta[pidx].get("len_km") or 0.1), float(share)))
+                    share_by_key[key].append(
+                        (float(parts_meta[pidx].get("len_km") or 0.1), float(share))
+                    )
                 dom_mode, dom_ref = max(weight_by_key.items(), key=lambda kv: kv[1])[0]
                 w_tot = sum(w for w, _s in share_by_key[(dom_mode, dom_ref)]) or 1.0
                 dom_share = round(
@@ -565,7 +645,11 @@ def _enforce_chain_continuity(
                 )
 
                 # Vote on monotonic chain direction from dominant segments (or ETYS vector for Scottish 'e')
-                if dom_mode == "e" and edge_vec_by_id and int(dom_ref) in edge_vec_by_id:
+                if (
+                    dom_mode == "e"
+                    and edge_vec_by_id
+                    and int(dom_ref) in edge_vec_by_id
+                ):
                     first_p, first_fwd = chain[0]
                     last_p, last_fwd = chain[-1]
                     c_start = parts_meta[first_p]["coords"][0 if first_fwd == 1 else -1]
@@ -621,7 +705,9 @@ def build_132kv_traced_and_inferred(
         if PRIMARY_SUBS_PATH.exists()
         else None
     )
-    prim_items: list[list[Any]] = list(prim_payload.get("items") or []) if prim_payload else []
+    prim_items: list[list[Any]] = (
+        list(prim_payload.get("items") or []) if prim_payload else []
+    )
 
     # 1. Extract all non-stub 132 kV segments and cluster vertices within 180 m into graph nodes
     raw_132_segs: list[dict[str, Any]] = []
@@ -672,7 +758,10 @@ def build_132kv_traced_and_inferred(
                 # Keep short/U-loop segments attached to their node instead of dropping them dead!
                 v = len(g_nodes)
                 g_nodes.append([float(p1[0]), float(p1[1])])
-                cx_v, cy_v = int(math.floor(float(p1[0]) / 0.005)), int(math.floor(float(p1[1]) / 0.005))
+                cx_v, cy_v = (
+                    int(math.floor(float(p1[0]) / 0.005)),
+                    int(math.floor(float(p1[1]) / 0.005)),
+                )
                 grid_buckets[(cx_v, cy_v)].append(v)
             raw_132_segs.append(
                 {
@@ -710,11 +799,17 @@ def build_132kv_traced_and_inferred(
 
     def near_sub_yard(lon: float, lat: float) -> bool:
         for sx, sy in sub_yards:
-            if abs(lat - sy) < 0.008 and abs(lon - sx) < 0.014 and haversine_km(lat, lon, sy, sx) <= 0.65:
+            if (
+                abs(lat - sy) < 0.008
+                and abs(lon - sx) < 0.014
+                and haversine_km(lat, lon, sy, sx) <= 0.65
+            ):
                 return True
         return False
 
-    tip_in_yard = {nid: near_sub_yard(g_nodes[nid][0], g_nodes[nid][1]) for nid in dangling}
+    tip_in_yard = {
+        nid: near_sub_yard(g_nodes[nid][0], g_nodes[nid][1]) for nid in dangling
+    }
 
     # Gather candidate gap bridges sorted shortest-first
     gap_candidates: list[tuple[float, int, int, str]] = []
@@ -769,7 +864,8 @@ def build_132kv_traced_and_inferred(
         healed_used.add(b)
         role = (
             "transmission_scotland"
-            if tip_role.get(a) == "transmission_scotland" or tip_role.get(b) == "transmission_scotland"
+            if tip_role.get(a) == "transmission_scotland"
+            or tip_role.get(b) == "transmission_scotland"
             else "dso_subtransmission"
         )
         healed_bridges.append(
@@ -848,11 +944,12 @@ def build_132kv_traced_and_inferred(
         search_r = 1.35 if tier == "bsp" else 0.75
 
         cx, cy = int(math.floor(lon / 0.005)), int(math.floor(lat / 0.005))
-        cell_span = 3
+        cell_span_x = 5
+        cell_span_y = 3
         best_gid = ""
         best_score = 1e9
-        for dx in range(-cell_span, cell_span + 1):
-            for dy in range(-cell_span, cell_span + 1):
+        for dx in range(-cell_span_x, cell_span_x + 1):
+            for dy in range(-cell_span_y, cell_span_y + 1):
                 for nid in grid_buckets.get((cx + dx, cy + dy), ()):
                     gid = node_gsp[nid]
                     if not gid:
@@ -871,6 +968,11 @@ def build_132kv_traced_and_inferred(
             if best_gid != old_gid:
                 prim_reassigned_count += 1
             row[6] = best_gid
+            if (
+                best_gid in gsp_by_id
+                and gsp_by_id[best_gid].get("dno_region_id") is not None
+            ):
+                row[7] = int(gsp_by_id[best_gid]["dno_region_id"])
             prim_traced_count += 1
             if tier == "bsp":
                 traced_bsps_pts.append((lon, lat, best_gid))
@@ -902,6 +1004,11 @@ def build_132kv_traced_and_inferred(
             if best_gid != old_gid:
                 prim_reassigned_count += 1
             row[6] = best_gid
+            if (
+                best_gid in gsp_by_id
+                and gsp_by_id[best_gid].get("dno_region_id") is not None
+            ):
+                row[7] = int(gsp_by_id[best_gid]["dno_region_id"])
             row[10] = 1
             prim_traced_count += 1
 
@@ -930,6 +1037,11 @@ def build_132kv_traced_and_inferred(
                         best_same_gid = cand_gid
                 if best_same_gid:
                     row[6] = best_same_gid
+                    if (
+                        best_same_gid in gsp_by_id
+                        and gsp_by_id[best_same_gid].get("dno_region_id") is not None
+                    ):
+                        row[7] = int(gsp_by_id[best_same_gid]["dno_region_id"])
                     estuary_gsp_fixes += 1
 
     # Third pass: assign each 66/33 kV Primary Substation its nearest same-side upstream 132 kV BSP
@@ -992,9 +1104,22 @@ def build_132kv_traced_and_inferred(
     if prim_payload is not None:
         prim_payload["items"] = prim_items
         prim_payload["fields"] = [
-            "id", "name", "tier", "kv", "v_label", "op", "gsp_id", "dno_id", "lat", "lon", "traced", "parent_bsp_id"
+            "id",
+            "name",
+            "tier",
+            "kv",
+            "v_label",
+            "op",
+            "gsp_id",
+            "dno_id",
+            "lat",
+            "lon",
+            "traced",
+            "parent_bsp_id",
         ]
-        PRIMARY_SUBS_PATH.write_text(json.dumps(prim_payload, separators=(",", ":")), encoding="utf-8")
+        PRIMARY_SUBS_PATH.write_text(
+            json.dumps(prim_payload, separators=(",", ":")), encoding="utf-8"
+        )
     print(
         f"  Primary feeders (66/33 kV): {prim_bsp_links} linked to upstream 132 kV BSP + "
         f"{prim_gsp_links} linked directly to GSP ({estuary_gsp_fixes} cross-estuary GSP links fixed)"
@@ -1149,19 +1274,30 @@ def build_132kv_traced_and_inferred(
     for row in prim_items:
         if len(row) >= 10:
             sub_hub_pts.append((float(row[9]), float(row[8])))
-    etys_vec_132 = {eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom}
+    etys_vec_132 = {
+        eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom
+    }
     subtx_chain_fixes = _enforce_chain_continuity(
         subtx_parts_meta, sub_hub_pts, is_132kv=True, edge_vec_by_id=etys_vec_132
     )
     subtx_segments = [
-        [pm["fi"], pm["pi"], pm["assign"][0], pm["assign"][1], pm["assign"][2], pm["assign"][3]]
+        [
+            pm["fi"],
+            pm["pi"],
+            pm["assign"][0],
+            pm["assign"][1],
+            pm["assign"][2],
+            pm["assign"][3],
+        ]
         for pm in subtx_parts_meta
         if pm.get("assign") is not None
     ]
     subtx_etys_hits = sum(1 for s in subtx_segments if s[2] == "e")
     subtx_traced_hits = sum(1 for s in subtx_segments if s[2] == "t")
     subtx_radial_hits = sum(1 for s in subtx_segments if s[2] == "g")
-    print(f"  132 kV chain continuity pass: unified/reoriented {subtx_chain_fixes} segments ({len(subtx_segments)}/{len(raw_132_segs)} live)")
+    print(
+        f"  132 kV chain continuity pass: unified/reoriented {subtx_chain_fixes} segments ({len(subtx_segments)}/{len(raw_132_segs)} live)"
+    )
 
     # 6. Build `subtx_inferred.geojson`:
     #    (i)  Healed 132 kV gap bridges (oriented outward along wire-traced flow)
@@ -1183,7 +1319,13 @@ def build_132kv_traced_and_inferred(
                 coords.reverse()
                 wire_km = node_dist[v] + br["len_km"] * 0.5
             n_feeders = max(2, gsp_feeder_counts.get(gid, 4))
-            share = round(max(0.08, min(0.45, (1.0 / math.sqrt(n_feeders)) * math.exp(-wire_km / 40.0))), 3)
+            share = round(
+                max(
+                    0.08,
+                    min(0.45, (1.0 / math.sqrt(n_feeders)) * math.exp(-wire_km / 40.0)),
+                ),
+                3,
+            )
 
         inferred_features.append(
             {
@@ -1213,7 +1355,7 @@ def build_132kv_traced_and_inferred(
         # Confirm no overhead 132 kV node within 1.5 km
         cx, cy = int(math.floor(blon / 0.005)), int(math.floor(blat / 0.005))
         has_overhead = False
-        for dx in range(-3, 4):
+        for dx in range(-5, 6):
             for dy in range(-3, 4):
                 for nid in grid_buckets.get((cx + dx, cy + dy), ()):
                     nx, ny = g_nodes[nid]
@@ -1230,7 +1372,11 @@ def build_132kv_traced_and_inferred(
         parent = gsp_by_id[gid]
         glat, glon = float(parent["lat"]), float(parent["lon"])
         dist_km = haversine_km(glat, glon, blat, blon)
-        if dist_km < 0.45 or dist_km > 7.5 or crosses_major_estuary(glon, glat, blon, blat):
+        if (
+            dist_km < 0.45
+            or dist_km > 7.5
+            or crosses_major_estuary(glon, glat, blon, blat)
+        ):
             continue
 
         cone_ring = _build_underground_cone_polygon(glon, glat, blon, blat)
@@ -1238,7 +1384,13 @@ def build_132kv_traced_and_inferred(
             continue
         underground_bsp_count += 1
         n_feeders = max(3, gsp_feeder_counts.get(gid, 4) + 2)
-        share = round(max(0.10, min(0.38, (1.0 / math.sqrt(n_feeders)) * math.exp(-dist_km / 28.0))), 3)
+        share = round(
+            max(
+                0.10,
+                min(0.38, (1.0 / math.sqrt(n_feeders)) * math.exp(-dist_km / 28.0)),
+            ),
+            3,
+        )
 
         inferred_features.append(
             {
@@ -1287,7 +1439,9 @@ def build_132kv_traced_and_inferred(
     if sites_by_id is not None:
         # Spatial grid of all OSM segments (0.04 deg cells ~ 4.4 km)
         osm_segs: list[tuple[float, float, float, float, int]] = []
-        osm_seg_buckets: dict[tuple[int, int], list[int]] = collections.defaultdict(list)
+        osm_seg_buckets: dict[tuple[int, int], list[int]] = collections.defaultdict(
+            list
+        )
         CELL_SZ = 0.04
 
         def _index_osm_coords(coords: list[list[float]], kv_val: int) -> None:
@@ -1308,9 +1462,16 @@ def build_132kv_traced_and_inferred(
             for feat in grid_geo.get("features") or []:
                 props = feat.get("properties") or {}
                 layer_name = str(props.get("layer") or "")
-                if layer_name == "construction" or props.get("hvdc_kind") == "interconnector":
+                if layer_name == "construction" or props.get("hvdc_kind") in (
+                    "interconnector",
+                    "subsea_ac",
+                ):
                     continue
-                kv_val = 400 if layer_name in ("400kv", "hvdc") else (275 if layer_name == "275kv" else 132)
+                kv_val = (
+                    400
+                    if layer_name in ("400kv", "hvdc")
+                    else (275 if layer_name == "275kv" else 132)
+                )
                 geom = feat.get("geometry") or {}
                 if geom.get("type") == "LineString":
                     _index_osm_coords(geom["coordinates"], kv_val)
@@ -1342,21 +1503,33 @@ def build_132kv_traced_and_inferred(
                         ax, ay, bx, by, skv = osm_segs[sidx]
                         if allowed_kvs is not None and skv not in allowed_kvs:
                             continue
-                        d_km, px, py = _closest_point_on_seg_km(lon, lat, ax, ay, bx, by)
+                        d_km, px, py = _closest_point_on_seg_km(
+                            lon, lat, ax, ay, bx, by
+                        )
                         if d_km <= max_km and (best is None or d_km < best[0]):
                             best = (d_km, px, py, skv)
             return best
 
         emitted_ug_pairs: set[tuple[str, str]] = set()
         connected_by_sealing_end: set[str] = set()
-        etys_site_coords = [(sid, float(s["lon"]), float(s["lat"])) for sid, s in sites_by_id.items()]
+        etys_site_coords = [
+            (sid, float(s["lon"]), float(s["lat"])) for sid, s in sites_by_id.items()
+        ]
 
         # Precompute which ETYS sites / GSPs are currently marooned (> 240 m from any OSM line)
         marooned_sites: list[tuple[str, str, float, float, int]] = []
         for sid, sdata in sorted(sites_by_id.items()):
             slon, slat = float(sdata["lon"]), float(sdata["lat"])
             if _nearest_osm_point(slon, slat, max_km=0.24) is None:
-                marooned_sites.append((sid, str(sdata.get("name") or sid), slon, slat, int(sdata.get("max_kv") or 132)))
+                marooned_sites.append(
+                    (
+                        sid,
+                        str(sdata.get("name") or sid),
+                        slon,
+                        slat,
+                        int(sdata.get("max_kv") or 132),
+                    )
+                )
 
         # (a0) Cable-sealing-end continuations: connect real OSM dead-end pylon tips cleanly
         #      into their nearby substation (e.g. Mid Calder 132 kV tip -> Livingston East 2.7 km,
@@ -1367,15 +1540,33 @@ def build_132kv_traced_and_inferred(
             healed_tip_nids.add(br["u"])
             healed_tip_nids.add(br["v"])
 
-        all_sub_targets: list[tuple[str, str, float, float, int, bool]] = []  # (id, name, lon, lat, kv, is_marooned)
+        all_sub_targets: list[
+            tuple[str, str, float, float, int, bool]
+        ] = []  # (id, name, lon, lat, kv, is_marooned)
         marooned_id_set = {m[0] for m in marooned_sites}
         for sid, sdata in sites_by_id.items():
             all_sub_targets.append(
-                (sid, str(sdata.get("name") or sid), float(sdata["lon"]), float(sdata["lat"]), int(sdata.get("max_kv") or 132), sid in marooned_id_set)
+                (
+                    sid,
+                    str(sdata.get("name") or sid),
+                    float(sdata["lon"]),
+                    float(sdata["lat"]),
+                    int(sdata.get("max_kv") or 132),
+                    sid in marooned_id_set,
+                )
             )
         for row in prim_items:
             if len(row) >= 10 and row[2] == "bsp":
-                all_sub_targets.append((f"bsp-{row[0]}", str(row[1]), float(row[9]), float(row[8]), 132, False))
+                all_sub_targets.append(
+                    (
+                        f"bsp-{row[0]}",
+                        str(row[1]),
+                        float(row[9]),
+                        float(row[8]),
+                        132,
+                        False,
+                    )
+                )
 
         sealing_end_count = 0
         for nid in dangling:
@@ -1384,7 +1575,9 @@ def build_132kv_traced_and_inferred(
             tx, ty = g_nodes[nid]
             # Check if this tip is already right inside a substation (< 0.35 km)
             already_at_sub = any(
-                abs(ty - slat) < 0.005 and abs(tx - slon) < 0.008 and haversine_km(ty, tx, slat, slon) <= 0.35
+                abs(ty - slat) < 0.005
+                and abs(tx - slon) < 0.008
+                and haversine_km(ty, tx, slat, slon) <= 0.35
                 for _sid, _sn, slon, slat, _kv, _m in all_sub_targets
             )
             if already_at_sub:
@@ -1446,7 +1639,11 @@ def build_132kv_traced_and_inferred(
                     continue
                 kv_v = 400 if lay == "400kv" else 275
                 geom = feat.get("geometry") or {}
-                cls = [geom["coordinates"]] if geom.get("type") == "LineString" else (geom.get("coordinates") or [])
+                cls = (
+                    [geom["coordinates"]]
+                    if geom.get("type") == "LineString"
+                    else (geom.get("coordinates") or [])
+                )
                 for cl in cls:
                     if len(cl) >= 2:
                         hv_ep_list.append((float(cl[0][0]), float(cl[0][1]), kv_v))
@@ -1455,12 +1652,17 @@ def build_132kv_traced_and_inferred(
                 deg_e = sum(
                     1
                     for j_e, (ox, oy, _okv) in enumerate(hv_ep_list)
-                    if j_e != idx_e and abs(ty - oy) < 0.003 and abs(tx - ox) < 0.005 and haversine_km(ty, tx, oy, ox) <= 0.14
+                    if j_e != idx_e
+                    and abs(ty - oy) < 0.003
+                    and abs(tx - ox) < 0.005
+                    and haversine_km(ty, tx, oy, ox) <= 0.14
                 )
                 if deg_e > 0:
                     continue
                 already_at = any(
-                    abs(ty - slat) < 0.005 and abs(tx - slon) < 0.008 and haversine_km(ty, tx, slat, slon) <= 0.35
+                    abs(ty - slat) < 0.005
+                    and abs(tx - slon) < 0.008
+                    and haversine_km(ty, tx, slat, slon) <= 0.35
                     for _sid, _sn, slon, slat, _kv, _m in all_sub_targets
                     if not _sid.startswith("bsp-")
                 )
@@ -1475,7 +1677,11 @@ def build_132kv_traced_and_inferred(
                     if abs(ty - slat) > max_r / 90.0 or abs(tx - slon) > max_r / 50.0:
                         continue
                     d_km = haversine_km(ty, tx, slat, slon)
-                    if 0.35 < d_km <= max_r and not crosses_major_estuary(tx, ty, slon, slat) and d_km < best_hv_d:
+                    if (
+                        0.35 < d_km <= max_r
+                        and not crosses_major_estuary(tx, ty, slon, slat)
+                        and d_km < best_hv_d
+                    ):
                         best_hv_d = d_km
                         best_hv = (sid, sname, slon, slat, d_km)
                 if best_hv is not None:
@@ -1516,13 +1722,17 @@ def build_132kv_traced_and_inferred(
 
             max_kv = int(sdata.get("max_kv") or 132)
             sname = str(sdata.get("name") or sid)
-            match_kvs = {400} if max_kv >= 380 else ({275, 400} if max_kv >= 250 else {132})
+            match_kvs = (
+                {400} if max_kv >= 380 else ({275, 400} if max_kv >= 250 else {132})
+            )
 
             # Case A: passing matching-voltage (or any HV) OSM line within 2.5 km (same side of estuary)
-            tap = _nearest_osm_point(slon, slat, max_km=2.5, allowed_kvs=match_kvs) or _nearest_osm_point(
-                slon, slat, max_km=2.2
-            )
-            if tap is not None and not crosses_major_estuary(slon, slat, tap[1], tap[2]):
+            tap = _nearest_osm_point(
+                slon, slat, max_km=2.5, allowed_kvs=match_kvs
+            ) or _nearest_osm_point(slon, slat, max_km=2.2)
+            if tap is not None and not crosses_major_estuary(
+                slon, slat, tap[1], tap[2]
+            ):
                 d_tap, tx, ty, tkv = tap
                 ug_tx_count += 1
                 inferred_features.append(
@@ -1619,17 +1829,21 @@ def build_132kv_traced_and_inferred(
                 continue
             # Check if co-located with an ETYS site that already received a buried link
             near_etys = any(
-                abs(glat - sy) < 0.003 and abs(glon - sx) < 0.005 and haversine_km(glat, glon, sy, sx) <= 0.20
+                abs(glat - sy) < 0.003
+                and abs(glon - sx) < 0.005
+                and haversine_km(glat, glon, sy, sx) <= 0.20
                 for _esid, sx, sy in etys_site_coords
             )
             if near_etys:
                 continue
             gname = str(g.get("name") or gid)
             # Tap to nearest passing 132 kV (or any HV) OSM line within 3.5 km without crossing an estuary
-            tap = _nearest_osm_point(glon, glat, max_km=2.5, allowed_kvs={132}) or _nearest_osm_point(
-                glon, glat, max_km=3.5
-            )
-            if tap is not None and not crosses_major_estuary(glon, glat, tap[1], tap[2]):
+            tap = _nearest_osm_point(
+                glon, glat, max_km=2.5, allowed_kvs={132}
+            ) or _nearest_osm_point(glon, glat, max_km=3.5)
+            if tap is not None and not crosses_major_estuary(
+                glon, glat, tap[1], tap[2]
+            ):
                 d_tap, tx, ty, tkv = tap
                 ug_tx_count += 1
                 inferred_features.append(
@@ -1656,7 +1870,7 @@ def build_132kv_traced_and_inferred(
 
     inferred_geojson = {
         "type": "FeatureCollection",
-        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "stats": {
             "healed_bridges": len(healed_bridges),
             "traced_132kv_nodes": traced_node_count,
@@ -1668,7 +1882,9 @@ def build_132kv_traced_and_inferred(
         },
         "features": inferred_features,
     }
-    SUBTX_INFERRED_OUT.write_text(json.dumps(inferred_geojson, separators=(",", ":")), encoding="utf-8")
+    SUBTX_INFERRED_OUT.write_text(
+        json.dumps(inferred_geojson, separators=(",", ":")), encoding="utf-8"
+    )
 
     print(
         f"  132 kV healing & wire trace: healed {len(healed_bridges)} tiny gaps | "
@@ -1685,14 +1901,28 @@ def build_132kv_traced_and_inferred(
 def build_etys_assets() -> dict[str, Any]:
     """Load `data/etys/*`, audit GSPs, build `etys_substations.json` and `flow_model.json`."""
     print("Building 688-bus ETYS substation registry and DC power-flow model...")
-    for req in (COORDS_CSV, FES_GSP_CSV, GROUP_CONN_JSON, WITHIN_CONN_JSON, GSPS_PATH, STATIONS_PATH, GRID_LINES_PATH):
+    for req in (
+        COORDS_CSV,
+        FES_GSP_CSV,
+        GROUP_CONN_JSON,
+        WITHIN_CONN_JSON,
+        GSPS_PATH,
+        STATIONS_PATH,
+        GRID_LINES_PATH,
+    ):
         if not req.exists():
             raise RuntimeError(f"Missing required input file: {req}")
 
-    overrides_raw = json.loads(OVERRIDES_JSON.read_text(encoding="utf-8")) if OVERRIDES_JSON.exists() else {}
+    overrides_raw = (
+        json.loads(OVERRIDES_JSON.read_text(encoding="utf-8"))
+        if OVERRIDES_JSON.exists()
+        else {}
+    )
     coord_overrides: dict[str, dict[str, Any]] = overrides_raw.get("overrides") or {}
     osm_aligned_raw = (
-        json.loads(OSM_ALIGNED_JSON.read_text(encoding="utf-8")) if OSM_ALIGNED_JSON.exists() else {}
+        json.loads(OSM_ALIGNED_JSON.read_text(encoding="utf-8"))
+        if OSM_ALIGNED_JSON.exists()
+        else {}
     )
     osm_aligned: dict[str, dict[str, Any]] = osm_aligned_raw.get("aligned") or {}
 
@@ -1758,12 +1988,27 @@ def build_etys_assets() -> dict[str, Any]:
                 "note": "override",
             }
 
+    # Ensure Kergord Converter Station (Shetland HVDC terminal) exists in the topology
+    if "KERG_HVDC" not in node_coords:
+        node_coords["KERG_HVDC"] = {
+            "lat": 60.270,
+            "lon": -1.295,
+            "name": "Kergord HVDC (Shetland)",
+            "note": "shetland_hvdc",
+        }
+
     # 3. Load ETYS transmission circuits (`group_connections` + `within_group_connections`)
-    group_conns: dict[str, list[list[str]]] = json.loads(GROUP_CONN_JSON.read_text(encoding="utf-8-sig"))
-    within_conns: dict[str, list[list[str]]] = json.loads(WITHIN_CONN_JSON.read_text(encoding="utf-8-sig"))
+    group_conns: dict[str, list[list[str]]] = json.loads(
+        GROUP_CONN_JSON.read_text(encoding="utf-8-sig")
+    )
+    within_conns: dict[str, list[list[str]]] = json.loads(
+        WITHIN_CONN_JSON.read_text(encoding="utf-8-sig")
+    )
 
     # Infer Minor FLOP for every ETYS bus from within_group + group_connections + FES
-    bus_flops: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+    bus_flops: dict[str, collections.Counter[str]] = collections.defaultdict(
+        collections.Counter
+    )
     for gid, meta in fes_meta.items():
         if meta["minor_flop"]:
             bus_flops[gid][meta["minor_flop"]] += 10
@@ -1791,7 +2036,18 @@ def build_etys_assets() -> dict[str, Any]:
             return
         all_topo_nodes.add(a)
         all_topo_nodes.add(b)
-        u, v = (a, b) if a < b else (b, a)
+        if a < b:
+            u, v = a, b
+            oriented_pair = flop_pair
+        else:
+            u, v = b, a
+            if inter_flop and "–" in flop_pair:
+                p_parts = [p.strip() for p in flop_pair.split("–", 1)]
+                oriented_pair = (
+                    f"{p_parts[1]}–{p_parts[0]}" if len(p_parts) == 2 else flop_pair
+                )
+            else:
+                oriented_pair = flop_pair
         key = (u, v)
         entry = raw_corridors.get(key)
         if entry is None:
@@ -1800,13 +2056,13 @@ def build_etys_assets() -> dict[str, Any]:
                 "v_id": v,
                 "circuits": 1,
                 "inter_flop": inter_flop,
-                "flop_pair": flop_pair if inter_flop else "",
+                "flop_pair": oriented_pair if inter_flop else "",
             }
         else:
             entry["circuits"] += 1
             if inter_flop and not entry["inter_flop"]:
                 entry["inter_flop"] = True
-                entry["flop_pair"] = flop_pair
+                entry["flop_pair"] = oriented_pair
 
     for flop_pair, pairs in group_conns.items():
         parts = [p.strip() for p in flop_pair.split(",")]
@@ -1817,6 +2073,10 @@ def build_etys_assets() -> dict[str, Any]:
     for flop, pairs in within_conns.items():
         for a, b in pairs:
             add_circuit(a, b, False, flop.strip())
+
+    # Include Shetland HVDC terminal bus in topology
+    all_topo_nodes.add("KERG_HVDC")
+    bus_flops["KERG_HVDC"]["T1"] += 10
 
     # 4. Audit and enrich `site/static/gsps.json`
     gsps_payload = json.loads(GSPS_PATH.read_text(encoding="utf-8"))
@@ -1865,56 +2125,65 @@ def build_etys_assets() -> dict[str, Any]:
     # (In ETYS, raw AC lines form distinct voltage-level rings: the largest ~321-node
     # component is the 400 kV supergrid, while smaller rings are 275 kV / 132 kV.)
     adj_tmp: dict[str, list[str]] = collections.defaultdict(list)
-    for (u, v) in raw_corridors:
+    for u, v in raw_corridors:
         adj_tmp[u].append(v)
         adj_tmp[v].append(u)
 
     bus_kv: dict[str, int] = {}
+    has_explicit_kv: set[str] = set()
     for bid in sorted_bus_ids:
+        clean_id = bid.strip().upper().rstrip("-")
         bus_kv[bid] = infer_bus_voltage_kv(bid, node_coords[bid]["name"])
+        # Lock ONLY true ETYS voltage-coded busbar IDs (5-char STEM+4/2/1, _P, 132, _6, _3).
+        # Do NOT lock FES GSP IDs like DRAX_1 ("Drax 132kV"), SELL_1, CANTN1 (6-char),
+        # or CONQA1 (6-char): in MASCOPF these are 400/275 kV Supergrid substations whose
+        # FES label references the GSP secondary winding.
+        if (
+            re.match(r"^[A-Z]{4}[421]$", clean_id) is not None
+            or clean_id.endswith(("_6", "_3", "_P", "132"))
+            or clean_id == "KERG_HVDC"
+        ):
+            has_explicit_kv.add(bid)
 
-    # Propagate dominant explicit voltage (400 / 275 / 132) within each raw AC ring
-    # so FES GSPs like PEMB_1, SELL_1, BICF_1, LOVE_1 sitting on the 400 kV supergrid
-    # get their true 400 kV transmission rating rather than 132 kV from the "_1" GSP suffix.
-    seen_ring: set[str] = set()
+    # Propagate transmission voltage outward from explicit ETYS busbars across
+    # non-same-site AC transmission corridors (skipping intra-site SGT links so 400 kV
+    # never bleeds into 275/132 kV switchyards at the same site). Only already-resolved
+    # buses may vote so unvisited FES `_1` placeholders never vote 132 against a 400 kV wave.
+    resolved: set[str] = set(has_explicit_kv)
+    for _pass in range(20):
+        updates: dict[str, int] = {}
+        for bid in sorted_bus_ids:
+            if bid in has_explicit_kv:
+                continue
+            bid_stem = site_stem(bid)
+            nb_votes: collections.Counter[int] = collections.Counter()
+            for nb in adj_tmp[bid]:
+                if site_stem(nb) == bid_stem:
+                    continue
+                if nb in resolved:
+                    nb_kv = bus_kv[nb]
+                    if nb_kv in (400, 275, 132):
+                        nb_votes[nb_kv] += 2 if nb in has_explicit_kv else 1
+            if nb_votes:
+                best_kv = max(nb_votes.items(), key=lambda kv_c: (kv_c[1], kv_c[0]))[0]
+                if bid not in resolved or bus_kv[bid] != best_kv:
+                    updates[bid] = best_kv
+        if not updates:
+            break
+        for bid, new_kv in updates.items():
+            bus_kv[bid] = new_kv
+            resolved.add(bid)
+
+    # Inline transmission node sanity check: if a node (e.g. SEAB1 between MELK4 & WHSO4)
+    # sits inline between >=2 external AC buses that ALL share a single higher voltage tier,
+    # promote it to that tier so a 400 kV corridor isn't choked down to 132 kV.
     for bid in sorted_bus_ids:
-        if bid in seen_ring:
+        if bus_kv[bid] in (66, 33, 22) or bid == "KERG_HVDC":
             continue
-        stack = [bid]
-        seen_ring.add(bid)
-        ring: list[str] = []
-        while stack:
-            cur = stack.pop()
-            ring.append(cur)
-            for nb in adj_tmp[cur]:
-                if nb not in seen_ring:
-                    seen_ring.add(nb)
-                    stack.append(nb)
-        # Count buses with explicit numeric voltage suffix (4 / 2 / 1) in this AC ring
-        votes: collections.Counter[int] = collections.Counter()
-        for m in ring:
-            mc = m.rstrip("-").upper()
-            if re.search(r"(?<!_)4$", mc):
-                votes[400] += 3
-            elif re.search(r"(?<!_)2$", mc):
-                votes[275] += 2
-            elif re.search(r"(?<!_)1$", mc) or mc.endswith("_P"):
-                votes[132] += 1
-        ring_kv = votes.most_common(1)[0][0] if votes else None
-        if ring_kv is not None:
-            for m in ring:
-                nm = node_coords[m]["name"].upper()
-                # Preserve explicit kV mentions in name (e.g. "66kV", "33kV", "22kV")
-                if any(tag in nm for tag in ("66KV", "33KV", "22KV", "66 KV", "33 KV", "22 KV")):
-                    continue
-                if m.endswith("_6") or m.endswith("_3"):
-                    continue
-                if ring_kv == 400:
-                    if not any(t in nm for t in ("132KV", "132 KV", "275KV", "275 KV")):
-                        bus_kv[m] = 400
-                elif ring_kv == 275:
-                    if not any(t in nm for t in ("132KV", "132 KV", "400KV", "400 KV")):
-                        bus_kv[m] = 275
+        bid_stem = site_stem(bid)
+        ext_kvs = [bus_kv[nb] for nb in adj_tmp[bid] if site_stem(nb) != bid_stem]
+        if len(ext_kvs) >= 2 and len(set(ext_kvs)) == 1 and ext_kvs[0] > bus_kv[bid]:
+            bus_kv[bid] = ext_kvs[0]
 
     # 6. Group co-located voltage busbars into physical Transmission Substation Sites
     # Two buses belong to the same physical substation site if:
@@ -1946,25 +2215,28 @@ def build_etys_assets() -> dict[str, Any]:
                 for j in range(i + 1, len(members)):
                     a, b = members[i], members[j]
                     d = haversine_km(
-                        node_coords[a]["lat"], node_coords[a]["lon"],
-                        node_coords[b]["lat"], node_coords[b]["lon"],
+                        node_coords[a]["lat"],
+                        node_coords[a]["lon"],
+                        node_coords[b]["lat"],
+                        node_coords[b]["lon"],
                     )
-                    if d < 5.0:
+                    if d < 2.5:
+                        union(a, b)
                         sgt_pairs.add((a, b) if a < b else (b, a))
-                        if d < 2.5:
-                            union(a, b)
 
     for i, a in enumerate(sorted_bus_ids):
         la, loa = node_coords[a]["lat"], node_coords[a]["lon"]
         for j in range(i + 1, len(sorted_bus_ids)):
             b = sorted_bus_ids[j]
-            if abs(la - node_coords[b]["lat"]) > 0.01 or abs(loa - node_coords[b]["lon"]) > 0.02:
+            if (
+                abs(la - node_coords[b]["lat"]) > 0.01
+                or abs(loa - node_coords[b]["lon"]) > 0.02
+            ):
                 continue
             d = haversine_km(la, loa, node_coords[b]["lat"], node_coords[b]["lon"])
-            if d < 0.8:
+            if d < 0.45:
+                union(a, b)
                 sgt_pairs.add((a, b) if a < b else (b, a))
-                if d < 0.45:
-                    union(a, b)
 
     # Assemble physical site clusters
     site_groups: dict[str, list[str]] = collections.defaultdict(list)
@@ -1977,7 +2249,11 @@ def build_etys_assets() -> dict[str, Any]:
         # Choose primary bus ID: prefer non-windfarm/converter main substation, highest voltage, highest degree
         def _primary_rank(b: str) -> tuple[int, int, int, int, str]:
             nm_l = node_coords[b]["name"].lower()
-            is_spur = 1 if any(k in nm_l for k in ("wind", "convert", "border", "tee", "farm")) else 0
+            is_spur = (
+                1
+                if any(k in nm_l for k in ("wind", "convert", "border", "tee", "farm"))
+                else 0
+            )
             return (is_spur, -bus_kv[b], -len(adj_tmp[b]), len(b), b)
 
         members.sort(key=_primary_rank)
@@ -1990,12 +2266,16 @@ def build_etys_assets() -> dict[str, Any]:
         for m in members:
             cand = node_coords[m]["name"]
             if cand and "Border" not in cand and len(cand) >= 3:
-                if any(ch.islower() for ch in cand) and not any(ch.islower() for ch in best_name):
+                if any(ch.islower() for ch in cand) and not any(
+                    ch.islower() for ch in best_name
+                ):
                     best_name = cand
                     break
         # Strip voltage suffixes like " 132kV" / " 66kV" when a multi-voltage site merges them
         if len(members) > 1:
-            stripped = re.sub(r"\s+(400|275|132|66|33|22)\s*kV$", "", best_name, flags=re.IGNORECASE).strip()
+            stripped = re.sub(
+                r"\s+(400|275|132|66|33|22)\s*kV$", "", best_name, flags=re.IGNORECASE
+            ).strip()
             if stripped:
                 best_name = stripped
 
@@ -2014,7 +2294,8 @@ def build_etys_assets() -> dict[str, Any]:
                 if (
                     abs(lat_avg - float(g["lat"])) < 0.002
                     and abs(lon_avg - float(g["lon"])) < 0.0035
-                    and haversine_km(lat_avg, lon_avg, float(g["lat"]), float(g["lon"])) <= 0.12
+                    and haversine_km(lat_avg, lon_avg, float(g["lat"]), float(g["lon"]))
+                    <= 0.12
                 ):
                     matched_gsps.append(g["id"])
                     if not g.get("etys_site_id"):
@@ -2054,13 +2335,16 @@ def build_etys_assets() -> dict[str, Any]:
     for (u_id, v_id), meta in sorted(raw_corridors.items()):
         u_idx = bus_id_to_idx[u_id]
         v_idx = bus_id_to_idx[v_id]
-        dist_km = max(5.0, haversine_km(
-            node_coords[u_id]["lat"], node_coords[u_id]["lon"],
-            node_coords[v_id]["lat"], node_coords[v_id]["lon"],
-        ))
+        dist_km = max(
+            5.0,
+            haversine_km(
+                node_coords[u_id]["lat"],
+                node_coords[u_id]["lon"],
+                node_coords[v_id]["lat"],
+                node_coords[v_id]["lon"],
+            ),
+        )
         kv = min(bus_kv[u_id], bus_kv[v_id])
-        if kv < 132 and max(bus_kv[u_id], bus_kv[v_id]) >= 275:
-            kv = max(bus_kv[u_id], bus_kv[v_id])
         k_v = KV_SUSCEPTANCE_FACTOR.get(kv, 0.15)
         n_ckt = int(meta["circuits"])
         # Normalized susceptance (degrees-compatible scaling with existing solver)
@@ -2095,33 +2379,39 @@ def build_etys_assets() -> dict[str, Any]:
 
         # Register on both endpoint physical sites (skip intra-site bus couplers)
         if u_site != v_site:
-            sites_by_id[u_site]["circuits"].append({
-                "edge_id": eid,
-                "peer_site_id": v_site,
-                "peer_name": sites_by_id[v_site]["name"],
-                "kv": kv,
-                "circuits": n_ckt,
-                "cap_mw": cap_mw,
-                "sign": 1,
-                "inter_flop": bool(meta["inter_flop"]),
-                "flop_pair": meta["flop_pair"],
-                "hvdc": False,
-            })
-            sites_by_id[v_site]["circuits"].append({
-                "edge_id": eid,
-                "peer_site_id": u_site,
-                "peer_name": sites_by_id[u_site]["name"],
-                "kv": kv,
-                "circuits": n_ckt,
-                "cap_mw": cap_mw,
-                "sign": -1,
-                "inter_flop": bool(meta["inter_flop"]),
-                "flop_pair": meta["flop_pair"],
-                "hvdc": False,
-            })
+            sites_by_id[u_site]["circuits"].append(
+                {
+                    "edge_id": eid,
+                    "peer_site_id": v_site,
+                    "peer_name": sites_by_id[v_site]["name"],
+                    "kv": kv,
+                    "circuits": n_ckt,
+                    "cap_mw": cap_mw,
+                    "sign": 1,
+                    "inter_flop": bool(meta["inter_flop"]),
+                    "flop_pair": meta["flop_pair"],
+                    "hvdc": False,
+                }
+            )
+            sites_by_id[v_site]["circuits"].append(
+                {
+                    "edge_id": eid,
+                    "peer_site_id": u_site,
+                    "peer_name": sites_by_id[u_site]["name"],
+                    "kv": kv,
+                    "circuits": n_ckt,
+                    "cap_mw": cap_mw,
+                    "sign": -1,
+                    "inter_flop": bool(meta["inter_flop"]),
+                    "flop_pair": meta["flop_pair"],
+                    "hvdc": False,
+                }
+            )
 
     # Add domestic HVDC bootstraps (Western Link & Caithness–Moray)
-    hvdc_edge_ids: list[tuple[re.Pattern[str], int, tuple[float, float], tuple[float, float]]] = []
+    hvdc_edge_ids: list[
+        tuple[re.Pattern[str], int, tuple[float, float], tuple[float, float]]
+    ] = []
     for hspec in DOMESTIC_HVDC_LINKS:
         u_id = next((c for c in hspec["u_candidates"] if c in bus_id_to_idx), None)
         v_id = next((c for c in hspec["v_candidates"] if c in bus_id_to_idx), None)
@@ -2129,10 +2419,15 @@ def build_etys_assets() -> dict[str, Any]:
             continue
         eid = len(compact_edges)
         u_site, v_site = bus_to_site_id[u_id], bus_to_site_id[v_id]
-        dist_km = round(haversine_km(
-            node_coords[u_id]["lat"], node_coords[u_id]["lon"],
-            node_coords[v_id]["lat"], node_coords[v_id]["lon"],
-        ), 1)
+        dist_km = round(
+            haversine_km(
+                node_coords[u_id]["lat"],
+                node_coords[u_id]["lon"],
+                node_coords[v_id]["lat"],
+                node_coords[v_id]["lon"],
+            ),
+            1,
+        )
         edge_obj = {
             "id": eid,
             "u": bus_id_to_idx[u_id],
@@ -2154,41 +2449,49 @@ def build_etys_assets() -> dict[str, Any]:
             "dist_km": dist_km,
         }
         compact_edges.append(edge_obj)
-        hvdc_edge_ids.append((
-            hspec["pattern"],
-            eid,
-            (node_coords[u_id]["lon"], node_coords[u_id]["lat"]),
-            (node_coords[v_id]["lon"], node_coords[v_id]["lat"]),
-        ))
-        sites_by_id[u_site]["circuits"].append({
-            "edge_id": eid,
-            "peer_site_id": v_site,
-            "peer_name": sites_by_id[v_site]["name"],
-            "kv": hspec["kv"],
-            "circuits": 1,
-            "cap_mw": hspec["cap_mw"],
-            "sign": 1,
-            "inter_flop": True,
-            "flop_pair": edge_obj["flop_pair"],
-            "hvdc": True,
-        })
-        sites_by_id[v_site]["circuits"].append({
-            "edge_id": eid,
-            "peer_site_id": u_site,
-            "peer_name": sites_by_id[u_site]["name"],
-            "kv": hspec["kv"],
-            "circuits": 1,
-            "cap_mw": hspec["cap_mw"],
-            "sign": -1,
-            "inter_flop": True,
-            "flop_pair": edge_obj["flop_pair"],
-            "hvdc": True,
-        })
+        hvdc_edge_ids.append(
+            (
+                hspec["pattern"],
+                eid,
+                (node_coords[u_id]["lon"], node_coords[u_id]["lat"]),
+                (node_coords[v_id]["lon"], node_coords[v_id]["lat"]),
+            )
+        )
+        sites_by_id[u_site]["circuits"].append(
+            {
+                "edge_id": eid,
+                "peer_site_id": v_site,
+                "peer_name": sites_by_id[v_site]["name"],
+                "kv": hspec["kv"],
+                "circuits": 1,
+                "cap_mw": hspec["cap_mw"],
+                "sign": 1,
+                "inter_flop": True,
+                "flop_pair": edge_obj["flop_pair"],
+                "hvdc": True,
+            }
+        )
+        sites_by_id[v_site]["circuits"].append(
+            {
+                "edge_id": eid,
+                "peer_site_id": u_site,
+                "peer_name": sites_by_id[u_site]["name"],
+                "kv": hspec["kv"],
+                "circuits": 1,
+                "cap_mw": hspec["cap_mw"],
+                "sign": -1,
+                "inter_flop": True,
+                "flop_pair": edge_obj["flop_pair"],
+                "hvdc": True,
+            }
+        )
 
     # Add Supergrid Transformer (SGT) busbar couplers between co-located voltage tiers
-    existing_pairs = {(e["u"], e["v"]) for e in compact_edges}
+    existing_pairs = {(min(e["u"], e["v"]), max(e["u"], e["v"])) for e in compact_edges}
     sgt_count = 0
     for a, b in sorted(sgt_pairs):
+        if bus_to_site_id[a] != bus_to_site_id[b]:
+            continue
         u_idx, v_idx = bus_id_to_idx[a], bus_id_to_idx[b]
         if u_idx > v_idx:
             u_idx, v_idx = v_idx, u_idx
@@ -2196,26 +2499,28 @@ def build_etys_assets() -> dict[str, Any]:
             continue
         existing_pairs.add((u_idx, v_idx))
         eid = len(compact_edges)
-        compact_edges.append({
-            "id": eid,
-            "u": u_idx,
-            "v": v_idx,
-            "b": 25.0,  # Low-impedance in-substation SGT coupling
-            "kv": max(bus_kv[a], bus_kv[b]),
-            "circuits": 2,
-            "cap_mw": 1000,
-            "name": f"{node_coords[a]['name']} SGT",
-            "u_id": a,
-            "v_id": b,
-            "u_site": bus_to_site_id[a],
-            "v_site": bus_to_site_id[b],
-            "virtual": True,
-            "sgt": True,
-            "hvdc": False,
-            "inter_flop": False,
-            "flop_pair": "",
-            "dist_km": 0.0,
-        })
+        compact_edges.append(
+            {
+                "id": eid,
+                "u": u_idx,
+                "v": v_idx,
+                "b": 25.0,  # Low-impedance in-substation SGT coupling
+                "kv": max(bus_kv[a], bus_kv[b]),
+                "circuits": 2,
+                "cap_mw": 1000,
+                "name": f"{node_coords[a]['name']} SGT",
+                "u_id": a,
+                "v_id": b,
+                "u_site": bus_to_site_id[a],
+                "v_site": bus_to_site_id[b],
+                "virtual": True,
+                "sgt": True,
+                "hvdc": False,
+                "inter_flop": False,
+                "flop_pair": "",
+                "dist_km": 0.0,
+            }
+        )
         sgt_count += 1
 
     # Verify full 1-component graph connectivity
@@ -2241,7 +2546,9 @@ def build_etys_assets() -> dict[str, Any]:
                     stack.append(nb)
         comp_sizes.append(sz)
     comp_sizes.sort(reverse=True)
-    print(f"  ETYS graph: {n_buses} buses, {len(real_edge_lookup)} AC corridors ({sum(e['circuits'] for e in real_edge_lookup)} circuits), {len(hvdc_edge_ids)} HVDC links, {sgt_count} SGT couplers -> {len(comp_sizes)} component(s): {comp_sizes}")
+    print(
+        f"  ETYS graph: {n_buses} buses, {len(real_edge_lookup)} AC corridors ({sum(e['circuits'] for e in real_edge_lookup)} circuits), {len(hvdc_edge_ids)} HVDC links, {sgt_count} SGT couplers -> {len(comp_sizes)} component(s): {comp_sizes}"
+    )
 
     # 8. Build compact bus array `[lon, lat, bus_id, kv, site_id]`
     compact_buses = [
@@ -2291,15 +2598,20 @@ def build_etys_assets() -> dict[str, Any]:
         pref_kv = 400 if cap >= 400 else (275 if cap >= 150 else 132)
         matched_idx = None
         all_bmus = list(st.get("bmus") or []) + list(st.get("ngc_bmus") or [])
+        best_match_score: tuple[int, float] | None = None
         for bmu in all_bmus:
-            stem = re.sub(r"^[A-Z]_", "", str(bmu).upper())[:4]
+            stem = re.sub(r"^(?:[A-Z]_|2__|V__)", "", str(bmu).upper())[:4]
             cands = by_stem.get(stem) or []
             for c in cands:
-                if haversine_km(lat, lon, node_coords[c]["lat"], node_coords[c]["lon"]) <= 15.0:
-                    matched_idx = bus_id_to_idx[c]
-                    break
-            if matched_idx is not None:
-                break
+                d_km = haversine_km(
+                    lat, lon, node_coords[c]["lat"], node_coords[c]["lon"]
+                )
+                if d_km <= 15.0:
+                    kv_diff = abs(bus_kv[c] - pref_kv)
+                    cand_score = (kv_diff, d_km)
+                    if best_match_score is None or cand_score < best_match_score:
+                        best_match_score = cand_score
+                        matched_idx = bus_id_to_idx[c]
         if matched_idx is not None:
             station_bus[st_id] = matched_idx
             exact_station_hits += 1
@@ -2330,7 +2642,9 @@ def build_etys_assets() -> dict[str, Any]:
     # 10. Project every OSM `grid_lines.geojson` 400 kV / 275 kV / domestic HVDC part onto solved ETYS edges
     grid_geo = json.loads(GRID_LINES_PATH.read_text(encoding="utf-8"))
     # Precompute geometry vectors for all real non-HVDC ETYS corridors
-    etys_geom: list[tuple[int, int, float, float, float, float, float, float, float]] = []
+    etys_geom: list[
+        tuple[int, int, float, float, float, float, float, float, float]
+    ] = []
     for e in real_edge_lookup:
         bu = compact_buses[e["u"]]
         bv = compact_buses[e["v"]]
@@ -2392,7 +2706,7 @@ def build_etys_assets() -> dict[str, Any]:
             total_parts += 1
             len_km = max(0.05, len_km)
 
-            # Handle domestic HVDC directly by matching Western Link / Caithness–Moray
+            # Handle domestic HVDC directly by matching Western Link / Caithness–Moray / Shetland HVDC
             if is_hvdc:
                 matched_h = None
                 for pat, eid, hu, hv in hvdc_edge_ids:
@@ -2400,23 +2714,32 @@ def build_etys_assets() -> dict[str, Any]:
                         matched_h = (eid, hu, hv)
                         break
                 if matched_h is None and hvdc_edge_ids:
-                    # Fallback by midpoint proximity to HVDC corridor
-                    best_hd = 1e9
+                    # Bounded proximity fallback (<= 0.35 deg ~35 km) so unrelated island/distribution
+                    # cables (e.g. ANGLE-DC, Invergarry–Stornoway) fall through to local AC corridors.
+                    best_hd = 0.35
                     for _, eid, hu, hv in hvdc_edge_ids:
-                        hd = point_to_segment_dist_deg(pm[0], pm[1], hu[0], hu[1], hv[0], hv[1])
+                        hd = point_to_segment_dist_deg(
+                            pm[0], pm[1], hu[0], hu[1], hv[0], hv[1]
+                        )
                         if hd < best_hd:
                             best_hd = hd
                             matched_h = (eid, hu, hv)
-                assign_h = None
                 if matched_h is not None:
                     eid, hu, hv = matched_h
                     dot = seg_dx * ((hv[0] - hu[0]) * 0.62) + seg_dy * (hv[1] - hu[1])
                     sign = 1 if dot >= 0 else -1
-                    assign_h = (eid, sign)
-                grid_parts_meta.append(
-                    {"fi": fi, "pi": pi, "group": "hvdc", "coords": cl, "len_km": len_km, "assign": assign_h}
-                )
-                continue
+                    grid_parts_meta.append(
+                        {
+                            "fi": fi,
+                            "pi": pi,
+                            "group": "hvdc",
+                            "coords": cl,
+                            "len_km": len_km,
+                            "assign": (eid, sign),
+                        }
+                    )
+                    continue
+                target_kv = 132
 
             # AC 400 kV / 275 kV line: score every candidate ETYS corridor
             ux_p, uy_p = seg_dx / seg_len, seg_dy / seg_len
@@ -2463,7 +2786,11 @@ def build_etys_assets() -> dict[str, Any]:
 
             # For short/dogleg segments (< 0.008 deg), leave None first so chain continuity
             # inherits their exact connected corridor; fall back to fb_eid if isolated.
-            assign_ac = (best_eid, best_sign) if (best_eid is not None and seg_len >= 0.004) else None
+            assign_ac = (
+                (best_eid, best_sign)
+                if (best_eid is not None and seg_len >= 0.004)
+                else None
+            )
             grid_parts_meta.append(
                 {
                     "fi": fi,
@@ -2472,7 +2799,9 @@ def build_etys_assets() -> dict[str, Any]:
                     "coords": cl,
                     "len_km": len_km,
                     "assign": assign_ac,
-                    "fallback": (best_eid, best_sign) if best_eid is not None else ((fb_eid, fb_sign) if fb_eid is not None else None),
+                    "fallback": (best_eid, best_sign)
+                    if best_eid is not None
+                    else ((fb_eid, fb_sign) if fb_eid is not None else None),
                 }
             )
 
@@ -2480,7 +2809,9 @@ def build_etys_assets() -> dict[str, Any]:
     tx_hub_pts = [(float(s["lon"]), float(s["lat"])) for s in sites_by_id.values()] + [
         (float(g["lon"]), float(g["lat"])) for g in gsps_list
     ]
-    edge_vec_map = {eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom}
+    edge_vec_map = {
+        eid: (edx, edy) for eid, _kv, _ax, _ay, _bx, _by, edx, edy, _n in etys_geom
+    }
     for _pat, eid, hu, hv in hvdc_edge_ids:
         edge_vec_map[eid] = ((hv[0] - hu[0]) * 0.62, hv[1] - hu[1])
 
@@ -2504,7 +2835,9 @@ def build_etys_assets() -> dict[str, Any]:
             eid, sign = pm_rec["assign"]
             segments.append([pm_rec["fi"], pm_rec["pi"], eid, sign, 1.0])
             mapped_parts += 1
-    print(f"  400/275/HVDC chain continuity pass: unified/reoriented {tx_chain_fixes} segments ({fb_used} dogleg fallbacks)")
+    print(
+        f"  400/275/HVDC chain continuity pass: unified/reoriented {tx_chain_fixes} segments ({fb_used} dogleg fallbacks)"
+    )
 
     # 10b. Heal tiny 132 kV OSM gaps, trace true GSP -> 132 kV -> BSP/Primary hierarchy,
     #      and generate underground urban BSP cones + buried ETYS/GSP feeders (`site/static/subtx_inferred.geojson`).
@@ -2520,11 +2853,13 @@ def build_etys_assets() -> dict[str, Any]:
         site_list.append(sdata)
         site_buses[sid] = sdata["bus_indices"]
 
-    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Write audited gsps.json
     gsps_payload["etys_audited_utc"] = now_iso
-    GSPS_PATH.write_text(json.dumps(gsps_payload, separators=(",", ":")), encoding="utf-8")
+    GSPS_PATH.write_text(
+        json.dumps(gsps_payload, separators=(",", ":")), encoding="utf-8"
+    )
 
     # Write etys_substations.json
     etys_subs_payload = {
@@ -2536,7 +2871,9 @@ def build_etys_assets() -> dict[str, Any]:
         "hvdc_count": len(hvdc_edge_ids),
         "sites": site_list,
     }
-    ETYS_SUBS_OUT.write_text(json.dumps(etys_subs_payload, separators=(",", ":")), encoding="utf-8")
+    ETYS_SUBS_OUT.write_text(
+        json.dumps(etys_subs_payload, separators=(",", ":")), encoding="utf-8"
+    )
 
     # Write flow_model.json
     flow_payload = {
@@ -2552,7 +2889,9 @@ def build_etys_assets() -> dict[str, Any]:
         "ic_bus": ic_bus,
         "site_buses": site_buses,
     }
-    FLOW_MODEL_OUT.write_text(json.dumps(flow_payload, separators=(",", ":")), encoding="utf-8")
+    FLOW_MODEL_OUT.write_text(
+        json.dumps(flow_payload, separators=(",", ":")), encoding="utf-8"
+    )
 
     print(
         f"  GSP audit: {updated_gsp_coords} GSP coordinates refined, "
