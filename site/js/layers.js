@@ -857,10 +857,17 @@ export function initGridAndStationLayers(
     source: SUBTX_INFERRED_SOURCE,
     minzoom: 6.2,
     filter: ["==", ["get", "kind"], "underground_tx"],
-    layout: { "line-join": "round", "line-cap": "round" },
+    layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": ugTxColorExpr,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 2.2, 9.5, 4.4, 12.5, 6.0],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6.2, ["case", [">=", ["get", "kv"], 380], 2.2, [">=", ["get", "kv"], 250], 1.8, 1.5],
+        9.5, ["case", [">=", ["get", "kv"], 380], 3.4, [">=", ["get", "kv"], 250], 2.9, 2.5],
+        12.5, ["case", [">=", ["get", "kv"], 380], 4.6, [">=", ["get", "kv"], 250], 3.8, 3.2],
+      ],
       "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.62, 10.5, 0.88],
     },
   });
@@ -871,11 +878,18 @@ export function initGridAndStationLayers(
     source: SUBTX_INFERRED_SOURCE,
     minzoom: 6.2,
     filter: ["==", ["get", "kind"], "underground_tx"],
-    layout: { "line-join": "round", "line-cap": "round" },
+    layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": "#0b0f17",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 6.2, 1.0, 9.5, 2.2, 12.5, 3.2],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.92, 10.5, 0.97],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6.2, ["case", [">=", ["get", "kv"], 380], 1.1, [">=", ["get", "kv"], 250], 0.9, 0.7],
+        9.5, ["case", [">=", ["get", "kv"], 380], 2.0, [">=", ["get", "kv"], 250], 1.6, 1.35],
+        12.5, ["case", [">=", ["get", "kv"], 380], 2.9, [">=", ["get", "kv"], 250], 2.3, 1.9],
+      ],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.2, 0.0, 7.2, 0.94, 10.5, 0.98],
     },
   });
 
@@ -888,24 +902,31 @@ export function initGridAndStationLayers(
     layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": ugTxAnimColorExpr,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 6.4, 0.8, 9.5, 1.5, 12.5, 2.1],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.4, 0.0, 7.4, 0.72, 10.5, 0.92],
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        6.4, ["case", [">=", ["get", "kv"], 380], 0.8, [">=", ["get", "kv"], 250], 0.7, 0.6],
+        9.5, ["case", [">=", ["get", "kv"], 380], 1.25, [">=", ["get", "kv"], 250], 1.05, 0.9],
+        12.5, ["case", [">=", ["get", "kv"], 380], 1.65, [">=", ["get", "kv"], 250], 1.35, 1.1],
+      ],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.4, 0.0, 7.4, 0.74, 10.5, 0.92],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
   });
 
-  // Buried bridge snippets healing tiny OSM 132 kV recording gaps (<= 1.2 km): double-rail + center flow
+  // Buried bridge snippets healing tiny OSM 132 kV recording gaps (<= 1.2 km): slim double-rail + center flow
   map.addLayer({
     id: LAYER_132KV_BRIDGES,
     type: "line",
     source: SUBTX_INFERRED_SOURCE,
     minzoom: 7.0,
     filter: ["==", ["get", "kind"], "healed_bridge"],
-    layout: { "line-join": "round", "line-cap": "round" },
+    layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": "#2dd4bf",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2.4, 10, 4.0, 13, 5.4],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.56, 10.5, 0.82],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.6, 10, 2.5, 13, 3.2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.58, 10.5, 0.84],
     },
   });
 
@@ -915,11 +936,11 @@ export function initGridAndStationLayers(
     source: SUBTX_INFERRED_SOURCE,
     minzoom: 7.0,
     filter: ["==", ["get", "kind"], "healed_bridge"],
-    layout: { "line-join": "round", "line-cap": "round" },
+    layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": "#0b0f17",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.1, 10, 2.0, 13, 2.8],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.92, 10.5, 0.96],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.75, 10, 1.35, 13, 1.9],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.94, 10.5, 0.98],
     },
   });
 
@@ -932,8 +953,8 @@ export function initGridAndStationLayers(
     layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": "#ccfbf1",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 0.85, 10.5, 1.45, 13, 2.0],
-      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.72, 10.5, 0.92],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7.2, 0.65, 10.5, 0.95, 13, 1.15],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.2, 0.0, 8.2, 0.74, 10.5, 0.92],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
   });

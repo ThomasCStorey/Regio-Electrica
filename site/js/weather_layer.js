@@ -25,9 +25,9 @@ const LAYER_SOLAR_CLOUD_ID = "weather-solar-cloud-webgl";
 const LAYER_WIND_STREAMS_ID = "weather-wind-streams-webgl";
 const BEFORE_GRID_LAYER_ID = "grid-132kv-ug-cones";
 
-// Streamline particle parameters (delicate, semi-opaque, low GPU cost)
-const PARTICLE_COUNT = 820;
-const TRAIL_STEPS = 9; // number of vertices per particle (TRAIL_STEPS - 1 line segments)
+// Streamline particle parameters (delicate, semi-opaque, clearly readable below grid)
+const PARTICLE_COUNT = 1250;
+const TRAIL_STEPS = 13; // number of vertices per particle (TRAIL_STEPS - 1 line segments)
 const VERTS_PER_PARTICLE = (TRAIL_STEPS - 1) * 2;
 const FLOATS_PER_VERT = 6; // x, y, r, g, b, a
 
@@ -560,25 +560,25 @@ function createWindStreamlineLayer() {
   }
 
   function speedToColor(spd) {
-    // Ultra-subtle muted slate -> pale ice blue -> soft cyan in strong gusts
+    // Semi-opaque cool slate -> mist ice-blue -> soft bright cyan in strong gusts
     if (spd < 4.5) {
-      return [0.58, 0.65, 0.74, 0.15];
+      return [0.68, 0.76, 0.86, 0.30];
     }
     if (spd < 10.5) {
       const t = (spd - 4.5) / 6.0;
       return [
-        0.58 + (0.55 - 0.58) * t,
-        0.65 + (0.78 - 0.65) * t,
-        0.74 + (0.97 - 0.74) * t,
-        0.15 + 0.08 * t,
+        0.68 + (0.58 - 0.68) * t,
+        0.76 + (0.85 - 0.76) * t,
+        0.86 + (0.99 - 0.86) * t,
+        0.30 + 0.16 * t,
       ];
     }
     const t = Math.min(1.0, (spd - 10.5) / 9.5);
     return [
-      0.55 + (0.28 - 0.55) * t,
-      0.78 + (0.82 - 0.78) * t,
-      0.97 + (0.99 - 0.97) * t,
-      0.23 + 0.11 * t,
+      0.58 + (0.42 - 0.58) * t,
+      0.85 + (0.91 - 0.85) * t,
+      0.99 + (1.0 - 0.99) * t,
+      0.46 + 0.18 * t,
     ];
   }
 
@@ -656,9 +656,12 @@ function createWindStreamlineLayer() {
       const [r, g, b, baseAlpha] = speedToColor(p.speed);
       const headAlpha = baseAlpha * lifeEnv * edgeFade;
 
+      // Smooth tail taper keeping the leading half of each ribbon legible
       for (let s = 0; s < TRAIL_STEPS - 1; s += 1) {
-        const a0 = headAlpha * (1.0 - s / (TRAIL_STEPS - 1));
-        const a1 = headAlpha * (1.0 - (s + 1) / (TRAIL_STEPS - 1));
+        const f0 = 1.0 - s / (TRAIL_STEPS - 1);
+        const f1 = 1.0 - (s + 1) / (TRAIL_STEPS - 1);
+        const a0 = headAlpha * Math.pow(f0, 0.75);
+        const a1 = headAlpha * Math.pow(f1, 0.75);
 
         vertexData[offset++] = p.xs[s];
         vertexData[offset++] = p.ys[s];
