@@ -223,6 +223,22 @@ export function getStationSpurMetadata(stationId) {
   return stationSpurById.get(stationId) || null;
 }
 
+export function getStationSpursForTarget(targetIds) {
+  const idSet = new Set(
+    (Array.isArray(targetIds) ? targetIds : [targetIds])
+      .filter((id) => id != null && id !== "")
+      .map((id) => String(id))
+  );
+  if (!idSet.size || !stationSpurById.size) return [];
+  const matches = [];
+  for (const spur of stationSpurById.values()) {
+    if (spur?.target_id != null && idSet.has(String(spur.target_id))) {
+      matches.push(spur);
+    }
+  }
+  return matches;
+}
+
 export function setSelectedBoundaryOnMap(boundaryId) {
   selectedBoundaryIdOnMap = boundaryId || null;
   for (const marker of boundaryMarkers) {
@@ -3423,9 +3439,37 @@ export function setNodeFlowIsolation(map, payload) {
   const labelFeatures = [];
 
   (payload.links || []).forEach((link, idx) => {
-    if (!Array.isArray(link.from) || !Array.isArray(link.to)) return;
+    const hasExplicitCoords = Array.isArray(link.coords) && link.coords.length >= 2;
+    if (!hasExplicitCoords && (!Array.isArray(link.from) || !Array.isArray(link.to))) return;
     const absMw = Math.abs(Number(link.mw || 0));
     const dir = link.dir || "idle";
+
+    // Explicit pre-built cable/spur geometry (e.g., generator connection spurs)
+    if (hasExplicitCoords) {
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: link.coords },
+        properties: {
+          kind: "isolated_flow",
+          dir,
+          abs_mw: absMw,
+          title: link.title || "",
+          mw_label: link.mw_label || "",
+          sub: link.sub || "",
+        },
+      });
+      if (link.label) {
+        const mid = polylineMidpoint(link.coords);
+        if (mid) {
+          labelFeatures.push({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: mid },
+            properties: { dir, label: link.label },
+          });
+        }
+      }
+      return;
+    }
 
     // Route Spotlight directly along the REAL contiguous physical OSM + buried-cable
     // shortest path connecting `from` -> `to`; fall back to edge-projected OSM segments

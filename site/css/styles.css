@@ -1967,12 +1967,45 @@ body {
   border-bottom: 2px solid var(--ftl-frame);
 }
 
-:root[data-theme="ftl"] .panel-title,
-:root[data-theme="ftl"] .drawer-title {
+:root[data-theme="ftl"] .panel-header {
+  padding: 11px 12px;
+  gap: 8px;
+}
+
+:root[data-theme="ftl"] .panel-title {
+  font-size: 0.84rem;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #f3faff;
   text-shadow: 0 0 10px rgba(74, 216, 255, 0.25);
+}
+
+:root[data-theme="ftl"] .drawer-title {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #f3faff;
+  text-shadow: 0 0 10px rgba(74, 216, 255, 0.25);
+}
+
+:root[data-theme="ftl"] .panel-subtitle {
+  font-size: 0.68rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="ftl"] .header-actions {
+  gap: 5px;
+}
+
+:root[data-theme="ftl"] .region-btn {
+  font-size: 0.64rem;
+  padding: 3px 6px;
+}
+
+:root[data-theme="ftl"] .panel-header .icon-btn {
+  width: 27px;
+  height: 27px;
 }
 
 :root[data-theme="ftl"] .live-dot {
@@ -2333,7 +2366,8 @@ body {
 
 :root[data-theme="lcars"] .panel-header,
 :root[data-theme="lcars"] .drawer-header {
-  padding: 12px 14px 10px;
+  padding: 11px 12px 9px;
+  gap: 8px;
   border-bottom: 3px solid var(--lcars-ink);
   box-shadow: 0 3px 0 0 rgba(242, 166, 90, 0.35);
 }
@@ -2345,20 +2379,29 @@ body {
 :root[data-theme="lcars"] .panel-title,
 :root[data-theme="lcars"] .drawer-title {
   text-transform: uppercase;
-  font-size: 1.12rem;
-  letter-spacing: 0.07em;
+  font-size: 1.02rem;
+  letter-spacing: 0.04em;
   color: var(--lcars-gold);
 }
 
 :root[data-theme="lcars"] .drawer-title {
+  font-size: 1.1rem;
   color: var(--lcars-lilac);
 }
 
 :root[data-theme="lcars"] .panel-subtitle {
   text-transform: uppercase;
-  font-size: 0.76rem;
-  letter-spacing: 0.06em;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
   color: var(--lcars-ice);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-theme="lcars"] .panel-header .icon-btn {
+  width: 27px;
+  height: 27px;
 }
 
 /* Segmented LCARS Theme Control Bar */

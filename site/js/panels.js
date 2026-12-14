@@ -1297,6 +1297,61 @@ export function renderDsoDrawer(
   drawerEl.setAttribute("aria-hidden", "false");
 }
 
+function buildConnectedStationsSectionHtml(connectedStations) {
+  const list = Array.isArray(connectedStations) ? connectedStations : [];
+  if (!list.length) return "";
+  const totalMw = list.reduce((sum, s) => sum + Number(s.mw || 0), 0);
+  const badgeText =
+    Math.abs(totalMw) >= 0.5
+      ? `${formatMW(totalMw, true)} · ${list.length} ${list.length === 1 ? "plant" : "plants"}`
+      : `${list.length} connected`;
+  const badgeCls = totalMw > 0.5 ? "upstream" : totalMw < -0.5 ? "downstream" : "neutral";
+
+  return `
+    <section aria-label="Connected power stations">
+      <div class="section-header">
+        <span>⚡ Connected Generation</span>
+        <span class="badge ${badgeCls}">${escapeHtml(badgeText)}</span>
+      </div>
+      <div class="fuel-list">
+        ${list
+          .map((st) => {
+            const mw = Number(st.mw || 0);
+            const cap = Number(st.capacity_mw || 0);
+            const color = getFuelColor(st.fuel);
+            const pct = cap > 0 ? Math.min(100, Math.round((Math.abs(mw) / cap) * 100)) : mw > 0.5 ? 100 : 0;
+            const mwCls = mw > 0.5 ? "import-txt" : mw < -0.5 ? "export-txt" : "";
+            const mwText =
+              mw > 0.5
+                ? `+${Math.round(mw).toLocaleString("en-GB")} MW`
+                : mw < -0.5
+                  ? `−${Math.round(Math.abs(mw)).toLocaleString("en-GB")} MW`
+                  : "0 MW";
+            return `
+              <div class="fuel-row clickable" data-jump-station="${escapeHtml(st.id)}" role="button" tabindex="0">
+                <div class="fuel-row-top">
+                  <div class="fuel-name" style="min-width:0;">
+                    <span class="fuel-swatch" style="background:${color}"></span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(st.name)}</span>
+                    <span class="etys-ckt-tag">${escapeHtml(getFuelLabel(st.fuel))}</span>
+                  </div>
+                  <div class="fuel-metrics">
+                    <span class="fuel-mw ${mwCls}">${mwText}</span>
+                    ${cap > 0 ? `<span class="fuel-pct">${Math.round(cap)} MW</span>` : ""}
+                  </div>
+                </div>
+                <div class="fuel-track">
+                  <div class="fuel-fill" style="width:${pct}%;background:${color}"></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    </section>
+  `;
+}
+
 export function renderGspDrawer(
   drawerEl,
   drawerContentEl,
@@ -1312,6 +1367,8 @@ export function renderGspDrawer(
     etysSiteFlow = null,
     corridorFlows = null,
     onSelectEtysSub = null,
+    connectedStations = [],
+    onSelectStation = null,
     spotlightDim = true,
     onToggleSpotlight = null,
   }
@@ -1432,6 +1489,8 @@ export function renderGspDrawer(
         </div>
       </div>
 
+      ${buildConnectedStationsSectionHtml(connectedStations)}
+
       ${buildEtysCircuitsSectionHtml(etysSite, corridorFlows, etysSiteFlow)}
 
       ${childSubsHtml}
@@ -1473,6 +1532,13 @@ export function renderGspDrawer(
     bindActivate(row, () => {
       const peerId = row.getAttribute("data-jump-etys");
       if (peerId) onSelectEtysSub?.(peerId);
+    });
+  });
+
+  drawerContentEl.querySelectorAll("[data-jump-station]").forEach((row) => {
+    bindActivate(row, () => {
+      const sid = row.getAttribute("data-jump-station");
+      if (sid) onSelectStation?.(sid);
     });
   });
 
@@ -1714,7 +1780,15 @@ export function renderEtysSubDrawer(
   siteFlow,
   corridorFlowsMap,
   dsoMeta,
-  { onClose, onSelectEtysSub, onSelectDsoRegion, spotlightDim = true, onToggleSpotlight = null }
+  {
+    onClose,
+    onSelectEtysSub,
+    onSelectDsoRegion,
+    connectedStations = [],
+    onSelectStation = null,
+    spotlightDim = true,
+    onToggleSpotlight = null,
+  }
 ) {
   if (!site) {
     closeStationDrawer(drawerEl);
@@ -1793,6 +1867,8 @@ export function renderEtysSubDrawer(
         </div>
       </div>
 
+      ${buildConnectedStationsSectionHtml(connectedStations)}
+
       ${buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow)}
 
       <div class="status-box">
@@ -1828,6 +1904,13 @@ export function renderEtysSubDrawer(
     });
   });
 
+  drawerContentEl.querySelectorAll("[data-jump-station]").forEach((row) => {
+    bindActivate(row, () => {
+      const sid = row.getAttribute("data-jump-station");
+      if (sid) onSelectStation?.(sid);
+    });
+  });
+
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
 }
@@ -1844,6 +1927,8 @@ export function renderPrimarySubDrawer(
     parentBsp = null,
     parentGspTopFeeders = [],
     childPrimaries = [],
+    connectedStations = [],
+    onSelectStation = null,
     spotlightDim = true,
     onToggleSpotlight = null,
     onSelectBsp = null,
@@ -2025,6 +2110,8 @@ export function renderPrimarySubDrawer(
         </div>
       </section>
 
+      ${buildConnectedStationsSectionHtml(connectedStations)}
+
       ${childPrimariesHtml}
 
       <div class="status-box">
@@ -2072,6 +2159,13 @@ export function renderPrimarySubDrawer(
     bindActivate(row, () => {
       const childId = Number(row.getAttribute("data-jump-child-sub"));
       if (childId) onSelectPrimarySub?.(childId);
+    });
+  });
+
+  drawerContentEl.querySelectorAll("[data-jump-station]").forEach((row) => {
+    bindActivate(row, () => {
+      const sid = row.getAttribute("data-jump-station");
+      if (sid) onSelectStation?.(sid);
     });
   });
 

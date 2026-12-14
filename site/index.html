@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="ftl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -19,10 +19,11 @@
     (function () {
       try {
         var t = localStorage.getItem("regio-electrica-theme");
-        if (t === "ftl" || t === "lcars" || t === "standard") {
-          document.documentElement.dataset.theme = t;
-        }
-      } catch (_) {}
+        document.documentElement.dataset.theme =
+          t === "ftl" || t === "lcars" || t === "standard" ? t : "ftl";
+      } catch (_) {
+        document.documentElement.dataset.theme = "ftl";
+      }
     })();
   </script>
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js" defer></script>
@@ -105,8 +106,8 @@
     <div class="panel-theme-bar" aria-label="Interface theme">
       <span class="theme-bar-label">HUD Theme</span>
       <div class="theme-switcher" role="group" aria-label="Select HUD theme">
-        <button type="button" class="theme-btn active" data-theme-choice="standard" aria-pressed="true">Standard</button>
-        <button type="button" class="theme-btn" data-theme-choice="ftl" aria-pressed="false">FTL</button>
+        <button type="button" class="theme-btn" data-theme-choice="standard" aria-pressed="false">Standard</button>
+        <button type="button" class="theme-btn active" data-theme-choice="ftl" aria-pressed="true">FTL</button>
         <button type="button" class="theme-btn" data-theme-choice="lcars" aria-pressed="false">LCARS</button>
       </div>
     </div>

@@ -8,6 +8,7 @@ import {
   getDnoRegionMetadata,
   getInterconnectorMidpoint,
   getStationSpurMetadata,
+  getStationSpursForTarget,
   initGridAndStationLayers,
   setGridLayerVisibility,
   setNodeFlowIsolation,
@@ -177,10 +178,11 @@ const drawerEl = document.getElementById("station-drawer");
 const drawerContentEl = document.getElementById("station-drawer-content");
 
 const THEME_STORAGE_KEY = "regio-electrica-theme";
+const DEFAULT_THEME = "ftl";
 const VALID_THEMES = ["standard", "ftl", "lcars"];
 
 function applyTheme(themeName, persist = true) {
-  const next = VALID_THEMES.includes(themeName) ? themeName : "standard";
+  const next = VALID_THEMES.includes(themeName) ? themeName : DEFAULT_THEME;
   document.documentElement.dataset.theme = next;
   for (const btn of themeBtns) {
     const active = btn.dataset.themeChoice === next;
@@ -197,7 +199,7 @@ function applyTheme(themeName, persist = true) {
 }
 
 function initThemeSwitcher() {
-  let initial = document.documentElement.dataset.theme || "standard";
+  let initial = document.documentElement.dataset.theme || DEFAULT_THEME;
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (VALID_THEMES.includes(saved)) {
@@ -210,7 +212,7 @@ function initThemeSwitcher() {
 
   for (const btn of themeBtns) {
     btn.addEventListener("click", () => {
-      applyTheme(btn.dataset.themeChoice || "standard", true);
+      applyTheme(btn.dataset.themeChoice || DEFAULT_THEME, true);
     });
   }
 }
@@ -303,6 +305,71 @@ function buildEtysIsolationLinks(site, corridorFlows) {
     }
   }
   return links;
+}
+
+function buildConnectedStationSpurs(targetIds, nodeName) {
+  const spurs = getStationSpursForTarget(targetIds);
+  if (!spurs.length) return { links: [], stations: [] };
+
+  const links = [];
+  const stations = [];
+  for (const spur of spurs) {
+    const live = state.stationsById.get(spur.station_id) || null;
+    const mw = Number(live?.mw ?? 0);
+    const absMw = Math.abs(mw);
+    const capMw = Number(live?.capacity_mw ?? 0);
+    const name = live?.name || spur.station_name || spur.station_id;
+    const fuel = live?.fuel || spur.fuel || "OTHER";
+    const isGenerating = mw > 0.5;
+    const isCharging = mw < -0.5;
+    const dir = isGenerating ? "in" : isCharging ? "out" : "idle";
+
+    stations.push({
+      id: spur.station_id,
+      name,
+      fuel,
+      mw,
+      capacity_mw: capMw,
+      dist_km: spur.dist_km,
+      target_kv: spur.target_kv,
+      lat: live?.lat ?? spur.coordinates?.[0]?.[1] ?? null,
+      lon: live?.lon ?? spur.coordinates?.[0]?.[0] ?? null,
+    });
+
+    if (Array.isArray(spur.coordinates) && spur.coordinates.length >= 2) {
+      // station_spurs.geojson is oriented station -> substation; reverse when charging/pumping
+      const coords = isCharging ? [...spur.coordinates].reverse() : spur.coordinates;
+      const roundedMw = Math.round(absMw).toLocaleString("en-GB");
+      links.push({
+        dir,
+        coords,
+        mw: absMw,
+        label: isGenerating
+          ? `⬅ +${roundedMw} MW`
+          : isCharging
+            ? `➡ −${roundedMw} MW`
+            : "",
+        title: isCharging ? `${nodeName} → ${name}` : `${name} → ${nodeName}`,
+        mw_label: isGenerating
+          ? `+${roundedMw} MW`
+          : isCharging
+            ? `−${roundedMw} MW (charging/pumping)`
+            : "0 MW (offline / standby)",
+        sub: `${fuel} · ${spur.target_kv || 132} kV generator connection (${spur.dist_km ?? "?"} km)`,
+      });
+    }
+  }
+
+  stations.sort((a, b) => Math.abs(b.mw) - Math.abs(a.mw) || (b.capacity_mw || 0) - (a.capacity_mw || 0));
+  return { links, stations };
+}
+
+function flyToAndSelectStation(stationId) {
+  const st = stationId ? state.stationsById.get(stationId) || null : null;
+  if (st && typeof st.lon === "number" && typeof st.lat === "number") {
+    map.flyTo({ center: [st.lon, st.lat], zoom: Math.max(map.getZoom(), 9.2), duration: 650 });
+  }
+  selectStation(stationId);
 }
 
 function getUpstreamFeedersForSite(site, corridorFlows) {
@@ -463,6 +530,11 @@ function selectPrimarySub(subId) {
       sub: "Downstream 66/33 kV Primary Substation",
     });
   }
+  const { links: stationLinks, stations: connectedStations } = buildConnectedStationSpurs(
+    [String(sub.id)],
+    sub.name
+  );
+  isoLinks.push(...stationLinks);
   setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
 
   renderPrimarySubDrawer(drawerEl, drawerContentEl, sub, parentGsp, parentGspDemand, dsoData, {
@@ -470,6 +542,8 @@ function selectPrimarySub(subId) {
     parentBsp,
     parentGspTopFeeders,
     childPrimaries,
+    connectedStations,
+    onSelectStation: flyToAndSelectStation,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
     onSelectBsp: (bid) => {
@@ -541,12 +615,19 @@ function selectEtysSub(siteId) {
     site.dno_region_id != null ? getDnoRegionMetadata(site.dno_region_id) : null;
 
   const isoLinks = buildEtysIsolationLinks(site, corridorFlows);
+  const { links: stationLinks, stations: connectedStations } = buildConnectedStationSpurs(
+    [site.id, ...(Array.isArray(site.gsp_ids) ? site.gsp_ids : [])],
+    site.name
+  );
+  isoLinks.push(...stationLinks);
   setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
 
   renderEtysSubDrawer(drawerEl, drawerContentEl, site, siteFlow, corridorFlows, dsoMeta, {
     onClose: () => selectEtysSub(null),
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
+    connectedStations,
+    onSelectStation: flyToAndSelectStation,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
   });
@@ -586,6 +667,11 @@ function selectGsp(gspId) {
   // Isolate real OSM ETYS transmission lines (green in / amber out) + real wire-traced 132 kV
   // feeders from this GSP, plus nearby unwired downstream BSPs (within 6 km).
   const isoLinks = buildEtysIsolationLinks(etysSite, corridorFlows);
+  const { links: stationLinks, stations: connectedStations } = buildConnectedStationSpurs(
+    [gsp.id, gsp.etys_site_id],
+    `${gsp.name} GSP`
+  );
+  isoLinks.push(...stationLinks);
   const sortedDownstream = [...childSubs]
     .filter((c) => !c.traced && c.tier === "bsp")
     .slice(0, 8);
@@ -614,6 +700,8 @@ function selectGsp(gspId) {
     etysSite,
     etysSiteFlow,
     corridorFlows,
+    connectedStations,
+    onSelectStation: flyToAndSelectStation,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
@@ -1596,7 +1684,7 @@ window.addEventListener("keydown", (e) => {
     !(e.target instanceof HTMLTextAreaElement) &&
     !(e.target instanceof HTMLSelectElement)
   ) {
-    const cur = document.documentElement.dataset.theme || "standard";
+    const cur = document.documentElement.dataset.theme || DEFAULT_THEME;
     const idx = VALID_THEMES.indexOf(cur);
     applyTheme(VALID_THEMES[(idx + 1) % VALID_THEMES.length], true);
     return;
