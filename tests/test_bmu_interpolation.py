@@ -19,6 +19,7 @@ from scripts.fetch_grid import (  # noqa: E402
     build_fuel_mix,
     classify_neso_warnings,
     compute_bmu_outputs,
+    compute_model_validation,
     downsample_frequency_trace,
     enrich_dso_regions,
     process_remit_outages,
@@ -525,6 +526,56 @@ class BMUInterpolationTests(unittest.TestCase):
         self.assertAlmostEqual(r13["tx_generation_mw"], 100.0)
         # Only E_UNMAPPED-1 (40 MW) counts as embedded_export_mw; E_LOND-1 is already in tx_generation_mw
         self.assertAlmostEqual(r13["embedded_export_mw"], 40.0)
+
+    def test_model_validation_cross_checks(self) -> None:
+        fuel_mix = {
+            "generation": [
+                {"fuel_type": "WIND", "mw": 1000.0},
+                {"fuel_type": "CCGT", "mw": 500.0},
+                {"fuel_type": "SOLAR", "mw": 300.0},
+            ],
+            "interconnectors": [{"fuel_type": "INTFR", "mw": 200.0}],
+        }
+        stations = [
+            {"id": "w1", "fuel": "WIND", "mw": 900.0},
+            {"id": "g1", "fuel": "CCGT", "mw": 450.0},
+        ]
+        flow_model = {
+            "buses": [[-3.5, 56.0], [-2.8, 54.5]],
+            "edges": [
+                {
+                    "id": 10,
+                    "u": 0,
+                    "v": 1,
+                    "kv": 400,
+                    "cap_mw": 1000,
+                    "u_site": "A",
+                    "v_site": "B",
+                    "virtual": False,
+                }
+            ],
+        }
+        corridor_flows = {"10": 1100.0}
+        boundaries = {"B6": {"flow_mw": 1000.0, "limit_mw": 5000.0}}
+        gsp_demand = {"G1": 1550.0}
+
+        val = compute_model_validation(
+            fuel_mix,
+            stations,
+            fuel_mix["interconnectors"],
+            flow_model,
+            corridor_flows,
+            boundaries,
+            gsp_demand,
+        )
+        # Solar is excluded from Tx FUELINST total (1000 + 500 = 1500 MW); mapped = 1350 MW -> 90.0%
+        self.assertAlmostEqual(val["coverage_pct"], 90.0)
+        self.assertAlmostEqual(val["embedded_solar_mw"], 300.0)
+        self.assertEqual(val["overloaded_corridors"], 1)
+        self.assertEqual(len(val["boundaries"]), 1)
+        self.assertEqual(val["boundaries"][0]["id"], "B6")
+        self.assertAlmostEqual(val["boundaries"][0]["dc_mw"], 1100.0)
+        self.assertAlmostEqual(val["boundaries"][0]["diff_mw"], 100.0)
 
 
 if __name__ == "__main__":

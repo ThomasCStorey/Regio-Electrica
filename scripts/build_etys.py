@@ -2680,12 +2680,26 @@ def build_etys_assets() -> dict[str, Any]:
     ]
 
     # 9. Exact nodal attachments (`slack_bus`, `gsp_bus`, `station_bus`, `ic_bus`)
-    def nearest_bus(lon: float, lat: float, prefer_min_kv: int = 0) -> int:
+    def nearest_bus(
+        lon: float,
+        lat: float,
+        prefer_min_kv: int = 0,
+        prefer_max_kv: int = 0,
+    ) -> int:
         best_i = 0
         best_score = 1e12
         for i, b in enumerate(compact_buses):
             d = math.hypot((lon - b[0]) * 0.62, lat - b[1])
-            penalty = 1.0 if b[3] >= prefer_min_kv else 1.45
+            b_kv = int(b[3])
+            if prefer_max_kv > 0:
+                if b_kv <= prefer_max_kv:
+                    penalty = 1.0
+                elif b_kv <= 275:
+                    penalty = 1.65
+                else:
+                    penalty = 2.35
+            else:
+                penalty = 1.0 if b_kv >= prefer_min_kv else 1.45
             score = d * penalty
             if score < best_score:
                 best_score = score
@@ -2732,6 +2746,12 @@ def build_etys_assets() -> dict[str, Any]:
         if matched_idx is not None:
             station_bus[st_id] = matched_idx
             exact_station_hits += 1
+        elif 0.0 < cap < 50.0:
+            # Voltage sanity: small generators (< 50 MW) strongly prefer <= 132 kV buses
+            station_bus[st_id] = nearest_bus(lon, lat, prefer_max_kv=132)
+        elif 50.0 <= cap < 150.0:
+            # Medium generators (50-150 MW) prefer <= 275 kV buses over 400 kV switching yards
+            station_bus[st_id] = nearest_bus(lon, lat, prefer_max_kv=275)
         else:
             station_bus[st_id] = nearest_bus(lon, lat, pref_kv)
 

@@ -688,7 +688,12 @@ def build_station_spurs(
             for cl in cls:
                 _add_hv_coords(cl, 132)
 
-    def _nearest_hv_line(lat: float, lon: float, max_km: float) -> tuple[float, float, float, int] | None:
+    def _nearest_hv_line(
+        lat: float,
+        lon: float,
+        max_km: float,
+        max_kv: int = 400,
+    ) -> tuple[float, float, float, int] | None:
         cx, cy = int(math.floor(lon / HV_CELL)), int(math.floor(lat / HV_CELL))
         span = max(1, int(math.ceil((max_km / 65.0) / HV_CELL)) + 1)
         best: tuple[float, float, float, int] | None = None
@@ -700,6 +705,8 @@ def build_station_spurs(
                         continue
                     seen_s.add(sidx)
                     alat, alon, blat, blon, skv = osm_hv_segs[sidx]
+                    if skv > max_kv:
+                        continue
                     d_p, plat, plon = _point_to_seg_proj_km(lat, lon, alat, alon, blat, blon)
                     if d_p <= max_km and (best is None or d_p < best[0]):
                         best = (d_p, plat, plon, skv)
@@ -741,55 +748,19 @@ def build_station_spurs(
                 return True
         return False
 
+    # Partition visible transmission hubs for voltage-sanity matching:
+    # GSPs (all have 132/33 kV distribution bays) and <= 132 kV ETYS sites are valid sub-tx hubs.
+    subtx_tx_hubs = [
+        h for h in tx_hubs if h.get("kind") == "gsp" or int(h.get("kv") or 400) <= 132
+    ]
+
     for st_id, st in sorted(stations.items()):
         slat, slon = float(st["lat"]), float(st["lon"])
         fuel = str(st.get("fuel") or "OTHER").upper()
         cap_mw = float(st.get("capacity_mw") or 0.0)
         st_name_low = f"{st_id} {st.get('name') or ''}".lower()
 
-        # Find nearest visible transmission hub (up to 220 km for far-offshore North Sea wind
-        # farms like Dogger Bank A/B and Hornsea) and nearest standalone 132 kV BSP.
-        near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=220.0)
-        near_bsp, d_bsp = _nearest_node(slat, slon, standalone_bsps, max_km=30.0)
-
-        # Check exact ETYS bus match from flow_model.json
-        exact_hub = None
-        d_exact = 999.0
-        b_idx = station_bus.get(st_id)
-        if b_idx is not None and 0 <= b_idx < len(bus_site_ids):
-            cand = hub_by_etys_site.get(bus_site_ids[b_idx])
-            if cand is not None:
-                d_exact = dist_km(slat, slon, cand["lat"], cand["lon"])
-                exact_hub = cand
-
-        chosen = None
-        chosen_d = 999.0
-        method = "tx_nearest"
-
-        # 1. If a standalone 132 kV BSP sits right beside the station (< 1.6 km, e.g. Lynemouth
-        #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there!
-        if near_bsp is not None and d_bsp <= 1.6 and (near_tx is None or d_bsp + 0.3 < d_tx):
-            chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
-        # 2. If exact flow-model ETYS hub is nearby (<= 6 km onshore, or <= 45 km offshore wind)
-        elif exact_hub is not None and (
-            d_exact <= 6.0 or (fuel == "WIND" and d_exact <= 45.0 and (near_tx is None or d_exact <= d_tx + 8.0))
-        ):
-            chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
-        # 3. For large thermal/nuclear/hydro/wind >= 150 MW, prefer nearest transmission hub if within 12 km
-        elif cap_mw >= 150.0 and near_tx is not None and d_tx <= 12.0:
-            chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
-        # 4. Otherwise connect to whichever visible node (TX hub or standalone BSP) is closest
-        else:
-            if near_bsp is not None and (near_tx is None or d_bsp < d_tx):
-                chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
-            elif near_tx is not None:
-                chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
-
-        if chosen is None:
-            continue
-
-        # Detect genuine offshore wind farms vs remote onshore Scottish wind farms
-        near_line = _nearest_hv_line(slat, slon, max_km=8.0)
+        # Detect genuine offshore wind farms BEFORE choosing connection hub/voltage tier
         is_marine_point = bool(land_rings) and not _point_in_gb_land(slon, slat)
         is_truly_offshore = bool(
             fuel == "WIND"
@@ -823,17 +794,91 @@ def build_station_spurs(
                 or "hywind" in st_name_low
             )
         )
+        is_small_onshore = (not is_truly_offshore) and (0.0 < cap_mw < 50.0)
+        is_med_onshore = (not is_truly_offshore) and (50.0 <= cap_mw < 150.0)
 
-        # If onshore station's hub is > 3.2 km away AND a real HV overhead line passes much closer
-        # (<= 3.5 km and < 0.55x hub distance, e.g. Harburnhead 1.1 km from 400 kV instead of 10.4 km across it!),
-        # tee cleanly into the adjacent overhead transmission line!
+        # Find nearest visible transmission hub (up to 220 km for far-offshore North Sea wind
+        # farms like Dogger Bank A/B and Hornsea), nearest <= 132 kV/GSP hub, and nearest standalone BSP.
+        near_tx, d_tx = _nearest_node(slat, slon, tx_hubs, max_km=220.0)
+        near_subtx, d_subtx = _nearest_node(slat, slon, subtx_tx_hubs, max_km=45.0)
+        near_bsp, d_bsp = _nearest_node(slat, slon, standalone_bsps, max_km=35.0)
+
+        # Best distribution-accessible hub (standalone 132 kV BSP, 132 kV ETYS site, or GSP)
+        best_dist_hub = None
+        d_dist_hub = 999.0
+        best_dist_method = "tx_nearest"
+        if near_bsp is not None and (near_subtx is None or d_bsp <= d_subtx):
+            best_dist_hub, d_dist_hub, best_dist_method = near_bsp, d_bsp, "bsp_local"
+        elif near_subtx is not None:
+            best_dist_hub, d_dist_hub, best_dist_method = near_subtx, d_subtx, "tx_nearest"
+
+        # Check exact ETYS bus match from flow_model.json
+        exact_hub = None
+        d_exact = 999.0
+        b_idx = station_bus.get(st_id)
+        if b_idx is not None and 0 <= b_idx < len(bus_site_ids):
+            cand = hub_by_etys_site.get(bus_site_ids[b_idx])
+            if cand is not None:
+                d_exact = dist_km(slat, slon, cand["lat"], cand["lon"])
+                exact_hub = cand
+
+        chosen = None
+        chosen_d = 999.0
+        method = "tx_nearest"
+
+        # 1. If a standalone 132 kV BSP sits right beside the station (< 1.6 km, e.g. Lynemouth
+        #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there!
+        if near_bsp is not None and d_bsp <= 1.6 and (near_tx is None or d_bsp + 0.3 < d_tx):
+            chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
+        # 2. Voltage sanity for small onshore generators (< 50 MW): strongly prefer a 132 kV BSP,
+        #    132 kV ETYS hub, or GSP over a pure 400/275 kV Supergrid switching substation
+        #    (e.g. 4.7 MW Craig 2 should not jump 15 km into Gretna 400 kV!).
+        elif is_small_onshore and best_dist_hub is not None and (
+            near_tx is None
+            or (near_tx.get("kind") == "etys" and int(near_tx.get("kv") or 400) >= 275 and d_dist_hub <= d_tx * 2.4)
+            or d_dist_hub <= d_tx + 1.5
+        ):
+            chosen, chosen_d, method = best_dist_hub, d_dist_hub, best_dist_method
+        # 3. If exact flow-model ETYS hub is nearby (<= 6 km onshore, or <= 45 km offshore wind)
+        elif exact_hub is not None and (
+            d_exact <= 6.0 or (fuel == "WIND" and d_exact <= 45.0 and (near_tx is None or d_exact <= d_tx + 8.0))
+        ):
+            chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
+        # 4. For large thermal/nuclear/hydro/wind >= 150 MW, prefer nearest transmission hub if within 12 km
+        elif cap_mw >= 150.0 and near_tx is not None and d_tx <= 12.0:
+            chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
+        # 5. Otherwise connect to whichever visible node (TX hub or standalone BSP) is closest
+        else:
+            if near_bsp is not None and (near_tx is None or d_bsp < d_tx):
+                chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
+            elif near_tx is not None:
+                chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
+
+        if chosen is None:
+            continue
+
+        # Voltage-safe overhead line tap:
+        #   - Small (< 50 MW): ONLY tap 132 kV circuits (up to 5.5 km), NEVER 400/275 kV corridors
+        #   - Medium (50-150 MW): tap <= 275 kV circuits (up to 4.0 km), NEVER 400 kV direct tap
+        #   - Large (>= 150 MW or legacy 0 MW): tap any HV corridor (up to 3.5 km)
+        if is_small_onshore:
+            tap_max_kv, tap_max_km = 132, 5.5
+        elif is_med_onshore:
+            tap_max_kv, tap_max_km = 275, 4.0
+        else:
+            tap_max_kv, tap_max_km = 400, 3.5
+        near_line = _nearest_hv_line(slat, slon, max_km=tap_max_km, max_kv=tap_max_kv)
+
+        # If onshore station's hub is > 3.2 km away AND a voltage-appropriate overhead line passes
+        # much closer (< 0.55x hub distance), tee cleanly into that circuit instead of shooting
+        # a long crow-flies spur to a distant substation!
         target_lon, target_lat = float(chosen["lon"]), float(chosen["lat"])
         target_name = chosen["name"]
         target_kind = chosen["kind"]
         target_kv = chosen.get("kv", 132)
         if not is_truly_offshore and chosen_d > 3.2 and near_line is not None:
             d_line, l_lat, l_lon, l_kv = near_line
-            if d_line <= 3.5 and d_line < chosen_d * 0.55:
+            if d_line <= tap_max_km and d_line < chosen_d * 0.55:
                 target_lat, target_lon = l_lat, l_lon
                 chosen_d = d_line
                 target_name = f"{l_kv} kV Corridor (→ {chosen['name']})"

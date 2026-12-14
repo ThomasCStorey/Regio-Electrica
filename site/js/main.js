@@ -7,6 +7,7 @@ import {
   getBoundaryMetadata,
   getDnoRegionMetadata,
   getInterconnectorMidpoint,
+  getPrimaryUpstreamHub,
   getStationSpurMetadata,
   getStationSpursForTarget,
   initGridAndStationLayers,
@@ -448,9 +449,18 @@ function selectPrimarySub(subId) {
   setSelectedBoundaryOnMap(null);
 
   const sub = subId != null ? state.primarySubsById.get(Number(subId)) || null : null;
-  const parentGsp = sub?.gsp_id ? state.gspsById.get(sub.gsp_id) || null : null;
+  const resolvedHub = sub?.tier === "primary" ? getPrimaryUpstreamHub(sub.id) : null;
   const parentBsp =
-    sub?.parent_bsp_id != null ? state.primarySubsById.get(Number(sub.parent_bsp_id)) || null : null;
+    resolvedHub?.kind === "bsp" && state.primarySubsById.has(Number(resolvedHub.id))
+      ? state.primarySubsById.get(Number(resolvedHub.id))
+      : sub?.parent_bsp_id != null
+        ? state.primarySubsById.get(Number(sub.parent_bsp_id)) || null
+        : null;
+  const resolvedGspId =
+    resolvedHub?.kind === "gsp"
+      ? resolvedHub.gspId || resolvedHub.id
+      : parentBsp?.gsp_id || sub?.gsp_id || null;
+  const parentGsp = resolvedGspId ? state.gspsById.get(resolvedGspId) || null : null;
   setSelectedPrimarySubOnMap(map, sub, null);
 
   if (!sub) {

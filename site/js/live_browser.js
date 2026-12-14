@@ -1122,6 +1122,128 @@ function solveDcPowerFlowJs(flowModel, stations, interconnectors, gspDemand) {
   };
 }
 
+function computeModelValidationJs(
+  fuelMix,
+  stations,
+  interconnectors,
+  flowModel,
+  corridorFlows,
+  boundaries,
+  gspDemand
+) {
+  const genRows = fuelMix?.generation || [];
+  const fuelinstByFuel = new Map();
+  let solarMw = 0;
+  for (const row of genRows) {
+    const ft = String(row?.fuel_type || "").toUpperCase();
+    const mw = Number(row?.mw || 0);
+    if (!ft) continue;
+    if (ft === "SOLAR") {
+      solarMw += mw;
+    } else {
+      fuelinstByFuel.set(ft, (fuelinstByFuel.get(ft) || 0) + mw);
+    }
+  }
+
+  const mappedByFuel = new Map();
+  let totalMappedMw = 0;
+  for (const st of stations || []) {
+    const mw = Number(st?.mw || 0);
+    totalMappedMw += mw;
+    let ft = String(st?.fuel || "OTHER").toUpperCase();
+    if (ft === "BESS" || ft === "BATTERY") ft = "OTHER";
+    mappedByFuel.set(ft, (mappedByFuel.get(ft) || 0) + mw);
+  }
+
+  const checkFuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "HYDRO", "PS", "OTHER"];
+  const byFuel = [];
+  for (const ft of checkFuels) {
+    const fMw = fuelinstByFuel.get(ft) || 0;
+    const mMw = mappedByFuel.get(ft) || 0;
+    if (Math.abs(fMw) < 5 && Math.abs(mMw) < 5) continue;
+    const pct = Math.abs(fMw) >= 5 ? toNum((100 * mMw) / fMw, 1) : null;
+    byFuel.push({
+      fuel: ft,
+      mapped_mw: toNum(mMw, 1),
+      fuelinst_mw: toNum(fMw, 1),
+      pct,
+    });
+  }
+
+  let txFuelinstMw = 0;
+  for (const v of fuelinstByFuel.values()) txFuelinstMw += v;
+  const coveragePct = txFuelinstMw > 10 ? toNum((100 * totalMappedMw) / txFuelinstMw, 1) : null;
+
+  const netIcMw = (interconnectors || []).reduce((s, ic) => s + Number(ic?.mw || 0), 0);
+  const totalGspMw = Object.values(gspDemand || {}).reduce(
+    (s, v) => s + (Number(v) > 0 ? Number(v) : 0),
+    0
+  );
+  const loadScale = totalGspMw > 10 ? toNum((totalMappedMw + netIcMw) / totalGspMw, 3) : 1.0;
+
+  const boundaryChecks = [];
+  let overloadedCount = 0;
+  let maxLoadPct = 0;
+  const buses = flowModel?.buses || [];
+  const edges = flowModel?.edges || [];
+  const busCount = buses.length;
+  if (busCount && edges.length && corridorFlows) {
+    const cutDefs = [
+      ["B2", "North Scotland", 56.85],
+      ["B6", "Scotland–England", 55.12],
+      ["B7a", "North–Midlands", 53.55],
+    ];
+    const cutTotals = { B2: 0, B6: 0, B7a: 0 };
+    for (const e of edges) {
+      if (e.virtual) continue;
+      const fl = Number(corridorFlows[String(e.id)] || 0);
+      const capMw = Number(e.cap_mw || 0);
+      const kv = Number(e.kv || 0);
+      if (capMw > 0 && kv >= 275 && e.u_site !== e.v_site) {
+        const lp = (100 * Math.abs(fl)) / capMw;
+        if (lp > maxLoadPct) maxLoadPct = lp;
+        if (lp > 100) overloadedCount += 1;
+      }
+      const u = Number(e.u);
+      const v = Number(e.v);
+      if (u < 0 || u >= busCount || v < 0 || v >= busCount) continue;
+      const latU = Number(buses[u][1]);
+      const latV = Number(buses[v][1]);
+      for (const [cid, , cutLat] of cutDefs) {
+        if ((latU > cutLat) !== (latV > cutLat)) {
+          cutTotals[cid] += latU > cutLat ? fl : -fl;
+        }
+      }
+    }
+    for (const [cid, cname] of cutDefs) {
+      const bRec = boundaries?.[cid];
+      if (!bRec || bRec.flow_mw == null) continue;
+      const nesoMw = Number(bRec.flow_mw);
+      const dcMw = toNum(cutTotals[cid], 1);
+      boundaryChecks.push({
+        id: cid,
+        name: cname,
+        dc_mw: dcMw,
+        neso_mw: toNum(nesoMw, 1),
+        diff_mw: toNum(dcMw - nesoMw, 1),
+      });
+    }
+  }
+
+  return {
+    mapped_gen_mw: toNum(totalMappedMw, 1),
+    fuelinst_tx_mw: toNum(txFuelinstMw, 1),
+    embedded_solar_mw: toNum(solarMw, 1),
+    coverage_pct: coveragePct,
+    load_scale: loadScale,
+    bus_count: busCount,
+    overloaded_corridors: overloadedCount,
+    max_load_pct: toNum(maxLoadPct, 1),
+    by_fuel: byFuel,
+    boundaries: boundaryChecks,
+  };
+}
+
 /**
  * Fetch fresh live GB grid telemetry directly from CORS-open official APIs
  * and merge it cleanly onto `baseLiveData`. Never throws on partial failures.
@@ -1372,6 +1494,19 @@ export async function fetchBrowserLiveOverlay(
   );
   const coreUpdated = refreshedSet.has("elexon_fuel") || refreshedSet.has("elexon_bmus");
 
+  const nextBoundaries = boundariesParsed
+    ? { ...(baseLiveData.boundaries || {}), ...boundariesParsed }
+    : baseLiveData.boundaries;
+  const nextValidation = computeModelValidationJs(
+    fuelMix,
+    stations,
+    fuelMix?.interconnectors || [],
+    flowModelData,
+    nextCorridorFlows,
+    nextBoundaries,
+    nextGspDemand
+  );
+
   return {
     ...baseLiveData,
     updated_utc: coreUpdated ? toIso : baseLiveData.updated_utc,
@@ -1379,15 +1514,14 @@ export async function fetchBrowserLiveOverlay(
     settlement_period: coreUpdated ? settlementPeriod : baseLiveData.settlement_period,
     system: nextSystem,
     fuel_mix: fuelMix,
-    boundaries: boundariesParsed
-      ? { ...(baseLiveData.boundaries || {}), ...boundariesParsed }
-      : baseLiveData.boundaries,
+    boundaries: nextBoundaries,
     dno_carbon: nextDnoCarbon,
     gsp_demand: nextGspDemand,
     corridor_flows: nextCorridorFlows,
     etys_site_flows: nextEtysSiteFlows,
     flop_transfers: nextFlopTransfers,
     pinch_points: nextPinchPoints,
+    validation: nextValidation,
     stations,
     meta: {
       ...(baseLiveData.meta || {}),

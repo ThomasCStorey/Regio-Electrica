@@ -1,7 +1,7 @@
 {
-  "generated_utc": "2026-12-07T17:13:12Z",
+  "generated_utc": "2026-12-14T21:17:36Z",
   "description": "Physical OpenStreetMap junction/line coordinate alignments for offset ETYS/GSP nodes",
-  "count": 285,
+  "count": 290,
   "aligned": {
     "ABHA1": {
       "lat": 50.47108,
@@ -42,6 +42,14 @@
       "old_lon": -0.655,
       "shift_km": 0.029,
       "method": "osm_corner"
+    },
+    "AMUL1": {
+      "lat": 56.512488,
+      "lon": -3.766906,
+      "old_lat": 56.51348,
+      "old_lon": -3.78629,
+      "shift_km": 1.196,
+      "method": "osm_line"
     },
     "ANSU1": {
       "lat": 56.1978,
@@ -282,6 +290,14 @@
       "old_lon": -3.145,
       "shift_km": 0.096,
       "method": "osm_corner"
+    },
+    "CASS_P": {
+      "lat": 58.176593,
+      "lon": -4.710346,
+      "old_lat": 58.16847,
+      "old_lon": -4.72764,
+      "shift_km": 1.36,
+      "method": "osm_line"
     },
     "CATY": {
       "lat": 55.8575,
@@ -1371,6 +1387,14 @@
       "shift_km": 0.665,
       "method": "osm_line"
     },
+    "KERG_HVDC": {
+      "lat": 60.2771,
+      "lon": -1.2774,
+      "old_lat": 60.27,
+      "old_lon": -1.295,
+      "shift_km": 1.252,
+      "method": "osm_line"
+    },
     "KIER": {
       "lat": 55.9033,
       "lon": -4.3097,
@@ -1555,6 +1579,14 @@
       "shift_km": 0.65,
       "method": "osm_line"
     },
+    "MANN_1": {
+      "lat": 50.846,
+      "lon": -1.8935,
+      "old_lat": 50.847,
+      "old_lon": -1.895,
+      "shift_km": 0.153,
+      "method": "osm_junction"
+    },
     "MAYB": {
       "lat": 55.33711,
       "lon": -4.676772,
@@ -1604,11 +1636,11 @@
       "method": "osm_corner"
     },
     "MOTA1": {
-      "lat": 57.511137,
-      "lon": -4.479026,
-      "old_lat": 57.50885,
-      "old_lon": -4.48858,
-      "shift_km": 0.625,
+      "lat": 57.511162,
+      "lon": -4.474591,
+      "old_lat": 57.51114,
+      "old_lon": -4.47903,
+      "shift_km": 0.265,
       "method": "osm_line"
     },
     "NAIR_P": {
@@ -1794,6 +1826,14 @@
       "old_lon": -2.75545,
       "shift_km": 0.273,
       "method": "osm_junction"
+    },
+    "QUOI_P": {
+      "lat": 57.0692,
+      "lon": -5.1083,
+      "old_lat": 57.07,
+      "old_lon": -5.108,
+      "shift_km": 0.091,
+      "method": "osm_corner"
     },
     "RATS2": {
       "lat": 52.8634,

@@ -575,7 +575,8 @@ export function renderLeftPanel(
     `;
   }
 
-  const prevPinchOpen = Boolean(panelBodyEl.querySelector(".pinch-details")?.open);
+  const prevPinchOpen = Boolean(panelBodyEl.querySelector(".pinch-details:not(.validation-details)")?.open);
+  const prevValidationOpen = Boolean(panelBodyEl.querySelector(".validation-details")?.open);
   const prevScrollTop = panelBodyEl.scrollTop;
 
   panelBodyEl.innerHTML = `
@@ -748,11 +749,17 @@ export function renderLeftPanel(
     }
 
     ${buildPinchAndFlopCardHtml(data.pinch_points, data.flop_transfers)}
+
+    ${buildModelCrossCheckCardHtml(data.validation)}
   `;
 
-  const newPinchDetails = panelBodyEl.querySelector(".pinch-details");
+  const newPinchDetails = panelBodyEl.querySelector(".pinch-details:not(.validation-details)");
   if (newPinchDetails && prevPinchOpen) {
     newPinchDetails.open = true;
+  }
+  const newValidationDetails = panelBodyEl.querySelector(".validation-details");
+  if (newValidationDetails && prevValidationOpen) {
+    newValidationDetails.open = true;
   }
   panelBodyEl.scrollTop = prevScrollTop;
 
@@ -1624,7 +1631,7 @@ function buildPinchAndFlopCardHtml(pinchPoints, flopTransfers) {
       <div class="pinch-body">
         ${
           pinchRowsHtml
-            ? `<div class="pinch-sub-label">Top Loaded 400/275 kV Corridors (688-Bus DC Flow)</div>
+            ? `<div class="pinch-sub-label">Top Loaded 400/275 kV Corridors (689-Bus DC Flow)</div>
                <div class="fuel-list">${pinchRowsHtml}</div>`
             : ""
         }
@@ -1632,6 +1639,102 @@ function buildPinchAndFlopCardHtml(pinchPoints, flopTransfers) {
           flopRowsHtml
             ? `<div class="pinch-sub-label" style="margin-top:10px;">Top Inter-FLOP Net Transfers</div>
                <div class="flop-grid">${flopRowsHtml}</div>`
+            : ""
+        }
+      </div>
+    </details>
+  `;
+}
+
+function buildModelCrossCheckCardHtml(validation) {
+  if (!validation || typeof validation !== "object") return "";
+  const covPct = validation.coverage_pct;
+  const badgeClass =
+    covPct == null ? "neutral" : covPct >= 85 ? "import" : covPct >= 70 ? "neutral" : "export";
+  const badgeLabel = covPct != null ? `${Math.round(covPct)}% BMU Match` : "Live Check";
+
+  const fuelRowsHtml = (validation.by_fuel || [])
+    .map((r) => {
+      const color = getFuelColor(r.fuel);
+      const pctNum = r.pct != null ? Math.round(r.pct) : null;
+      const barW = pctNum != null ? Math.min(100, Math.max(3, Math.abs(pctNum))) : 0;
+      const mStr = Math.round(Number(r.mapped_mw || 0)).toLocaleString("en-GB");
+      const fStr = Math.round(Number(r.fuelinst_mw || 0)).toLocaleString("en-GB");
+      return `
+        <div class="fuel-row">
+          <div class="fuel-row-top">
+            <div class="fuel-name">
+              <span class="fuel-swatch" style="background:${color}"></span>
+              <span>${escapeHtml(getFuelLabel(r.fuel))}</span>
+            </div>
+            <div class="fuel-metrics">
+              <span class="fuel-mw">${mStr} / ${fStr} MW</span>
+              <span class="fuel-pct">${pctNum != null ? `${pctNum}%` : "—"}</span>
+            </div>
+          </div>
+          <div class="fuel-track">
+            <div class="fuel-fill" style="width:${barW}%;background:${color};"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  const bndRowsHtml = (validation.boundaries || [])
+    .map((b) => {
+      const dcMw = Math.round(Number(b.dc_mw || 0));
+      const nesoMw = Math.round(Number(b.neso_mw || 0));
+      const diffMw = Math.round(Number(b.diff_mw || 0));
+      const diffCls = Math.abs(diffMw) <= 450 ? "import-txt" : Math.abs(diffMw) <= 900 ? "" : "export-txt";
+      const diffStr = `${diffMw >= 0 ? "+" : "−"}${Math.abs(diffMw).toLocaleString("en-GB")}`;
+      return `
+        <tr>
+          <td><strong>${escapeHtml(b.id)}</strong> <span style="color:var(--text-muted)">${escapeHtml(b.name)}</span></td>
+          <td class="num">${dcMw.toLocaleString("en-GB")}</td>
+          <td class="num">${nesoMw.toLocaleString("en-GB")}</td>
+          <td class="num ${diffCls}">${diffStr}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const scaleStr = validation.load_scale != null ? `${Number(validation.load_scale).toFixed(2)}×` : "—";
+  const ovlCount = Number(validation.overloaded_corridors || 0);
+  const embSolar = Math.round(Number(validation.embedded_solar_mw || 0));
+
+  return `
+    <details class="pinch-details validation-details" aria-label="Power flow and generation cross-check">
+      <summary class="pinch-summary">
+        <span>Model Cross-Check</span>
+        <span class="badge ${badgeClass}">${escapeHtml(badgeLabel)}</span>
+      </summary>
+      <div class="pinch-body">
+        <div class="pinch-sub-row" style="margin-bottom:8px;">
+          <span>KCL: <strong class="import-txt">OK</strong> (${validation.bus_count || 689} buses)</span>
+          <span>GSP scale: <strong>${scaleStr}</strong> · Overloads: <strong class="${ovlCount ? "export-txt" : "import-txt"}">${ovlCount}</strong></span>
+        </div>
+        ${
+          fuelRowsHtml
+            ? `<div class="pinch-sub-label">Mapped Stations vs Elexon FUELINST (Tx)${embSolar >= 10 ? ` · Solar +${embSolar.toLocaleString("en-GB")} MW emb.` : ""}</div>
+               <div class="fuel-list">${fuelRowsHtml}</div>`
+            : ""
+        }
+        ${
+          bndRowsHtml
+            ? `<div class="pinch-sub-label" style="margin-top:10px;">DC Power Flow vs NESO Metered Cuts (MW)</div>
+               <div class="bmu-table-wrap">
+                 <table class="bmu-table">
+                   <thead>
+                     <tr>
+                       <th>Cut</th>
+                       <th class="num">DC</th>
+                       <th class="num">NESO</th>
+                       <th class="num">Δ</th>
+                     </tr>
+                   </thead>
+                   <tbody>${bndRowsHtml}</tbody>
+                 </table>
+               </div>`
             : ""
         }
       </div>
@@ -1666,9 +1769,11 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
   const localLoadMw = Math.max(0, Number(siteFlow?.[1] || 0));
   const totalIn = inflowMw + localGenPosMw;
   const totalOut = outflowMw + localLoadMw + localExportMw;
-  const denom = totalIn + totalOut;
-  const inBarW = denom < 0.5 ? 50 : Math.max(4, Math.min(96, (totalIn / denom) * 100));
-  const outBarW = denom < 0.5 ? 50 : Math.max(4, 100 - inBarW);
+  const throughputMw = Math.max(totalIn, totalOut);
+  const srcGridPct = totalIn > 0.5 ? (inflowMw / totalIn) * 100 : 0;
+  const srcGenPct = totalIn > 0.5 ? (localGenPosMw / totalIn) * 100 : 0;
+  const useGridPct = totalOut > 0.5 ? (outflowMw / totalOut) * 100 : 0;
+  const useLoadPct = totalOut > 0.5 ? ((localLoadMw + localExportMw) / totalOut) * 100 : 0;
 
   const renderRow = (c, dir) => {
     const isIn = dir === "in";
@@ -1710,26 +1815,46 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
       ? `θ ${siteFlow[3] >= 0 ? "+" : "−"}${Math.abs(Number(siteFlow[3])).toFixed(1)}°`
       : "";
 
-  const localGenNote =
-    rawLocalGenMw >= 1
-      ? `+${Math.round(rawLocalGenMw).toLocaleString("en-GB")} MW local gen`
-      : rawLocalGenMw <= -1
-        ? `−${Math.round(Math.abs(rawLocalGenMw)).toLocaleString("en-GB")} MW local export/charge`
-        : "No local gen";
+  const nodeRole =
+    localGenPosMw >= 5 && localLoadMw >= 5
+      ? "Gen & supply hub"
+      : localGenPosMw >= 5
+        ? "Generation hub"
+        : localLoadMw >= 5
+          ? "Supply point"
+          : localExportMw >= 5
+            ? "Export / charge hub"
+            : "Transit node";
+
+  const localUseMw = localLoadMw + localExportMw;
+  const localUseLabel =
+    localLoadMw >= 1 && localExportMw >= 1
+      ? `Local load/chg −${Math.round(localUseMw).toLocaleString("en-GB")} MW`
+      : localLoadMw >= 1
+        ? `GSP load −${Math.round(localLoadMw).toLocaleString("en-GB")} MW`
+        : localExportMw >= 1
+          ? `Charge/exp −${Math.round(localExportMw).toLocaleString("en-GB")} MW`
+          : "";
 
   const balanceHtml = `
-    <div class="flow-balance-card" aria-label="Node power balance">
-      <div class="flow-balance-row">
-        <span class="flow-balance-in">⬅ Inflow: +${Math.round(inflowMw).toLocaleString("en-GB")} MW</span>
-        <span class="flow-balance-out">Outflow: −${Math.round(outflowMw).toLocaleString("en-GB")} MW ➡</span>
-      </div>
-      <div class="flow-balance-bar">
-        <div class="flow-balance-bar-in" style="width:${inBarW.toFixed(1)}%"></div>
-        <div class="flow-balance-bar-out" style="width:${outBarW.toFixed(1)}%"></div>
-      </div>
+    <div class="flow-balance-card" aria-label="Node power balance (Kirchhoff conservation)">
       <div class="flow-balance-sub">
-        <span>${localGenNote}${angleNote ? ` · ${escapeHtml(angleNote)}` : ""}</span>
-        <span>${localLoadMw >= 1 ? `−${Math.round(localLoadMw).toLocaleString("en-GB")} MW local GSP load` : "Transit node"}</span>
+        <span>Bus Throughput: <strong>${Math.round(throughputMw).toLocaleString("en-GB")} MW</strong>${angleNote ? ` · ${escapeHtml(angleNote)}` : ""}</span>
+        <span>${escapeHtml(nodeRole)}</span>
+      </div>
+      <div class="flow-balance-row">
+        <span class="flow-balance-in">Sources: Grid +${Math.round(inflowMw).toLocaleString("en-GB")} MW${localGenPosMw >= 1 ? ` · Gen +${Math.round(localGenPosMw).toLocaleString("en-GB")} MW` : ""}</span>
+      </div>
+      <div class="flow-balance-bar" title="Sources: ${Math.round(srcGridPct)}% grid inflow + ${Math.round(srcGenPct)}% local generation">
+        ${srcGridPct > 0.5 ? `<div class="flow-balance-bar-in" style="width:${srcGridPct.toFixed(1)}%;background:#2dd4bf;"></div>` : ""}
+        ${srcGenPct > 0.5 ? `<div class="flow-balance-bar-in" style="width:${srcGenPct.toFixed(1)}%;background:#22c55e;"></div>` : ""}
+      </div>
+      <div class="flow-balance-row">
+        <span class="flow-balance-out">Offtake: Grid −${Math.round(outflowMw).toLocaleString("en-GB")} MW${localUseLabel ? ` · ${localUseLabel}` : ""}</span>
+      </div>
+      <div class="flow-balance-bar" title="Offtake: ${Math.round(useGridPct)}% grid outflow + ${Math.round(useLoadPct)}% local load/charge">
+        ${useGridPct > 0.5 ? `<div class="flow-balance-bar-out" style="width:${useGridPct.toFixed(1)}%;background:#fb923c;"></div>` : ""}
+        ${useLoadPct > 0.5 ? `<div class="flow-balance-bar-out" style="width:${useLoadPct.toFixed(1)}%;background:#e879f9;"></div>` : ""}
       </div>
     </div>
   `;

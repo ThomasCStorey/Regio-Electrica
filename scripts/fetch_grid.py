@@ -2113,6 +2113,137 @@ def solve_dc_power_flow_detailed(
     }
 
 
+def compute_model_validation(
+    fuel_mix: dict[str, Any],
+    stations: list[dict[str, Any]],
+    interconnectors: list[dict[str, Any]],
+    flow_model: dict[str, Any] | None,
+    corridor_flows: dict[str, float],
+    boundaries: dict[str, Any],
+    gsp_demand: dict[str, float],
+) -> dict[str, Any]:
+    """Cross-check mapped BMU generation against FUELINST and DC-solved boundary cuts against NESO."""
+    gen_rows = (fuel_mix or {}).get("generation") or []
+    fuelinst_by_fuel: dict[str, float] = {}
+    solar_mw = 0.0
+    for row in gen_rows:
+        ft = str(row.get("fuel_type") or "").upper()
+        mw = float(row.get("mw") or 0.0)
+        if not ft:
+            continue
+        if ft == "SOLAR":
+            solar_mw += mw
+        else:
+            fuelinst_by_fuel[ft] = fuelinst_by_fuel.get(ft, 0.0) + mw
+
+    mapped_by_fuel: dict[str, float] = {}
+    for st in stations or []:
+        ft = str(st.get("fuel") or "OTHER").upper()
+        if ft in ("BESS", "BATTERY"):
+            ft = "OTHER"
+        mapped_by_fuel[ft] = mapped_by_fuel.get(ft, 0.0) + float(st.get("mw") or 0.0)
+
+    check_fuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "HYDRO", "PS", "OTHER"]
+    by_fuel: list[dict[str, Any]] = []
+    for ft in check_fuels:
+        f_mw = fuelinst_by_fuel.get(ft, 0.0)
+        m_mw = mapped_by_fuel.get(ft, 0.0)
+        if abs(f_mw) < 5.0 and abs(m_mw) < 5.0:
+            continue
+        pct = round(100.0 * m_mw / f_mw, 1) if abs(f_mw) >= 5.0 else None
+        by_fuel.append(
+            {
+                "fuel": ft,
+                "mapped_mw": round(m_mw, 1),
+                "fuelinst_mw": round(f_mw, 1),
+                "pct": pct,
+            }
+        )
+
+    tx_fuelinst_mw = sum(fuelinst_by_fuel.values())
+    total_mapped_mw = sum(float(st.get("mw") or 0.0) for st in (stations or []))
+    coverage_pct = (
+        round(100.0 * total_mapped_mw / tx_fuelinst_mw, 1)
+        if tx_fuelinst_mw > 10.0
+        else None
+    )
+
+    net_ic_mw = sum(float(ic.get("mw") or 0.0) for ic in (interconnectors or []))
+    total_gsp_mw = sum(float(v) for v in (gsp_demand or {}).values() if float(v) > 0.0)
+    load_scale = (
+        round((total_mapped_mw + net_ic_mw) / total_gsp_mw, 3)
+        if total_gsp_mw > 10.0
+        else 1.0
+    )
+
+    boundary_checks: list[dict[str, Any]] = []
+    overloaded_count = 0
+    max_load_pct = 0.0
+    bus_count = 0
+    if isinstance(flow_model, dict) and corridor_flows:
+        buses = flow_model.get("buses") or []
+        edges = flow_model.get("edges") or []
+        bus_count = len(buses)
+        # Approximate North->South latitude cuts across ETYS graph for live NESO comparison
+        cut_defs = [
+            ("B2", "North Scotland", 56.85),
+            ("B6", "Scotland–England", 55.12),
+            ("B7a", "North–Midlands", 53.55),
+        ]
+        cut_totals = {cid: 0.0 for cid, _, _ in cut_defs}
+        for e in edges:
+            if e.get("virtual"):
+                continue
+            eid = str(e.get("id"))
+            fl = float(corridor_flows.get(eid, 0.0))
+            cap_mw = float(e.get("cap_mw") or 0.0)
+            kv = int(e.get("kv") or 0)
+            if cap_mw > 0 and kv >= 275 and e.get("u_site") != e.get("v_site"):
+                lp = 100.0 * abs(fl) / cap_mw
+                if lp > max_load_pct:
+                    max_load_pct = lp
+                if lp > 100.0:
+                    overloaded_count += 1
+            u = int(e["u"])
+            v = int(e["v"])
+            if not (0 <= u < bus_count and 0 <= v < bus_count):
+                continue
+            lat_u = float(buses[u][1])
+            lat_v = float(buses[v][1])
+            for cid, _, cut_lat in cut_defs:
+                if (lat_u > cut_lat) != (lat_v > cut_lat):
+                    cut_totals[cid] += fl if lat_u > cut_lat else -fl
+
+        for cid, cname, _ in cut_defs:
+            b_rec = (boundaries or {}).get(cid)
+            if not isinstance(b_rec, dict) or b_rec.get("flow_mw") is None:
+                continue
+            neso_mw = float(b_rec["flow_mw"])
+            dc_mw = round(cut_totals[cid], 1)
+            boundary_checks.append(
+                {
+                    "id": cid,
+                    "name": cname,
+                    "dc_mw": dc_mw,
+                    "neso_mw": round(neso_mw, 1),
+                    "diff_mw": round(dc_mw - neso_mw, 1),
+                }
+            )
+
+    return {
+        "mapped_gen_mw": round(total_mapped_mw, 1),
+        "fuelinst_tx_mw": round(tx_fuelinst_mw, 1),
+        "embedded_solar_mw": round(solar_mw, 1),
+        "coverage_pct": coverage_pct,
+        "load_scale": load_scale,
+        "bus_count": bus_count,
+        "overloaded_corridors": overloaded_count,
+        "max_load_pct": round(max_load_pct, 1),
+        "by_fuel": by_fuel,
+        "boundaries": boundary_checks,
+    }
+
+
 def solve_dc_power_flow(
     flow_model: dict[str, Any],
     stations: list[dict[str, Any]],
@@ -2454,6 +2585,7 @@ def main(argv: list[str] | None = None) -> int:
     etys_site_flows: dict[str, list[float]] = {}
     flop_transfers: list[dict[str, Any]] = []
     pinch_points: list[dict[str, Any]] = []
+    flow_model: dict[str, Any] | None = None
     if FLOW_MODEL_STATIC_PATH.exists() and stations:
         try:
             flow_model = json.loads(FLOW_MODEL_STATIC_PATH.read_text(encoding="utf-8"))
@@ -2479,6 +2611,16 @@ def main(argv: list[str] | None = None) -> int:
                     stale_sections.append("corridor_flows")
         except Exception as exc:
             print(f"Warning: DC power flow solver failed ({exc}).", file=sys.stderr)
+
+    model_validation = compute_model_validation(
+        fuel_mix,
+        stations,
+        fuel_mix.get("interconnectors") or [],
+        flow_model,
+        corridor_flows,
+        boundaries,
+        gsp_demand,
+    )
 
     if latest_indo_mw is None:
         prev = get_prev_live()
@@ -2526,6 +2668,7 @@ def main(argv: list[str] | None = None) -> int:
         "etys_site_flows": etys_site_flows,
         "flop_transfers": flop_transfers,
         "pinch_points": pinch_points,
+        "validation": model_validation,
         "stations": stations,
         "meta": {
             "source_status": source_status,

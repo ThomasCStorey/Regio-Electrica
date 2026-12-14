@@ -169,6 +169,7 @@ let rawInterconnectorFeatures = [];
 let rawSubseaAcFeatures = [];
 let rawStationSpurFeatures = [];
 let stationSpurById = new Map();
+let primaryUpstreamById = new Map();
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
 let rawFlowSegments = [];
@@ -221,6 +222,10 @@ export function getBoundaryMetadata(boundaryId) {
 
 export function getStationSpurMetadata(stationId) {
   return stationSpurById.get(stationId) || null;
+}
+
+export function getPrimaryUpstreamHub(primaryId) {
+  return primaryUpstreamById.get(Number(primaryId)) || null;
 }
 
 export function getStationSpursForTarget(targetIds) {
@@ -2563,7 +2568,29 @@ export function setStaticGridLines(map, geojson) {
       // Rendered exclusively via IC_LIVE_SOURCE with live estimated flows (avoid duplicate static draw)
       rawSubseaAcFeatures.push(feat);
     } else {
-      staticFeatures.push(feat);
+      // Extend Western Link HVDC southern Flintshire Bridge converter tail (2.8 km) directly to Connah's Quay 400 kV
+      let outFeat = feat;
+      const nameStr = String(feat?.properties?.name || "");
+      if (
+        feat?.properties?.hvdc_kind === "domestic" &&
+        nameStr.toLowerCase().includes("western link") &&
+        feat?.geometry?.type === "LineString" &&
+        Array.isArray(feat.geometry.coordinates) &&
+        feat.geometry.coordinates.length >= 2
+      ) {
+        const lastPt = feat.geometry.coordinates[feat.geometry.coordinates.length - 1];
+        const conqaPt = [-3.0726, 53.2276];
+        if (approxDistKm(lastPt[1], lastPt[0], conqaPt[1], conqaPt[0]) > 0.3) {
+          outFeat = {
+            ...feat,
+            geometry: {
+              ...feat.geometry,
+              coordinates: [...feat.geometry.coordinates, conqaPt],
+            },
+          };
+        }
+      }
+      staticFeatures.push(outFeat);
     }
   }
 
@@ -2692,10 +2719,56 @@ function approxPolylineLenDeg(coords) {
   return len;
 }
 
+function getDomesticHvdcRouteForEdge(edgeMeta) {
+  if (!edgeMeta || !edgeMeta.hvdc || !rawGridFeatures.length) return null;
+  const edgeName = String(edgeMeta.name || "").toLowerCase();
+  const findBySubstr = (substr) =>
+    rawGridFeatures.find(
+      (f) =>
+        f?.properties?.hvdc_kind === "domestic" &&
+        String(f?.properties?.name || "").toLowerCase().includes(substr) &&
+        f?.geometry?.type === "LineString" &&
+        Array.isArray(f.geometry.coordinates) &&
+        f.geometry.coordinates.length >= 2
+    );
+
+  if (edgeName.includes("western link")) {
+    const wl = findBySubstr("western link");
+    if (!wl) return null;
+    const pts = [...wl.geometry.coordinates];
+    const last = pts[pts.length - 1];
+    // Ensure seamless landing onto Connah's Quay 400 kV (CONQA1)
+    if (approxDistKm(last[1], last[0], 53.2276, -3.0726) > 0.3) {
+      pts.push([-3.0726, 53.2276]);
+    }
+    return pts; // Hunterston (HUNE4) -> Connah's Quay (CONQA1)
+  }
+
+  if (edgeName.includes("caithness")) {
+    const spit = findBySubstr("caithness/spittal");
+    const cm = findBySubstr("caithness–moray") || findBySubstr("caithness-moray");
+    if (spit && cm) {
+      return [...spit.geometry.coordinates, ...cm.geometry.coordinates.slice(1)]; // Spittal -> Noss Head -> Blackhillock
+    }
+    return cm ? [...cm.geometry.coordinates] : null;
+  }
+
+  if (edgeName.includes("shetland")) {
+    const shet = findBySubstr("shetland");
+    const spit = findBySubstr("caithness/spittal");
+    if (shet && spit) {
+      return [...shet.geometry.coordinates, ...[...spit.geometry.coordinates].reverse().slice(1)]; // Kergord -> Noss Head -> Spittal
+    }
+    return shet ? [...shet.geometry.coordinates] : null;
+  }
+  return null;
+}
+
 export function updateCorridorFlows(map, corridorFlowsMap) {
   if (!layersInitialized || !rawGridFeatures.length || !rawFlowSegments.length) return;
   const flows = corridorFlowsMap || {};
   const features = [];
+  const emittedHvdcEdgeIds = new Set();
 
   for (const seg of rawFlowSegments) {
     const [fi, pi, edgeId, sign, share] = seg;
@@ -2720,6 +2793,7 @@ export function updateCorridorFlows(map, corridorFlowsMap) {
     const coords = directedSign < 0 ? [...rawCoords].reverse() : rawCoords;
     const gProps = gridFeat.properties || {};
     const edgeMeta = rawFlowEdgesById.get(edgeId);
+    if (edgeMeta?.hvdc) emittedHvdcEdgeIds.add(Number(edgeId));
     const layerName = gProps.layer;
     const kv =
       layerName === "hvdc"
@@ -2748,6 +2822,35 @@ export function updateCorridorFlows(map, corridorFlowsMap) {
         flow_mw: Math.round(segFlowMw),
         abs_mw: absMw,
         show_arrow: absMw >= 250 && segLen >= 0.06 ? 1 : 0,
+      },
+    });
+  }
+
+  // Wire domestic HVDC edges (Western Link, Caithness-Moray, Shetland) into live animated flows
+  for (const [edgeId, edgeMeta] of rawFlowEdgesById.entries()) {
+    if (!edgeMeta?.hvdc || emittedHvdcEdgeIds.has(Number(edgeId))) continue;
+    const rawEdgeMw = Number(flows[String(edgeId)] ?? 0);
+    const absMw = Math.abs(rawEdgeMw);
+    if (absMw < 5) continue;
+    const baseRoute = getDomesticHvdcRouteForEdge(edgeMeta);
+    if (!baseRoute || baseRoute.length < 2) continue;
+    const coords = rawEdgeMw < 0 ? [...baseRoute].reverse() : baseRoute;
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+      properties: {
+        id: `hvdc-${edgeId}`,
+        edge_id: edgeId,
+        kind: "corridor_flow",
+        name: edgeMeta.name || "Domestic HVDC Link",
+        kv: Number(edgeMeta.kv || 500),
+        kv_bucket: "hvdc",
+        flow_mw: Math.round(rawEdgeMw),
+        abs_mw: absMw,
+        show_arrow: absMw >= 25 ? 1 : 0,
       },
     });
   }
@@ -3298,6 +3401,15 @@ function getOsmPolylinesForEdge(edgeId, rawFlowMw) {
   const eid = Number(edgeId);
   if (!Number.isFinite(eid)) return results;
 
+  const edgeMeta = rawFlowEdgesById.get(eid);
+  if (edgeMeta?.hvdc) {
+    const hvdcRoute = getDomesticHvdcRouteForEdge(edgeMeta);
+    if (hvdcRoute && hvdcRoute.length >= 2) {
+      results.push(Number(rawFlowMw || 0) < 0 ? [...hvdcRoute].reverse() : hvdcRoute);
+      return results;
+    }
+  }
+
   for (const seg of rawFlowSegments) {
     const [fi, pi, segEid, sign] = seg;
     if (Number(segEid) !== eid) continue;
@@ -3471,6 +3583,39 @@ export function setNodeFlowIsolation(map, payload) {
       return;
     }
 
+    // Domestic HVDC edges always use their exact subsea HVDC polyline rather than overland OSM routing
+    const edgeMeta = link.edge_id != null ? rawFlowEdgesById.get(Number(link.edge_id)) : null;
+    if (edgeMeta?.hvdc) {
+      const hvdcLines = getOsmPolylinesForEdge(link.edge_id, link.raw_flow_mw ?? link.mw);
+      if (hvdcLines.length) {
+        for (const coords of hvdcLines) {
+          lineFeatures.push({
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: coords },
+            properties: {
+              kind: "isolated_flow",
+              dir,
+              abs_mw: absMw,
+              title: link.title || "",
+              mw_label: link.mw_label || "",
+              sub: link.sub || "",
+            },
+          });
+        }
+        if (link.label) {
+          const mid = polylineMidpoint(hvdcLines[0]);
+          if (mid) {
+            labelFeatures.push({
+              type: "Feature",
+              geometry: { type: "Point", coordinates: mid },
+              properties: { dir, label: link.label },
+            });
+          }
+        }
+        return;
+      }
+    }
+
     // Route Spotlight directly along the REAL contiguous physical OSM + buried-cable
     // shortest path connecting `from` -> `to`; fall back to edge-projected OSM segments
     // or a curved arc only if no physical OSM route exists.
@@ -3607,9 +3752,45 @@ function closestPointOnSegmentKm(lon, lat, ax, ay, bx, by) {
 function rebuildPrimaryFeeders(map) {
   if (!layersInitialized || !rawPrimaryPayload || !Array.isArray(rawPrimaryPayload.items)) return;
 
-  const bspById = new Map();
-  const bspsByGsp = new Map();
-  const primariesByGsp = new Map();
+  const primaries = [];
+  const hubs = [];
+  const HUB_CELL = 0.25;
+  const hubBuckets = new Map();
+
+  function registerHub(hub) {
+    if (!Number.isFinite(hub.lon) || !Number.isFinite(hub.lat)) return;
+    const hIdx = hubs.length;
+    hubs.push(hub);
+    const bk = `${Math.floor(hub.lon / HUB_CELL)},${Math.floor(hub.lat / HUB_CELL)}`;
+    if (!hubBuckets.has(bk)) hubBuckets.set(bk, []);
+    hubBuckets.get(bk).push(hIdx);
+  }
+
+  for (const g of rawGspList) {
+    registerHub({
+      id: g.id,
+      kind: "gsp",
+      name: g.name || g.id,
+      lon: Number(g.lon),
+      lat: Number(g.lat),
+      gspId: g.id,
+      dnoId: g.dno_region_id != null ? Number(g.dno_region_id) : null,
+    });
+  }
+
+  for (const e of rawEtysSiteList) {
+    if (Number(e.max_kv || 400) <= 132 && !e.is_gsp) {
+      registerHub({
+        id: e.id,
+        kind: "etys",
+        name: e.name || e.id,
+        lon: Number(e.lon),
+        lat: Number(e.lat),
+        gspId: "",
+        dnoId: e.dno_region_id != null ? Number(e.dno_region_id) : null,
+      });
+    }
+  }
 
   for (const row of rawPrimaryPayload.items) {
     const id = Number(row[0]);
@@ -3617,20 +3798,22 @@ function rebuildPrimaryFeeders(map) {
     const tier = row[2];
     const kv = row[3];
     const gspId = row[6] || "";
+    const dnoId = row[7] != null ? Number(row[7]) : null;
     const lat = Number(row[8]);
     const lon = Number(row[9]);
     const parentBspId = row[11] != null ? Number(row[11]) : null;
     if (tier === "bsp") {
-      const bObj = { id, name, lon, lat, gspId };
-      bspById.set(id, bObj);
-      if (gspId) {
-        if (!bspsByGsp.has(gspId)) bspsByGsp.set(gspId, []);
-        bspsByGsp.get(gspId).push(bObj);
-      }
+      registerHub({
+        id,
+        kind: "bsp",
+        name,
+        lon,
+        lat,
+        gspId,
+        dnoId,
+      });
     } else if (tier === "primary") {
-      const pObj = { id, name, kv, gspId, lat, lon, parentBspId };
-      if (!primariesByGsp.has(gspId)) primariesByGsp.set(gspId, []);
-      primariesByGsp.get(gspId).push(pObj);
+      primaries.push({ id, name, kv, gspId, dnoId, lat, lon, parentBspId });
     }
   }
 
@@ -3728,75 +3911,156 @@ function rebuildPrimaryFeeders(map) {
     });
   }
 
-  for (const [gspId, primList] of primariesByGsp.entries()) {
-    const connected = [];
-    const gsp = gspId && rawGspById.has(gspId) ? rawGspById.get(gspId) : null;
-    if (gsp && typeof gsp.lon === "number" && typeof gsp.lat === "number") {
-      connected.push({ lon: gsp.lon, lat: gsp.lat, name: gsp.name || gspId, kind: "gsp", weight: 0.85 });
-    }
-    for (const b of bspsByGsp.get(gspId) || []) {
-      connected.push({ lon: b.lon, lat: b.lat, name: b.name, kind: "bsp", weight: 0.85 });
-    }
-
-    const remaining = [];
-
-    // Pass 1: Short speculative cone from passing 132 kV line (<= 1.5 km) or direct parent BSP (<= 2.2 km)
-    for (const p of primList) {
-      let directBsp = null;
-      if (p.parentBspId != null && bspById.has(p.parentBspId)) {
-        const b = bspById.get(p.parentBspId);
-        const dBsp = approxDistKm(p.lat, p.lon, b.lat, b.lon);
-        if (dBsp <= 2.2 && !crossesMajorEstuary(b.lon, b.lat, p.lon, p.lat)) {
-          directBsp = { lon: b.lon, lat: b.lat, name: b.name, kind: "bsp", distKm: dBsp };
-        }
-      }
-      const tap = nearest132Tap(p.lon, p.lat, 1.5);
-      if (
-        tap &&
-        tap.distKm > 0.04 &&
-        (!directBsp || tap.distKm < directBsp.distKm) &&
-        !crossesMajorEstuary(tap.lon, tap.lat, p.lon, p.lat)
-      ) {
-        pushPrimaryConeAndPulse(tap.lon, tap.lat, p, tap.name || "132 kV Circuit", "132kv_tap", tap.distKm);
-        connected.push({ lon: p.lon, lat: p.lat, name: p.name, kind: "primary", weight: 1.05 });
-      } else if (directBsp && directBsp.distKm > 0.04) {
-        pushPrimaryConeAndPulse(directBsp.lon, directBsp.lat, p, directBsp.name, "bsp", directBsp.distKm);
-        connected.push({ lon: p.lon, lat: p.lat, name: p.name, kind: "primary", weight: 1.05 });
-      } else {
-        remaining.push(p);
-      }
-    }
-
-    // Pass 2: Per-GSP Prim's MST speculative cones (up to 18 km per hop, never crossing major estuaries)
-    // so corridor towns (Bo'ness, Linlithgow, etc.) get speculative cones instead of floating marooned.
-    const unlinked = new Set(remaining);
-    while (unlinked.size > 0 && connected.length > 0) {
-      let bestP = null;
-      let bestUp = null;
-      let bestScore = Infinity;
-      let bestDist = Infinity;
-
-      for (const p of unlinked) {
-        for (const up of connected) {
-          const d = approxDistKm(p.lat, p.lon, up.lat, up.lon);
-          if (d > 18.0) continue;
-          const score = d * up.weight;
+  function nearestRealHub(p, maxKm) {
+    const cx = Math.floor(p.lon / HUB_CELL);
+    const cy = Math.floor(p.lat / HUB_CELL);
+    let best = null;
+    let bestScore = Infinity;
+    for (let dx = -4; dx <= 4; dx += 1) {
+      for (let dy = -2; dy <= 2; dy += 1) {
+        const list = hubBuckets.get(`${cx + dx},${cy + dy}`);
+        if (!list) continue;
+        for (const hIdx of list) {
+          const h = hubs[hIdx];
+          const d = approxDistKm(p.lat, p.lon, h.lat, h.lon);
+          if (d > maxKm) continue;
+          let mult = 1.0;
+          if (p.parentBspId != null && h.kind === "bsp" && h.id === p.parentBspId) {
+            mult = 0.85;
+          } else if (h.gspId && p.gspId && h.gspId === p.gspId) {
+            mult = 0.90;
+          } else if (h.dnoId != null && p.dnoId != null && h.dnoId === p.dnoId) {
+            mult = 0.95;
+          }
+          const score = d * mult;
           if (score < bestScore) {
-            if (crossesMajorEstuary(up.lon, up.lat, p.lon, p.lat)) continue;
+            if (crossesMajorEstuary(h.lon, h.lat, p.lon, p.lat)) continue;
             bestScore = score;
-            bestDist = d;
-            bestP = p;
-            bestUp = up;
+            best = { ...h, distKm: d };
           }
         }
       }
+    }
+    return best;
+  }
 
-      if (!bestP || !bestUp) break;
-      unlinked.delete(bestP);
-      if (bestDist > 0.04) {
-        pushPrimaryConeAndPulse(bestUp.lon, bestUp.lat, bestP, bestUp.name, bestUp.kind, bestDist);
-      }
-      connected.push({ lon: bestP.lon, lat: bestP.lat, name: bestP.name, kind: "primary", weight: 1.0 });
+  // Known SSEN 33 kV island subsea distribution landing hubs so Scottish islands
+  // (Orkney, Shetland outer islands, Outer Hebrides, Mull, Islay, Arran) wire cleanly
+  // to their real subsea cables instead of floating marooned.
+  const ISLAND_SUBSEA_HUBS = [
+    {
+      id: "island-orkney",
+      name: "Kirkwall (Orkney 33 kV Subsea)",
+      lon: -2.960,
+      lat: 58.980,
+      gspId: "THSO_P",
+      dnoId: 17,
+      cable: [[-3.536, 58.587], [-3.320, 58.745], [-3.185, 58.855], [-2.960, 58.980]],
+      fromName: "Thurso GSP",
+    },
+    {
+      id: "island-uist",
+      name: "Lochmaddy / Uist (33 kV Subsea)",
+      lon: -7.170,
+      lat: 57.595,
+      gspId: "ARMO_P",
+      dnoId: 17,
+      cable: [[-6.646, 57.554], [-6.910, 57.575], [-7.170, 57.595]],
+      fromName: "Ardmore GSP (Skye)",
+    },
+    {
+      id: "island-mull",
+      name: "Craignure (Mull 33 kV Subsea)",
+      lon: -5.706,
+      lat: 56.471,
+      gspId: "TAYN_P",
+      dnoId: 17,
+      cable: [[-5.475, 56.415], [-5.590, 56.445], [-5.706, 56.471]],
+      fromName: "Oban / Taynuilt GSP",
+    },
+    {
+      id: "island-islay",
+      name: "Port Ellen / Bowmore (Islay 33 kV Subsea)",
+      lon: -6.190,
+      lat: 55.760,
+      gspId: "CRSS1",
+      dnoId: 17,
+      cable: [[-5.465, 55.815], [-5.840, 55.790], [-6.190, 55.760]],
+      fromName: "Kintyre (Crossaig BSP)",
+    },
+    {
+      id: "island-arran",
+      name: "Brodick (Arran 33 kV Subsea)",
+      lon: -5.148,
+      lat: 55.578,
+      gspId: "CRSS1",
+      dnoId: 17,
+      cable: [[-5.465, 55.595], [-5.300, 55.588], [-5.148, 55.578]],
+      fromName: "Kintyre (Carradale)",
+    },
+    {
+      id: "island-yell-shetland",
+      name: "Yell / Unst (Shetland 33 kV Subsea)",
+      lon: -1.075,
+      lat: 60.595,
+      gspId: "KERG_HVDC",
+      dnoId: 17,
+      cable: [[-1.295, 60.270], [-1.185, 60.455], [-1.075, 60.595]],
+      fromName: "Kergord HVDC (Shetland)",
+    },
+  ];
+
+  for (const ih of ISLAND_SUBSEA_HUBS) {
+    registerHub({
+      id: ih.id,
+      kind: "gsp",
+      name: ih.name,
+      lon: ih.lon,
+      lat: ih.lat,
+      gspId: ih.gspId,
+      dnoId: ih.dnoId,
+      isIslandHub: true,
+    });
+  }
+
+  for (const ih of ISLAND_SUBSEA_HUBS) {
+    feederFeatures.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: ih.cable,
+      },
+      properties: {
+        kind: "primary_pulse",
+        primary_name: ih.name,
+        kv: 33,
+        upstream_name: ih.fromName,
+        upstream_kind: "subsea_33kv",
+      },
+    });
+  }
+
+  primaryUpstreamById = new Map();
+
+  // Connect every 66/33 kV primary directly to its nearest real upstream hub
+  // (132 kV passing line tap <= 1.5 km, or nearest 132 kV BSP / GSP / ETYS-132kV / island subsea hub <= 45 km).
+  // Never daisy-chain primary-to-primary across rural gaps or ignore adjacent cross-border BSPs.
+  for (const p of primaries) {
+    const bestHub = nearestRealHub(p, 45.0);
+    if (bestHub) {
+      primaryUpstreamById.set(p.id, bestHub);
+    }
+
+    const tap = nearest132Tap(p.lon, p.lat, 1.5);
+    if (
+      tap &&
+      tap.distKm > 0.04 &&
+      (!bestHub || tap.distKm < bestHub.distKm) &&
+      !crossesMajorEstuary(tap.lon, tap.lat, p.lon, p.lat)
+    ) {
+      pushPrimaryConeAndPulse(tap.lon, tap.lat, p, tap.name || "132 kV Circuit", "132kv_tap", tap.distKm);
+    } else if (bestHub && bestHub.distKm > 0.04) {
+      pushPrimaryConeAndPulse(bestHub.lon, bestHub.lat, p, bestHub.name, bestHub.kind, bestHub.distKm);
     }
   }
 
