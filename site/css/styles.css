@@ -1168,6 +1168,18 @@ body {
   background: linear-gradient(90deg, #22d3ee 0%, #10b981 24%, #eab308 50%, #f97316 74%, #ef4444 100%);
 }
 
+.wind-gradient {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.35) 0%, rgba(147, 197, 253, 0.55) 45%, rgba(125, 211, 252, 0.78) 80%, rgba(56, 189, 248, 0.92) 100%);
+}
+
+.solar-weather-gradient {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.38) 0%, rgba(148, 163, 184, 0.14) 35%, rgba(250, 204, 21, 0.45) 70%, rgba(250, 204, 21, 0.85) 100%);
+}
+
 .region-switcher {
   display: inline-flex;
   background: rgba(15, 23, 42, 0.85);

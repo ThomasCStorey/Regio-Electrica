@@ -52,6 +52,11 @@ import {
   syncLiveIrelandFlow,
 } from "./live_browser.js";
 import {
+  initWeatherLayers,
+  sampleWeatherAt,
+  setWeatherOverlayState,
+} from "./weather_layer.js";
+import {
   closeStationDrawer,
   formatRelativeTime,
   formatUtcStamp,
@@ -133,6 +138,7 @@ const state = {
     construction: true,
     boundaries: true,
     dsoMode: "off", // "off" | "carbon" | "demand" | "balance"
+    weatherMode: "off", // "off" | "wind" | "solar" | "both"
     animateFlows: true,
   },
   euLayers: {
@@ -297,9 +303,11 @@ function selectStation(stationId) {
   const station = stationId ? state.stationsById.get(stationId) || null : null;
   setSelectedStationOnMap(map, station ? station.id : null);
   const gridConnection = station ? getStationSpurMetadata(station.id) : null;
+  const localWeather = station ? sampleWeatherAt(station.lat, station.lon) : null;
   renderStationDrawer(drawerEl, drawerContentEl, station, {
     onClose: () => selectStation(null),
     gridConnection,
+    localWeather,
     onSelectGridConnection: (conn) => {
       if (!conn) return;
       if ((conn.target_kind === "gsp" || conn.target_kind === "line_tap") && state.gspsById.has(conn.target_id)) {
@@ -768,6 +776,11 @@ function setViewMode(mode) {
   if (state.mapLoaded) {
     const isGb = state.viewMode === "gb";
     setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
+    setWeatherOverlayState(map, {
+      mode: state.gridLayers.weatherMode,
+      gbActive: isGb,
+      animate: state.gridLayers.animateFlows,
+    });
     setEuropeLayerState(map, { ...state.euLayers, active: !isGb });
   }
   syncUI({ refreshMap: true });
@@ -952,6 +965,11 @@ function syncMapData() {
 
   const isGb = state.viewMode === "gb";
   setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
+  setWeatherOverlayState(map, {
+    mode: state.gridLayers.weatherMode,
+    gbActive: isGb,
+    animate: state.gridLayers.animateFlows,
+  });
   setEuropeLayerState(map, { ...state.euLayers, active: !isGb });
 
   setStationFilters(map, {
@@ -1033,6 +1051,11 @@ function syncUI({ refreshMap = true } = {}) {
       updateEuropeLiveData(map, state.europeLiveData, state.euLayers.mode);
       setEuropeLayerState(map, { ...state.euLayers, active: true });
       setGridLayerVisibility(map, { ...state.gridLayers, gbActive: false });
+      setWeatherOverlayState(map, {
+        mode: state.gridLayers.weatherMode,
+        gbActive: false,
+        animate: state.gridLayers.animateFlows,
+      });
     }
     if (state.selectedEuropeStationId) {
       selectEuropeStation(state.selectedEuropeStationId);
@@ -1094,6 +1117,13 @@ function syncUI({ refreshMap = true } = {}) {
           else if (key === "boundaries" && state.selectedBoundaryId) selectBoundary(null);
         }
         setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
+        if (key === "animateFlows") {
+          setWeatherOverlayState(map, {
+            mode: state.gridLayers.weatherMode,
+            gbActive: state.viewMode === "gb",
+            animate: state.gridLayers.animateFlows,
+          });
+        }
       }
     },
     onChangeDsoMode: (mode) => {
@@ -1102,6 +1132,15 @@ function syncUI({ refreshMap = true } = {}) {
         selectDsoRegion(null);
       }
       setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
+      syncUI({ refreshMap: false });
+    },
+    onChangeWeatherMode: (mode) => {
+      state.gridLayers.weatherMode = mode || "off";
+      setWeatherOverlayState(map, {
+        mode: state.gridLayers.weatherMode,
+        gbActive: state.viewMode === "gb",
+        animate: state.gridLayers.animateFlows,
+      });
       syncUI({ refreshMap: false });
     },
     onFocusInterconnector: (code) => {
@@ -1139,6 +1178,11 @@ function syncUI({ refreshMap = true } = {}) {
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
     update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
     setGridLayerVisibility(map, { ...state.gridLayers, gbActive: true });
+    setWeatherOverlayState(map, {
+      mode: state.gridLayers.weatherMode,
+      gbActive: true,
+      animate: state.gridLayers.animateFlows,
+    });
     setEuropeLayerState(map, { ...state.euLayers, active: false });
     setStationFilters(map, {
       activeFuel: state.activeFuel,
@@ -1462,6 +1506,7 @@ map.on("load", () => {
         selectBoundary(null);
       },
     });
+    initWeatherLayers(map);
     initEuropeLayers(map, {
       onSelectZone: (zoneId) => selectEuropeZone(zoneId),
       onSelectStation: (stationId) => selectEuropeStation(stationId),

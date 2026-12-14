@@ -329,6 +329,7 @@ export function renderLeftPanel(
     onToggleOffline,
     onToggleGridLayer,
     onChangeDsoMode,
+    onChangeWeatherMode,
     onFocusInterconnector,
     onFocusBoundary,
     onFocusCorridor,
@@ -499,8 +500,39 @@ export function renderLeftPanel(
     construction: true,
     boundaries: true,
     dsoMode: "off",
+    weatherMode: "off",
     animateFlows: true,
   };
+
+  const weatherMode = layers.weatherMode || "off";
+  let weatherLegendHtml = "";
+  if (weatherMode === "wind" || weatherMode === "both") {
+    weatherLegendHtml += `
+      <div class="carbon-legend" aria-label="100m hub-height wind scale">
+        <div class="wind-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Calm</span>
+          <span>6 m/s</span>
+          <span>12 m/s</span>
+          <span>18+ m/s (100m)</span>
+        </div>
+        <div class="dso-hint">Live 100 m hub-height wind streamlines (Open-Meteo) · Rendered below grid</div>
+      </div>
+    `;
+  }
+  if (weatherMode === "solar" || weatherMode === "both") {
+    weatherLegendHtml += `
+      <div class="carbon-legend" aria-label="Solar irradiance scale">
+        <div class="solar-weather-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>Cloud veil</span>
+          <span>200 W/m²</span>
+          <span>500+ W/m² Sun</span>
+        </div>
+        <div class="dso-hint">Subtle solar irradiance glow &amp; dense cloud veil (Open-Meteo)</div>
+      </div>
+    `;
+  }
 
   let dsoLegendHtml = "";
   if (layers.dsoMode === "carbon") {
@@ -674,6 +706,16 @@ export function renderLeftPanel(
         </div>
       </div>
       ${dsoLegendHtml}
+      <div class="dso-mode-bar" role="group" aria-label="Subtle weather underlay mode">
+        <span class="dso-mode-label">Weather</span>
+        <div class="dso-mode-pills">
+          <button type="button" class="dso-pill ${weatherMode === "off" ? "active" : ""}" data-weather-mode="off">Off</button>
+          <button type="button" class="dso-pill ${weatherMode === "wind" ? "active" : ""}" data-weather-mode="wind">Wind</button>
+          <button type="button" class="dso-pill ${weatherMode === "solar" ? "active" : ""}" data-weather-mode="solar">Solar</button>
+          <button type="button" class="dso-pill ${weatherMode === "both" ? "active" : ""}" data-weather-mode="both">Both</button>
+        </div>
+      </div>
+      ${weatherLegendHtml}
     </section>
 
     <section aria-label="GB domestic generation by fuel type">
@@ -764,6 +806,13 @@ export function renderLeftPanel(
     });
   });
 
+  panelBodyEl.querySelectorAll("[data-weather-mode]").forEach((btnEl) => {
+    btnEl.addEventListener("click", () => {
+      const mode = btnEl.getAttribute("data-weather-mode");
+      onChangeWeatherMode?.(mode);
+    });
+  });
+
   const clearBtn = panelBodyEl.querySelector("#clear-fuel-filter");
   if (clearBtn) {
     clearBtn.addEventListener("click", () => {
@@ -787,7 +836,7 @@ export function renderStationDrawer(
   drawerEl,
   drawerContentEl,
   station,
-  { onClose, gridConnection = null, onSelectGridConnection = null }
+  { onClose, gridConnection = null, localWeather = null, onSelectGridConnection = null }
 ) {
   if (!station) {
     closeStationDrawer(drawerEl);
@@ -1008,7 +1057,13 @@ export function renderStationDrawer(
       }
 
       <div class="drawer-coords">
-        Location: ${formatCoords(station.lat, station.lon)}
+        Location: ${formatCoords(station.lat, station.lon)}${
+          localWeather
+            ? ` · 100m Wind: ${Number(localWeather.speed_ms).toFixed(1)} m/s ${escapeHtml(localWeather.compass)}${
+                localWeather.irradiance_wm2 > 5 ? ` · ${localWeather.irradiance_wm2} W/m²` : ""
+              }`
+            : ""
+        }
       </div>
     </div>
   `;
