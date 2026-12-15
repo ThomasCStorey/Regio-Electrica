@@ -1000,22 +1000,22 @@ body {
 .drawer-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .spotlight-toggle-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 9px;
+  gap: 4px;
+  height: 25px;
+  padding: 0 7px;
   border-radius: 7px;
   border: 1px solid rgba(148, 163, 184, 0.3);
   background: rgba(15, 23, 42, 0.72);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 0.71rem;
+  font-size: 0.66rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1413,33 +1413,47 @@ body {
 }
 
 .drawer-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--panel-border);
 }
 
 .drawer-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  display: contents;
 }
 
 .drawer-title {
-  font-size: 1.02rem;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  font-size: 1rem;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--text-primary);
 }
 
+.drawer-header-actions,
+.drawer-header > .icon-btn {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+}
+
+.drawer-header .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
 .drawer-tags {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .pill {
