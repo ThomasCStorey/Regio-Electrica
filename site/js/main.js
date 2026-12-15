@@ -58,6 +58,7 @@ import {
   sampleWeatherAt,
   setWeatherOverlayState,
 } from "./weather_layer.js";
+import { createSchematicController } from "./schematic.js";
 import {
   closeStationDrawer,
   formatRelativeTime,
@@ -174,6 +175,9 @@ const toggleBtn = document.getElementById("toggle-btn");
 const toggleIcon = document.getElementById("toggle-icon");
 const modeGbBtn = document.getElementById("mode-gb-btn");
 const modeEuBtn = document.getElementById("mode-eu-btn");
+const canvasMapBtn = document.getElementById("canvas-map-btn");
+const canvasSchematicBtn = document.getElementById("canvas-schematic-btn");
+const schematicViewEl = document.getElementById("schematic-view");
 const themeBtns = Array.from(document.querySelectorAll("[data-theme-choice]"));
 const drawerEl = document.getElementById("station-drawer");
 const drawerContentEl = document.getElementById("station-drawer-content");
@@ -219,6 +223,53 @@ function initThemeSwitcher() {
 }
 
 initThemeSwitcher();
+
+const schematic = createSchematicController(schematicViewEl, {
+  onSelectEtysSub: (siteId) => selectEtysSub(siteId),
+  onSelectGsp: (gspId) => selectGsp(gspId),
+  onSelectStation: (stationId) => selectStation(stationId),
+  onClearSelection: () => {
+    selectStation(null);
+    selectGsp(null);
+    selectEtysSub(null);
+    selectPrimarySub(null);
+  },
+  onExitSchematic: () => setCanvasMode("map"),
+});
+
+function setCanvasMode(mode) {
+  const showSchematic = mode === "schematic";
+  if (showSchematic && state.viewMode !== "gb") {
+    setViewMode("gb");
+  }
+  schematic.setVisible(showSchematic);
+  canvasMapBtn?.classList.toggle("active", !showSchematic);
+  canvasMapBtn?.setAttribute("aria-pressed", String(!showSchematic));
+  canvasSchematicBtn?.classList.toggle("active", showSchematic);
+  canvasSchematicBtn?.setAttribute("aria-pressed", String(showSchematic));
+  if (showSchematic) {
+    syncSchematicData();
+    schematic.focusSelection();
+  }
+}
+
+function syncSchematicData() {
+  schematic.setData({
+    etysSites: state.etysSubsData?.sites || null,
+    flowModel: state.flowModelData || null,
+    gspsList: state.gspsData?.gsps || null,
+    staticStations: state.staticStationsData || null,
+    spursGeoJson: state.stationSpursGeoJson || null,
+    liveData: state.liveData || null,
+  });
+}
+
+function openNodeInSchematic() {
+  setCanvasMode("schematic");
+}
+
+canvasMapBtn?.addEventListener("click", () => setCanvasMode("map"));
+canvasSchematicBtn?.addEventListener("click", () => setCanvasMode("schematic"));
 
 const map = new maplibregl.Map({
   container: "map",
@@ -413,11 +464,38 @@ function selectStation(stationId) {
   const station = stationId ? state.stationsById.get(stationId) || null : null;
   setSelectedStationOnMap(map, station ? station.id : null);
   const gridConnection = station ? getStationSpurMetadata(station.id) : null;
+  if (station) {
+    let hostSiteId = null;
+    if (gridConnection?.target_id) {
+      if (state.etysSubsById.has(gridConnection.target_id)) hostSiteId = gridConnection.target_id;
+      else if (state.gspsById.has(gridConnection.target_id)) hostSiteId = state.gspsById.get(gridConnection.target_id)?.etys_site_id || null;
+    }
+    if (!hostSiteId && state.flowModelData?.station_bus?.[station.id] != null) {
+      const b = state.flowModelData.buses?.[state.flowModelData.station_bus[station.id]];
+      if (b?.[4]) hostSiteId = b[4];
+    }
+    const hostSite = hostSiteId ? state.etysSubsById.get(hostSiteId) : null;
+    schematic.setSelection(
+      {
+        kind: "station",
+        id: station.id,
+        siteId: hostSiteId,
+        label: station.name,
+        chainText: hostSite
+          ? `⚡ ${station.name} (${Math.round(Number(station.mw || 0))} MW) → ${hostSite.name} (${hostSite.max_kv} kV)`
+          : `⚡ ${station.name}`,
+      },
+      schematic.isVisible()
+    );
+  } else {
+    schematic.setSelection(null, false);
+  }
   const localWeather = station ? sampleWeatherAt(station.lat, station.lon) : null;
   renderStationDrawer(drawerEl, drawerContentEl, station, {
     onClose: () => selectStation(null),
     gridConnection,
     localWeather,
+    onOpenInSchematic: openNodeInSchematic,
     onSelectGridConnection: (conn) => {
       if (!conn) return;
       if ((conn.target_kind === "gsp" || conn.target_kind === "line_tap") && state.gspsById.has(conn.target_id)) {
@@ -546,6 +624,23 @@ function selectPrimarySub(subId) {
   );
   isoLinks.push(...stationLinks);
   setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
+  schematic.setSelection(
+    {
+      kind: "primary",
+      id: sub.id,
+      siteId: parentGsp?.etys_site_id || null,
+      label: sub.name,
+      chainText: [
+        sub.name,
+        parentBsp ? `← ${parentBsp.name} (132 kV BSP)` : null,
+        parentGsp ? `← ${parentGsp.name} GSP` : null,
+        parentEtysSite ? `(${parentEtysSite.max_kv} kV Supergrid)` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    },
+    schematic.isVisible()
+  );
 
   renderPrimarySubDrawer(drawerEl, drawerContentEl, sub, parentGsp, parentGspDemand, dsoData, {
     onClose: () => selectPrimarySub(null),
@@ -554,6 +649,7 @@ function selectPrimarySub(subId) {
     childPrimaries,
     connectedStations,
     onSelectStation: flyToAndSelectStation,
+    onOpenInSchematic: openNodeInSchematic,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
     onSelectBsp: (bid) => {
@@ -631,6 +727,16 @@ function selectEtysSub(siteId) {
   );
   isoLinks.push(...stationLinks);
   setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
+  schematic.setSelection(
+    {
+      kind: "etys",
+      id: site.id,
+      siteId: site.id,
+      label: site.name,
+      chainText: `⬡ ${site.name} (${site.max_kv} kV ETYS · ${site.circuits?.length || 0} circuits${connectedStations.length ? ` · ${connectedStations.length} plants` : ""})`,
+    },
+    schematic.isVisible()
+  );
 
   renderEtysSubDrawer(drawerEl, drawerContentEl, site, siteFlow, corridorFlows, dsoMeta, {
     onClose: () => selectEtysSub(null),
@@ -638,6 +744,7 @@ function selectEtysSub(siteId) {
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
     connectedStations,
     onSelectStation: flyToAndSelectStation,
+    onOpenInSchematic: openNodeInSchematic,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
   });
@@ -702,6 +809,16 @@ function selectGsp(gspId) {
     gspId: gsp.id,
     gspName: gsp.name,
   });
+  schematic.setSelection(
+    {
+      kind: "gsp",
+      id: gsp.id,
+      siteId: gsp.etys_site_id || null,
+      label: `${gsp.name} GSP`,
+      chainText: `◆ ${gsp.name} GSP (~${Math.round(Number(demandMw || 0))} MW demand${etysSite ? ` · ${etysSite.max_kv} kV` : ""})`,
+    },
+    schematic.isVisible()
+  );
 
   renderGspDrawer(drawerEl, drawerContentEl, gsp, demandMw, dsoData, {
     onClose: () => selectGsp(null),
@@ -712,6 +829,7 @@ function selectGsp(gspId) {
     corridorFlows,
     connectedStations,
     onSelectStation: flyToAndSelectStation,
+    onOpenInSchematic: openNodeInSchematic,
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
@@ -877,6 +995,9 @@ function setViewMode(mode) {
   if (mode !== "gb" && mode !== "europe") return;
   if (state.viewMode === mode) return;
   state.viewMode = mode;
+  if (mode === "europe" && schematic.isVisible()) {
+    setCanvasMode("map");
+  }
 
   // Clear active drawer selection on view switch
   state.selectedStationId = null;
@@ -1129,6 +1250,7 @@ function syncMapData() {
   setSelectedBoundaryOnMap(state.selectedBoundaryId);
   setSelectedEuropeZoneOnMap(map, state.selectedEuropeZoneId);
   setSelectedEuropeStationOnMap(map, state.selectedEuropeStationId);
+  syncSchematicData();
 }
 
 function syncUI({ refreshMap = true } = {}) {
@@ -1685,6 +1807,19 @@ if (window.matchMedia("(max-width: 780px)").matches) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (
+    e.key === "s" &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !(e.target instanceof HTMLInputElement) &&
+    !(e.target instanceof HTMLTextAreaElement) &&
+    !(e.target instanceof HTMLSelectElement)
+  ) {
+    setCanvasMode(schematic.isVisible() ? "map" : "schematic");
+    return;
+  }
+
   if (
     e.key === "t" &&
     !e.ctrlKey &&

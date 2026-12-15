@@ -31,8 +31,8 @@
       "id": "aberdeen-bay",
       "name": "Aberdeen Bay",
       "fuel": "WIND",
-      "lat": 57.2226,
-      "lon": -1.9728,
+      "lat": 57.21611,
+      "lon": -2.05809,
       "capacity_mw": 99.0,
       "bmus": [
         "T_ABRBO-1"
@@ -161,8 +161,8 @@
       "id": "an-suidhe-windfarm",
       "name": "An Suidhe Windfarm",
       "fuel": "WIND",
-      "lat": 56.0659,
-      "lon": -5.44922,
+      "lat": 56.1957,
+      "lon": -5.14964,
       "capacity_mw": 19.4,
       "bmus": [
         "T_ANSUW-1"
@@ -283,8 +283,8 @@
       "id": "barking-2-mgt",
       "name": "Barking 2 MGT",
       "fuel": "CCGT",
-      "lat": 51.55658,
-      "lon": 0.15381,
+      "lat": 51.52085,
+      "lon": 0.11602,
       "capacity_mw": null,
       "bmus": [
         "T_BARK-1",
@@ -352,8 +352,8 @@
       "id": "beauly-cascade",
       "name": "Beauly Cascade",
       "fuel": "NPSHYD",
-      "lat": 57.4447,
-      "lon": -4.55259,
+      "lat": 57.46606,
+      "lon": -4.49522,
       "capacity_mw": 93.5,
       "bmus": [
         "M_CAS-BEU01"
@@ -399,8 +399,8 @@
       "id": "beinneun-wind-farm",
       "name": "Beinneun Wind Farm",
       "fuel": "WIND",
-      "lat": 57.17556,
-      "lon": -4.78906,
+      "lat": 57.1571,
+      "lon": -4.91722,
       "capacity_mw": 108.8,
       "bmus": [
         "T_BEINW-1"
@@ -427,8 +427,8 @@
       "id": "berry-burn-windfarm",
       "name": "Berry Burn Windfarm",
       "fuel": "WIND",
-      "lat": 57.36209,
-      "lon": -3.96606,
+      "lat": 57.50242,
+      "lon": -3.60489,
       "capacity_mw": 62.7,
       "bmus": [
         "E_BRYBW-1"
@@ -571,8 +571,8 @@
       "id": "bridgewater-district-energy",
       "name": "Bridgewater District Energy",
       "fuel": "OTHER",
-      "lat": 51.12752,
-      "lon": -3.00596,
+      "lat": 51.11841,
+      "lon": -2.97395,
       "capacity_mw": 10.2,
       "bmus": [
         "E_BRIDGWTR"
@@ -724,8 +724,8 @@
       "id": "carrington",
       "name": "Carrington",
       "fuel": "CCGT",
-      "lat": 53.45535,
-      "lon": -2.50488,
+      "lat": 53.43606,
+      "lon": -2.40545,
       "capacity_mw": 940.0,
       "bmus": [
         "T_CARR-1",
@@ -769,8 +769,8 @@
       "id": "clachan-flats-windfarm",
       "name": "Clachan Flats Windfarm",
       "fuel": "WIND",
-      "lat": 56.28306,
-      "lon": -4.95786,
+      "lat": 56.27786,
+      "lon": -4.92758,
       "capacity_mw": 15.0,
       "bmus": [
         "E_CLFLW-1"
@@ -814,8 +814,8 @@
       "id": "clunie-cascade",
       "name": "Clunie Cascade",
       "fuel": "NPSHYD",
-      "lat": 56.71695,
-      "lon": -3.77835,
+      "lat": 56.58031,
+      "lon": -3.45504,
       "capacity_mw": 76.2,
       "bmus": [
         "M_CAS-CLU01"
@@ -973,8 +973,8 @@
       "id": "corriemoillie-wind-farm",
       "name": "Corriemoillie Wind Farm",
       "fuel": "WIND",
-      "lat": 57.69425,
-      "lon": -4.83853,
+      "lat": 57.6372,
+      "lon": -4.77199,
       "capacity_mw": 54.4,
       "bmus": [
         "T_CRMLW-1"
@@ -988,8 +988,8 @@
       "id": "coryton",
       "name": "Coryton",
       "fuel": "CCGT",
-      "lat": 51.54292,
-      "lon": 0.83496,
+      "lat": 51.51333,
+      "lon": 0.51219,
       "capacity_mw": 856.2,
       "bmus": [
         "T_COSO-1"
@@ -1003,8 +1003,8 @@
       "id": "cottam",
       "name": "Cottam",
       "fuel": "COAL",
-      "lat": 53.24549,
-      "lon": -0.64819,
+      "lat": 53.29866,
+      "lon": -0.77596,
       "capacity_mw": null,
       "bmus": [
         "T_COTPS-1",
@@ -1024,8 +1024,8 @@
       "id": "cottam-development-centre-limited",
       "name": "Cottam Development Centre Limited",
       "fuel": "CCGT",
-      "lat": 53.21919,
-      "lon": -0.86792,
+      "lat": 53.29774,
+      "lon": -0.78373,
       "capacity_mw": 445.0,
       "bmus": [
         "T_CDCL-1"
@@ -1139,8 +1139,8 @@
       "id": "crystal-rig-wind-farm",
       "name": "Crystal Rig Wind Farm",
       "fuel": "WIND",
-      "lat": 55.8938,
-      "lon": -2.39502,
+      "lat": 55.91406,
+      "lon": -2.53335,
       "capacity_mw": 164.4,
       "bmus": [
         "T_CRYRW-2",
@@ -1201,8 +1201,8 @@
       "id": "damhead-creek",
       "name": "Damhead Creek",
       "fuel": "CCGT",
-      "lat": 51.46085,
-      "lon": 0.54932,
+      "lat": 51.42697,
+      "lon": 0.59787,
       "capacity_mw": 820.0,
       "bmus": [
         "T_DAMC-1"
@@ -1302,8 +1302,8 @@
       "id": "dinorwig",
       "name": "Dinorwig",
       "fuel": "PS",
-      "lat": 53.08083,
-      "lon": -3.96606,
+      "lat": 53.141,
+      "lon": -4.11098,
       "capacity_mw": 1920.0,
       "bmus": [
         "T_DINO-1",
@@ -1384,8 +1384,8 @@
       "id": "dorenell",
       "name": "Dorenell",
       "fuel": "WIND",
-      "lat": 57.3479,
-      "lon": -3.1238,
+      "lat": 57.37471,
+      "lon": -3.10074,
       "capacity_mw": 228.0,
       "bmus": [
         "T_DOREW-1",
@@ -1483,8 +1483,8 @@
       "id": "dun-law-extension-windfarm",
       "name": "Dun Law Extension Windfarm",
       "fuel": "WIND",
-      "lat": 55.77657,
-      "lon": -2.29614,
+      "lat": 55.80478,
+      "lon": -2.83485,
       "capacity_mw": 29.8,
       "bmus": [
         "T_DNLWW-1"
@@ -1551,8 +1551,8 @@
       "id": "edinbane-windfarm",
       "name": "Edinbane Windfarm",
       "fuel": "WIND",
-      "lat": 57.27904,
-      "lon": -6.22925,
+      "lat": 57.47126,
+      "lon": -6.4257,
       "capacity_mw": 41.4,
       "bmus": [
         "T_EDINW-1"
@@ -1566,8 +1566,8 @@
       "id": "eggborough",
       "name": "Eggborough",
       "fuel": "COAL",
-      "lat": 53.70971,
-      "lon": -0.83496,
+      "lat": 53.71329,
+      "lon": -1.12442,
       "capacity_mw": null,
       "bmus": [
         "T_EGGPS-1",
@@ -1636,8 +1636,8 @@
       "id": "fallago-rig-wind-farm",
       "name": "Fallago Rig Wind Farm",
       "fuel": "WIND",
-      "lat": 55.93689,
-      "lon": -2.76856,
+      "lat": 55.82711,
+      "lon": -2.6671,
       "capacity_mw": 144.0,
       "bmus": [
         "T_FALGW-1"
@@ -1747,8 +1747,8 @@
       "id": "ferrybridge-c",
       "name": "Ferrybridge C",
       "fuel": "COAL",
-      "lat": 53.73572,
-      "lon": -1.03272,
+      "lat": 53.72232,
+      "lon": -1.27226,
       "capacity_mw": null,
       "bmus": [
         "T_FERR-1",
@@ -1772,8 +1772,8 @@
       "id": "ffestiniog",
       "name": "Ffestiniog",
       "fuel": "PS",
-      "lat": 53.00817,
-      "lon": -3.97705,
+      "lat": 52.96925,
+      "lon": -3.92956,
       "capacity_mw": 364.8,
       "bmus": [
         "T_FFES-1",
@@ -1806,8 +1806,8 @@
       "id": "fiddlers-ferry",
       "name": "Fiddlers Ferry",
       "fuel": "COAL",
-      "lat": 53.35055,
-      "lon": -2.82349,
+      "lat": 53.37019,
+      "lon": -2.69326,
       "capacity_mw": 111.0,
       "bmus": [
         "T_FIDL-1",
@@ -1891,8 +1891,8 @@
       "id": "foyers-g",
       "name": "Foyers G",
       "fuel": "PS",
-      "lat": 57.23745,
-      "lon": -4.36157,
+      "lat": 57.26119,
+      "lon": -4.4772,
       "capacity_mw": 320.0,
       "bmus": [
         "T_FOYE-1",
@@ -2004,8 +2004,8 @@
       "id": "glendoe",
       "name": "Glendoe",
       "fuel": "NPSHYD",
-      "lat": 57.15412,
-      "lon": -5.17456,
+      "lat": 57.13678,
+      "lon": -4.6497,
       "capacity_mw": 100.0,
       "bmus": [
         "T_GLNDO-1"
@@ -2081,8 +2081,8 @@
       "id": "grain",
       "name": "Grain",
       "fuel": "CCGT",
-      "lat": 51.47454,
-      "lon": 0.70312,
+      "lat": 51.44805,
+      "lon": 0.7142,
       "capacity_mw": 1404.0,
       "bmus": [
         "T_GRAI-1",
@@ -2157,8 +2157,8 @@
       "id": "griffin-wind-farm",
       "name": "Griffin Wind Farm",
       "fuel": "WIND",
-      "lat": 56.5292,
-      "lon": -3.39478,
+      "lat": 56.56313,
+      "lon": -3.76914,
       "capacity_mw": 206.0,
       "bmus": [
         "T_GRIFW-1",
@@ -2315,8 +2315,8 @@
       "id": "hartlepool",
       "name": "Hartlepool",
       "fuel": "NUCLEAR",
-      "lat": 54.68653,
-      "lon": -1.09863,
+      "lat": 54.63799,
+      "lon": -1.17917,
       "capacity_mw": 1240.0,
       "bmus": [
         "T_HRTL-1",
@@ -2332,8 +2332,8 @@
       "id": "heysham",
       "name": "Heysham",
       "fuel": "NUCLEAR",
-      "lat": 54.02889,
-      "lon": -2.91611,
+      "lat": 53.88284,
+      "lon": -2.98767,
       "capacity_mw": 2531.2,
       "bmus": [
         "T_HEYM11",
@@ -2400,8 +2400,8 @@
       "id": "hinkley-point-b",
       "name": "Hinkley Point B",
       "fuel": "NUCLEAR",
-      "lat": 51.138,
-      "lon": -3.31787,
+      "lat": 51.20475,
+      "lon": -3.1309,
       "capacity_mw": null,
       "bmus": [
         "T_HINB-7",
@@ -2472,8 +2472,8 @@
       "id": "hunterston-generator",
       "name": "Hunterston Generator",
       "fuel": "NUCLEAR",
-      "lat": 55.6466,
-      "lon": -4.823,
+      "lat": 55.72273,
+      "lon": -4.88649,
       "capacity_mw": 1020.0,
       "bmus": [
         "T_HUNB-7",
@@ -2521,8 +2521,8 @@
       "id": "indian-queens",
       "name": "Indian Queens",
       "fuel": "OCGT",
-      "lat": 50.3735,
-      "lon": -5.0647,
+      "lat": 50.39431,
+      "lon": -4.90624,
       "capacity_mw": 140.1,
       "bmus": [
         "T_INDQ-1"
@@ -2536,8 +2536,8 @@
       "id": "ironbridge-b",
       "name": "Ironbridge B",
       "fuel": "COAL",
-      "lat": 52.60305,
-      "lon": -2.50488,
+      "lat": 52.62861,
+      "lon": -2.5094,
       "capacity_mw": null,
       "bmus": [
         "T_IRNPS-1",
@@ -2553,8 +2553,8 @@
       "id": "keadby",
       "name": "Keadby",
       "fuel": "CCGT",
-      "lat": 53.58598,
-      "lon": -0.49439,
+      "lat": 53.59676,
+      "lon": -0.75226,
       "capacity_mw": 794.0,
       "bmus": [
         "T_KEAD-1",
@@ -2735,8 +2735,8 @@
       "id": "kinlochleven-hydro",
       "name": "Kinlochleven Hydro",
       "fuel": "NPSHYD",
-      "lat": 56.7023,
-      "lon": -4.865,
+      "lat": 56.71317,
+      "lon": -4.94397,
       "capacity_mw": 19.5,
       "bmus": [
         "2__PMARB002"
@@ -2765,8 +2765,8 @@
       "id": "langage",
       "name": "Langage",
       "fuel": "CCGT",
-      "lat": 50.49246,
-      "lon": -3.96606,
+      "lat": 50.39278,
+      "lon": -4.01044,
       "capacity_mw": 905.0,
       "bmus": [
         "T_LAGA-1"
@@ -2907,8 +2907,8 @@
       "id": "longannet",
       "name": "Longannet",
       "fuel": "COAL",
-      "lat": 56.0475,
-      "lon": -3.43872,
+      "lat": 56.05098,
+      "lon": -3.67544,
       "capacity_mw": null,
       "bmus": [
         "T_LOAN-1",
@@ -2975,8 +2975,8 @@
       "id": "mark-hill-windfarm",
       "name": "Mark Hill Windfarm",
       "fuel": "WIND",
-      "lat": 55.16004,
-      "lon": -4.823,
+      "lat": 55.13947,
+      "lon": -4.77058,
       "capacity_mw": 56.0,
       "bmus": [
         "T_MKHLW-1"
@@ -3288,8 +3288,8 @@
       "id": "peterhead",
       "name": "Peterhead",
       "fuel": "CCGT",
-      "lat": 57.52762,
-      "lon": -1.86768,
+      "lat": 57.50529,
+      "lon": -1.80564,
       "capacity_mw": 1200.0,
       "bmus": [
         "T_PEHE-1",
@@ -3390,8 +3390,8 @@
       "id": "ratcliffe-on-soar",
       "name": "Ratcliffe on Soar",
       "fuel": "COAL",
-      "lat": 52.85586,
-      "lon": -1.21948,
+      "lat": 52.86225,
+      "lon": -1.24908,
       "capacity_mw": null,
       "bmus": [
         "T_RATS-1",
@@ -3465,8 +3465,8 @@
       "id": "rocksavage",
       "name": "Rocksavage",
       "fuel": "CCGT",
-      "lat": 53.33087,
-      "lon": -2.59277,
+      "lat": 53.31556,
+      "lon": -2.71967,
       "capacity_mw": 810.0,
       "bmus": [
         "T_ROCK-1"
@@ -3546,8 +3546,8 @@
       "id": "rugeley-b",
       "name": "Rugeley B",
       "fuel": "COAL",
-      "lat": 52.72964,
-      "lon": -1.94458,
+      "lat": 52.75131,
+      "lon": -1.91648,
       "capacity_mw": null,
       "bmus": [
         "T_RUGGT-6",
@@ -3567,8 +3567,8 @@
       "id": "rye-house",
       "name": "Rye House",
       "fuel": "CCGT",
-      "lat": 51.81541,
-      "lon": -0.28564,
+      "lat": 51.75904,
+      "lon": -0.00225,
       "capacity_mw": 721.0,
       "bmus": [
         "T_RYHPS-1"
@@ -3582,8 +3582,8 @@
       "id": "saltend-south",
       "name": "Saltend South",
       "fuel": "CCGT",
-      "lat": 53.83308,
-      "lon": -0.13184,
+      "lat": 53.74557,
+      "lon": -0.23478,
       "capacity_mw": 1226.6,
       "bmus": [
         "T_SCCL-1",
@@ -3646,8 +3646,8 @@
       "id": "seabank",
       "name": "Seabank",
       "fuel": "CCGT",
-      "lat": 51.48138,
-      "lon": -2.61475,
+      "lat": 51.53349,
+      "lon": -2.66584,
       "capacity_mw": 1236.0,
       "bmus": [
         "T_SEAB-1",
@@ -3803,8 +3803,8 @@
       "id": "sloy-g",
       "name": "Sloy G",
       "fuel": "NPSHYD",
-      "lat": 56.20059,
-      "lon": -4.73511,
+      "lat": 56.24697,
+      "lon": -4.71538,
       "capacity_mw": 172.5,
       "bmus": [
         "M_SLOY-1",
@@ -3871,8 +3871,8 @@
       "id": "spalding",
       "name": "Spalding",
       "fuel": "CCGT",
-      "lat": 52.81604,
-      "lon": -0.25269,
+      "lat": 52.80623,
+      "lon": -0.139,
       "capacity_mw": 950.0,
       "bmus": [
         "T_SPLN-1"
@@ -3886,8 +3886,8 @@
       "id": "staythorpe",
       "name": "Staythorpe",
       "fuel": "CCGT",
-      "lat": 53.04121,
-      "lon": -0.98877,
+      "lat": 53.07569,
+      "lon": -0.8725,
       "capacity_mw": 1856.0,
       "bmus": [
         "T_STAY-1",
@@ -3957,7 +3957,7 @@
       "name": "Sundon BESS",
       "fuel": "BESS",
       "lat": 51.933,
-      "lon": -0.453,
+      "lon": -0.49646,
       "capacity_mw": 50.0,
       "bmus": [
         "T_SUNDB-1"
@@ -3986,8 +3986,8 @@
       "id": "taylors-lane",
       "name": "Taylors Lane",
       "fuel": "OCGT",
-      "lat": 51.546,
-      "lon": -0.2575,
+      "lat": 51.53188,
+      "lon": -0.02203,
       "capacity_mw": 144.0,
       "bmus": [
         "E_TAYL2G",
@@ -4073,8 +4073,8 @@
       "id": "thurrock-bess",
       "name": "Thurrock Storage BESS",
       "fuel": "BESS",
-      "lat": 51.495,
-      "lon": 0.365,
+      "lat": 51.47349,
+      "lon": 0.29393,
       "capacity_mw": 300.0,
       "bmus": [
         "T_THURB-1",
@@ -4121,8 +4121,8 @@
       "id": "tilbury-green-power-one",
       "name": "Tilbury Green Power One",
       "fuel": "BIOMASS",
-      "lat": 51.47,
-      "lon": 0.3326,
+      "lat": 51.46181,
+      "lon": 0.38668,
       "capacity_mw": 43.0,
       "bmus": [
         "E_TGP1"
@@ -4167,8 +4167,8 @@
       "id": "torness-generator",
       "name": "Torness Generator",
       "fuel": "NUCLEAR",
-      "lat": 55.81363,
-      "lon": -2.05444,
+      "lat": 55.96408,
+      "lon": -2.40557,
       "capacity_mw": 1352.0,
       "bmus": [
         "T_TORN-1",
@@ -4263,8 +4263,8 @@
       "id": "uskmouth",
       "name": "Uskmouth",
       "fuel": "BIOMASS",
-      "lat": 51.6112,
-      "lon": -3.04321,
+      "lat": 51.55183,
+      "lon": -2.97906,
       "capacity_mw": 14.0,
       "bmus": [
         "T_USKM-13",
@@ -4354,8 +4354,8 @@
       "id": "west-burton",
       "name": "West Burton",
       "fuel": "COAL",
-      "lat": 53.36366,
-      "lon": -0.53833,
+      "lat": 53.359,
+      "lon": -0.80208,
       "capacity_mw": 3432.6,
       "bmus": [
         "T_WBUGT-1",
@@ -4496,8 +4496,8 @@
       "id": "wylfa",
       "name": "Wylfa",
       "fuel": "NUCLEAR",
-      "lat": 53.37022,
-      "lon": -4.40552,
+      "lat": 53.41129,
+      "lon": -4.47813,
       "capacity_mw": null,
       "bmus": [
         "T_WYLF-1",

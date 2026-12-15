@@ -32,6 +32,37 @@
 <body>
   <div id="map" role="region" aria-label="Great Britain electricity transmission map"></div>
 
+  <!-- Full-Network Interactive Schematic Overlay -->
+  <section id="schematic-view" class="schematic-view" hidden aria-hidden="true" aria-label="GB Electricity Network Single-Line Schematic">
+    <canvas id="schematic-canvas"></canvas>
+    <div id="schematic-tooltip" class="schematic-tooltip" hidden></div>
+    <div class="schematic-toolbar" id="schematic-toolbar">
+      <div class="schematic-breadcrumb" id="schematic-breadcrumb">
+        GB Transmission Single-Line Schematic · 475 Sites
+      </div>
+      <div class="schematic-controls-row">
+        <div class="schematic-search-wrap">
+          <input
+            type="search"
+            id="schematic-search-input"
+            class="schematic-search-input"
+            placeholder="Locate substation, GSP, or plant…"
+            autocomplete="off"
+          />
+          <div id="schematic-search-results" class="schematic-search-results" hidden></div>
+        </div>
+        <div class="schematic-btn-group">
+          <button type="button" class="schematic-ctrl-btn active" id="schematic-132-btn" title="Toggle 132 kV ETYS links">132 kV</button>
+          <button type="button" class="schematic-ctrl-btn active" id="schematic-stations-btn" title="Toggle generator nodes">Plants</button>
+          <button type="button" class="schematic-ctrl-btn" id="schematic-zoom-in" title="Zoom in">+</button>
+          <button type="button" class="schematic-ctrl-btn" id="schematic-zoom-out" title="Zoom out">−</button>
+          <button type="button" class="schematic-ctrl-btn" id="schematic-fit-btn" title="Fit entire GB schematic">Fit GB</button>
+          <button type="button" class="schematic-ctrl-btn primary" id="schematic-back-map-btn" title="Return to geographic map (S)">Map View</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Top Live System Telemetry Strip -->
   <header class="status-strip" id="status-strip" aria-label="GB system telemetry">
     <div class="status-strip-inner" id="status-strip-content">
@@ -103,10 +134,13 @@
       </div>
     </header>
 
-    <div class="panel-theme-bar" aria-label="Interface theme">
-      <span class="theme-bar-label">HUD Theme</span>
+    <div class="panel-theme-bar" aria-label="View mode and interface theme">
+      <div class="view-mode-switcher" role="group" aria-label="Map or Schematic view">
+        <button type="button" class="theme-btn active" id="canvas-map-btn" data-canvas-mode="map" aria-pressed="true" title="Geographic Map View (S)">Map</button>
+        <button type="button" class="theme-btn" id="canvas-schematic-btn" data-canvas-mode="schematic" aria-pressed="false" title="Full-Network Single-Line Schematic (S)">Schematic</button>
+      </div>
       <div class="theme-switcher" role="group" aria-label="Select HUD theme">
-        <button type="button" class="theme-btn" data-theme-choice="standard" aria-pressed="false">Standard</button>
+        <button type="button" class="theme-btn" data-theme-choice="standard" aria-pressed="false">Std</button>
         <button type="button" class="theme-btn active" data-theme-choice="ftl" aria-pressed="true">FTL</button>
         <button type="button" class="theme-btn" data-theme-choice="lcars" aria-pressed="false">LCARS</button>
       </div>

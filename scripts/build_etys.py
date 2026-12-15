@@ -705,9 +705,74 @@ def build_132kv_traced_and_inferred(
         if PRIMARY_SUBS_PATH.exists()
         else None
     )
-    prim_items: list[list[Any]] = (
+    prim_items_raw: list[list[Any]] = (
         list(prim_payload.get("items") or []) if prim_payload else []
     )
+
+    # Filter out offshore wind farm collector platforms (OSPs / OTMs) accidentally scraped from OSM
+    # so they are never treated as onshore DSO Bulk Supply Points receiving demand out at sea!
+    _dno_land_rings: list[tuple[float, float, float, float, list[list[float]]]] = []
+    _bnd_path = STATIC_DIR / "boundaries.geojson"
+    if _bnd_path.exists():
+        _b_geo = json.loads(_bnd_path.read_text(encoding="utf-8"))
+        for _feat in _b_geo.get("features") or []:
+            if (_feat.get("properties") or {}).get("kind") != "dno_region":
+                continue
+            _g = _feat.get("geometry") or {}
+            _polys = [_g["coordinates"]] if _g.get("type") == "Polygon" else (_g.get("coordinates") or [])
+            for _poly in _polys:
+                if _poly and len(_poly[0]) >= 4:
+                    _ext = _poly[0]
+                    _xs = [p[0] for p in _ext]
+                    _ys = [p[1] for p in _ext]
+                    _dno_land_rings.append((min(_xs), max(_xs), min(_ys), max(_ys), _ext))
+
+    def _in_gb_land(lon_v: float, lat_v: float) -> bool:
+        for minx, maxx, miny, maxy, ring in _dno_land_rings:
+            if lon_v < minx or lon_v > maxx or lat_v < miny or lat_v > maxy:
+                continue
+            inside = False
+            j = len(ring) - 1
+            for i in range(len(ring)):
+                xi, yi = ring[i][0], ring[i][1]
+                xj, yj = ring[j][0], ring[j][1]
+                if ((yi > lat_v) != (yj > lat_v)) and (
+                    lon_v < (xj - xi) * (lat_v - yi) / ((yj - yi) or 1e-12) + xi
+                ):
+                    inside = not inside
+                j = i
+            if inside:
+                return True
+        return False
+
+    _OFFSHORE_BSP_KW = (
+        " osp",
+        "offshore",
+        "otm",
+        "gwynt y m",
+        "walney ",
+        "robin rigg",
+        "beatrice owf",
+        "humber gateway",
+    )
+    prim_items: list[list[Any]] = []
+    removed_offshore_osps = 0
+    for _r in prim_items_raw:
+        _nm = str(_r[1] or "").lower()
+        _tier = str(_r[2] or "")
+        _lat, _lon = float(_r[8]), float(_r[9])
+        _is_kw_osp = any(k in _nm for k in _OFFSHORE_BSP_KW)
+        _is_marine_bsp = (
+            _tier == "bsp"
+            and bool(_dno_land_rings)
+            and not _in_gb_land(_lon, _lat)
+        )
+        if _is_kw_osp or _is_marine_bsp:
+            removed_offshore_osps += 1
+            continue
+        prim_items.append(_r)
+    if removed_offshore_osps:
+        print(f"  Pruned {removed_offshore_osps} offshore wind farm OSPs from primary_substations.json")
 
     # 1. Extract all non-stub 132 kV segments and cluster vertices within 180 m into graph nodes
     raw_132_segs: list[dict[str, Any]] = []
@@ -1103,6 +1168,9 @@ def build_132kv_traced_and_inferred(
 
     if prim_payload is not None:
         prim_payload["items"] = prim_items
+        prim_payload["count"] = len(prim_items)
+        prim_payload["bsp_count"] = sum(1 for r in prim_items if r[2] == "bsp")
+        prim_payload["primary_count"] = sum(1 for r in prim_items if r[2] == "primary")
         prim_payload["fields"] = [
             "id",
             "name",
@@ -1739,7 +1807,10 @@ def build_132kv_traced_and_inferred(
                 coords_tap = (
                     [[round(tx, 5), round(ty, 5)], [round(slon, 5), round(slat, 5)]]
                     if sdata.get("is_gsp")
-                    else [[round(slon, 5), round(slat, 5)], [round(tx, 5), round(ty, 5)]]
+                    else [
+                        [round(slon, 5), round(slat, 5)],
+                        [round(tx, 5), round(ty, 5)],
+                    ]
                 )
                 inferred_features.append(
                     {
@@ -1795,7 +1866,10 @@ def build_132kv_traced_and_inferred(
                 coords_tap = (
                     [[round(tx, 5), round(ty, 5)], [round(slon, 5), round(slat, 5)]]
                     if sdata.get("is_gsp")
-                    else [[round(slon, 5), round(slat, 5)], [round(tx, 5), round(ty, 5)]]
+                    else [
+                        [round(slon, 5), round(slat, 5)],
+                        [round(tx, 5), round(ty, 5)],
+                    ]
                 )
                 inferred_features.append(
                     {
@@ -1926,13 +2000,20 @@ def build_132kv_traced_and_inferred(
             if bsp_id in cone_bsp_ids:
                 continue
             bn_low = str(bsp_name or "").lower()
-            if any(tok in bn_low for tok in ("offshore", "owf", "osp", "otm", "robin riggs")):
+            if any(
+                tok in bn_low
+                for tok in ("offshore", "owf", "osp", "otm", "robin riggs")
+            ):
                 continue
             if _nearest_osm_point(float(blon), float(blat), max_km=0.30) is not None:
                 continue
             # Prefer tapping a nearby passing 132 kV line (<= 5.5 km), else link from parent GSP (<= 14 km)
-            tap_b = _nearest_osm_point(float(blon), float(blat), max_km=5.5, allowed_kvs={132})
-            if tap_b is not None and not crosses_major_estuary(float(blon), float(blat), tap_b[1], tap_b[2]):
+            tap_b = _nearest_osm_point(
+                float(blon), float(blat), max_km=5.5, allowed_kvs={132}
+            )
+            if tap_b is not None and not crosses_major_estuary(
+                float(blon), float(blat), tap_b[1], tap_b[2]
+            ):
                 d_tap, tx, ty, tkv = tap_b
                 ug_tx_count += 1
                 inferred_features.append(
@@ -1961,7 +2042,9 @@ def build_132kv_traced_and_inferred(
                 parent = gsp_by_id[gid]
                 glat, glon = float(parent["lat"]), float(parent["lon"])
                 d_gsp = haversine_km(glat, glon, float(blat), float(blon))
-                if 0.30 < d_gsp <= 14.0 and not crosses_major_estuary(glon, glat, float(blon), float(blat)):
+                if 0.30 < d_gsp <= 14.0 and not crosses_major_estuary(
+                    glon, glat, float(blon), float(blat)
+                ):
                     ug_tx_count += 1
                     inferred_features.append(
                         {

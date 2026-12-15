@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -626,6 +627,127 @@ def harmonize_132kv_lines(all_nodes: list[dict[str, Any]]) -> dict[str, int]:
     return stats
 
 
+def align_eponymous_station_coords(tx_hubs: list[dict[str, Any]]) -> dict[str, int]:
+    """Correct coarse OSUKED postcode-centroid station coordinates when an onshore power station
+    has an exact eponymous ETYS switchyard (e.g. Carrington, Coryton, Rye House, West Burton,
+    Torness, Dinorwig, Staythorpe, Keadby, Saltend) within 35 km.
+
+    Places the station symbol ~350 m from the switchyard so both remain cleanly visible
+    connected by a short busbar lead-in instead of snapping to a wrong 132 kV BSP kilometres away.
+    """
+    if not STATIONS_PATH.exists() or not ETYS_SUBS_PATH.exists():
+        return {"aligned": 0}
+
+    st_payload = json.loads(STATIONS_PATH.read_text(encoding="utf-8"))
+    stations = st_payload.get("stations") or {}
+    etys_sites = json.loads(ETYS_SUBS_PATH.read_text(encoding="utf-8")).get("sites") or []
+
+    by_stem: dict[str, list[dict[str, Any]]] = {}
+    for s in etys_sites:
+        for bid in s.get("bus_ids") or [s["id"]]:
+            by_stem.setdefault(str(bid)[:4].upper(), []).append(s)
+
+    offshore_kw = (
+        "offshore", "dogger", "hornsea", "walney", "gwynt", "burbo", "triton",
+        "moray", "beatrice", "seagreen", "east-anglia", "rampion", "london-array",
+        "thanet", "galloper", "gabbard", "race-bank", "sheringham", "dudgeon",
+        "westermost", "lincs", "humber", "duddon", "robin-rigg", "neart", "hywind",
+        "kincardine-offshore",
+    )
+    stop_words = {
+        "power", "station", "wind", "farm", "windfarm", "generator", "energy",
+        "limited", "ltd", "north", "south", "east", "west", "central", "green",
+        "park", "plant", "solar", "hydro", "cascade", "extension", "substation",
+        "development", "centre", "point", "creek", "bridge", "field", "fields",
+        "hill", "valley", "moor", "wood", "house", "head", "bay", "loch", "glen",
+    }
+
+    aligned = 0
+    for st_id, st in sorted(stations.items()):
+        low_id = st_id.lower()
+        if any(k in low_id for k in offshore_kw):
+            continue
+        slat, slon = float(st["lat"]), float(st["lon"])
+        st_name = str(st.get("name") or st_id)
+        st_tokens = {
+            w for w in re.split(r"[^a-z]+", st_name.lower())
+            if len(w) >= 4 and w not in stop_words
+        }
+        bmus = list(st.get("bmus") or []) + list(st.get("ngc_bmus") or [])
+        stems = {
+            re.sub(r"^(?:[A-Z]_|2__|V__)", "", str(b).upper())[:4]
+            for b in bmus
+            if b
+        }
+
+        cands: list[dict[str, Any]] = []
+        seen_c: set[str] = set()
+        for sm in stems:
+            for s in by_stem.get(sm, ()):
+                if s["id"] not in seen_c:
+                    seen_c.add(s["id"])
+                    cands.append(s)
+        # Also allow strong name-based eponymous matches (e.g. West Burton -> WBUR_1, Rye House -> RYEH_1)
+        st_clean_full = re.sub(r"[^a-z0-9]", "", st_name.lower())
+        if st_tokens or len(st_clean_full) >= 6:
+            for s in etys_sites:
+                if s["id"] in seen_c:
+                    continue
+                sn = str(s.get("name") or "").lower()
+                sn_clean_full = re.sub(r"[^a-z0-9]", "", sn)
+                s_tokens = {
+                    w for w in re.split(r"[^a-z]+", sn)
+                    if len(w) >= 4 and w not in stop_words
+                }
+                if (st_tokens & s_tokens) or (
+                    len(st_clean_full) >= 6 and len(sn_clean_full) >= 6 and st_clean_full[:6] == sn_clean_full[:6]
+                ):
+                    seen_c.add(s["id"])
+                    cands.append(s)
+
+        best_site = None
+        best_d = 35.0
+        for s in cands:
+            sn = str(s.get("name") or "").lower()
+            # Require at least one shared name prefix/token (prevent accidental 4-char stem collisions)
+            sn_clean = re.sub(r"[^a-z0-9]", "", sn)
+            st_clean = re.sub(r"[^a-z0-9]", "", st_name.lower())
+            name_match = (
+                (len(sn_clean) >= 4 and sn_clean[:5] in st_clean)
+                or (len(st_clean) >= 4 and st_clean[:5] in sn_clean)
+                or any(tok in sn for tok in st_tokens)
+            )
+            if not name_match:
+                continue
+            d = dist_km(slat, slon, float(s["lat"]), float(s["lon"]))
+            if 2.2 < d < best_d:
+                best_d = d
+                best_site = s
+
+        if best_site is None:
+            continue
+
+        # Offset ~350 m toward the original bearing so station circle & substation hex sit cleanly side-by-side
+        elat, elon = float(best_site["lat"]), float(best_site["lon"])
+        cos_lat = max(0.35, math.cos(math.radians(elat)))
+        dx = (slon - elon) * cos_lat
+        dy = slat - elat
+        ang = math.atan2(dy, dx) if (abs(dx) > 1e-6 or abs(dy) > 1e-6) else 0.78
+        off_km = 0.38
+        new_lat = elat + (off_km * math.sin(ang)) / 111.32
+        new_lon = elon + (off_km * math.cos(ang)) / (111.32 * cos_lat)
+        st["lat"] = round(new_lat, 5)
+        st["lon"] = round(new_lon, 5)
+        aligned += 1
+
+    if aligned:
+        STATIONS_PATH.write_text(
+            json.dumps(st_payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    return {"aligned": aligned}
+
+
 def build_station_spurs(
     tx_hubs: list[dict[str, Any]],
     standalone_bsps: list[dict[str, Any]],
@@ -693,6 +815,7 @@ def build_station_spurs(
         lon: float,
         max_km: float,
         max_kv: int = 400,
+        min_kv: int = 0,
     ) -> tuple[float, float, float, int] | None:
         cx, cy = int(math.floor(lon / HV_CELL)), int(math.floor(lat / HV_CELL))
         span = max(1, int(math.ceil((max_km / 65.0) / HV_CELL)) + 1)
@@ -705,7 +828,7 @@ def build_station_spurs(
                         continue
                     seen_s.add(sidx)
                     alat, alon, blat, blon, skv = osm_hv_segs[sidx]
-                    if skv > max_kv:
+                    if skv > max_kv or skv < min_kv:
                         continue
                     d_p, plat, plon = _point_to_seg_proj_km(lat, lon, alat, alon, blat, blon)
                     if d_p <= max_km and (best is None or d_p < best[0]):
@@ -796,6 +919,9 @@ def build_station_spurs(
         )
         is_small_onshore = (not is_truly_offshore) and (0.0 < cap_mw < 50.0)
         is_med_onshore = (not is_truly_offshore) and (50.0 <= cap_mw < 150.0)
+        bmus_list = list(st.get("bmus") or [])
+        is_tx_bmu = any(str(b).startswith("T_") for b in bmus_list)
+        is_large_tx = (not is_truly_offshore) and cap_mw >= 300.0 and is_tx_bmu
 
         # Find nearest visible transmission hub (up to 220 km for far-offshore North Sea wind
         # farms like Dogger Bank A/B and Hornsea), nearest <= 132 kV/GSP hub, and nearest standalone BSP.
@@ -827,8 +953,10 @@ def build_station_spurs(
         method = "tx_nearest"
 
         # 1. If a standalone 132 kV BSP sits right beside the station (< 1.6 km, e.g. Lynemouth
-        #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there!
-        if near_bsp is not None and d_bsp <= 1.6 and (near_tx is None or d_bsp + 0.3 < d_tx):
+        #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there
+        #    (skip for huge transmission-connected T_* plants unless literally co-located < 1.2 km).
+        bsp_near_limit = 1.15 if is_large_tx else 1.6
+        if near_bsp is not None and d_bsp <= bsp_near_limit and (near_tx is None or d_bsp + 0.3 < d_tx):
             chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
         # 2. Voltage sanity for small onshore generators (< 50 MW): strongly prefer a 132 kV BSP,
         #    132 kV ETYS hub, or GSP over a pure 400/275 kV Supergrid switching substation
@@ -844,10 +972,13 @@ def build_station_spurs(
             d_exact <= 6.0 or (fuel == "WIND" and d_exact <= 45.0 and (near_tx is None or d_exact <= d_tx + 8.0))
         ):
             chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
-        # 4. For large thermal/nuclear/hydro/wind >= 150 MW, prefer nearest transmission hub if within 12 km
+        # 4. For large transmission-connected stations (>= 300 MW T_*), always prefer nearest TX hub!
+        elif is_large_tx and near_tx is not None:
+            chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
+        # 5. For large thermal/nuclear/hydro/wind >= 150 MW, prefer nearest transmission hub if within 12 km
         elif cap_mw >= 150.0 and near_tx is not None and d_tx <= 12.0:
             chosen, chosen_d, method = near_tx, d_tx, "tx_nearest"
-        # 5. Otherwise connect to whichever visible node (TX hub or standalone BSP) is closest
+        # 6. Otherwise connect to whichever visible node (TX hub or standalone BSP) is closest
         else:
             if near_bsp is not None and (near_tx is None or d_bsp < d_tx):
                 chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
@@ -860,14 +991,17 @@ def build_station_spurs(
         # Voltage-safe overhead line tap:
         #   - Small (< 50 MW): ONLY tap 132 kV circuits (up to 5.5 km), NEVER 400/275 kV corridors
         #   - Medium (50-150 MW): tap <= 275 kV circuits (up to 4.0 km), NEVER 400 kV direct tap
-        #   - Large (>= 150 MW or legacy 0 MW): tap any HV corridor (up to 3.5 km)
+        #   - Large T_* (>= 300 MW): ONLY tap >= 275 kV corridors (NEVER tap 132 kV!)
+        #   - Other >= 150 MW or legacy 0 MW: tap any HV corridor (up to 3.5 km)
         if is_small_onshore:
-            tap_max_kv, tap_max_km = 132, 5.5
+            tap_min_kv, tap_max_kv, tap_max_km = 0, 132, 5.5
         elif is_med_onshore:
-            tap_max_kv, tap_max_km = 275, 4.0
+            tap_min_kv, tap_max_kv, tap_max_km = 0, 275, 4.0
+        elif is_large_tx:
+            tap_min_kv, tap_max_kv, tap_max_km = 275, 400, 3.5
         else:
-            tap_max_kv, tap_max_km = 400, 3.5
-        near_line = _nearest_hv_line(slat, slon, max_km=tap_max_km, max_kv=tap_max_kv)
+            tap_min_kv, tap_max_kv, tap_max_km = 0, 400, 3.5
+        near_line = _nearest_hv_line(slat, slon, max_km=tap_max_km, max_kv=tap_max_kv, min_kv=tap_min_kv)
 
         # If onshore station's hub is > 3.2 km away AND a voltage-appropriate overhead line passes
         # much closer (< 0.55x hub distance), tee cleanly into that circuit instead of shooting
@@ -1254,6 +1388,9 @@ def main() -> None:
 
     subtx_stats = harmonize_132kv_lines(all_nodes)
     print(f"Harmonized subtransmission_132kv.geojson: {subtx_stats}")
+
+    st_align_stats = align_eponymous_station_coords(tx_hubs)
+    print(f"Aligned drifted onshore power stations to eponymous ETYS switchyards: {st_align_stats}")
 
     spur_stats = build_station_spurs(tx_hubs, standalone_bsps, all_nodes)
     print(f"Built station_spurs.geojson ({STATION_SPURS_OUT.stat().st_size / 1024:.1f} KB): {spur_stats}")

@@ -843,7 +843,13 @@ export function renderStationDrawer(
   drawerEl,
   drawerContentEl,
   station,
-  { onClose, gridConnection = null, localWeather = null, onSelectGridConnection = null }
+  {
+    onClose,
+    gridConnection = null,
+    localWeather = null,
+    onSelectGridConnection = null,
+    onOpenInSchematic = null,
+  }
 ) {
   if (!station) {
     closeStationDrawer(drawerEl);
@@ -974,18 +980,25 @@ export function renderStationDrawer(
           }
         </div>
       </div>
-      <button
-        type="button"
-        class="icon-btn"
-        id="drawer-close-btn"
-        title="Close station inspector"
-        aria-label="Close station inspector"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      <div class="drawer-header-actions">
+        ${
+          onOpenInSchematic && !station.estimated
+            ? `<button type="button" class="spotlight-toggle-btn" id="drawer-schematic-btn" title="Locate in full GB network schematic (S)">⊞ Schematic</button>`
+            : ""
+        }
+        <button
+          type="button"
+          class="icon-btn"
+          id="drawer-close-btn"
+          title="Close station inspector"
+          aria-label="Close station inspector"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <div class="drawer-body">
@@ -1078,6 +1091,10 @@ export function renderStationDrawer(
   drawerContentEl
     .querySelector("#drawer-close-btn")
     ?.addEventListener("click", () => onClose?.());
+
+  drawerContentEl
+    .querySelector("#drawer-schematic-btn")
+    ?.addEventListener("click", () => onOpenInSchematic?.());
 
   bindActivate(drawerContentEl.querySelector("#station-open-grid-btn"), () => {
     if (gridConnection) onSelectGridConnection?.(gridConnection);
@@ -1376,6 +1393,7 @@ export function renderGspDrawer(
     onSelectEtysSub = null,
     connectedStations = [],
     onSelectStation = null,
+    onOpenInSchematic = null,
     spotlightDim = true,
     onToggleSpotlight = null,
   }
@@ -1460,6 +1478,11 @@ export function renderGspDrawer(
         </div>
       </div>
       <div class="drawer-header-actions">
+        ${
+          onOpenInSchematic
+            ? `<button type="button" class="spotlight-toggle-btn" id="drawer-schematic-btn" title="Locate in full GB network schematic (S)">⊞ Schematic</button>`
+            : ""
+        }
         <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
           ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
         </button>
@@ -1519,6 +1542,10 @@ export function renderGspDrawer(
   drawerContentEl
     .querySelector("#drawer-spotlight-btn")
     ?.addEventListener("click", () => onToggleSpotlight?.());
+
+  drawerContentEl
+    .querySelector("#drawer-schematic-btn")
+    ?.addEventListener("click", () => onOpenInSchematic?.());
 
   drawerContentEl
     .querySelector("#gsp-open-dso-btn")
@@ -1911,6 +1938,7 @@ export function renderEtysSubDrawer(
     onSelectDsoRegion,
     connectedStations = [],
     onSelectStation = null,
+    onOpenInSchematic = null,
     spotlightDim = true,
     onToggleSpotlight = null,
   }
@@ -1956,6 +1984,11 @@ export function renderEtysSubDrawer(
         </div>
       </div>
       <div class="drawer-header-actions">
+        ${
+          onOpenInSchematic
+            ? `<button type="button" class="spotlight-toggle-btn" id="drawer-schematic-btn" title="Locate in full GB network schematic (S)">⊞ Schematic</button>`
+            : ""
+        }
         <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
           ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
         </button>
@@ -2015,6 +2048,10 @@ export function renderEtysSubDrawer(
     ?.addEventListener("click", () => onToggleSpotlight?.());
 
   drawerContentEl
+    .querySelector("#drawer-schematic-btn")
+    ?.addEventListener("click", () => onOpenInSchematic?.());
+
+  drawerContentEl
     .querySelector("#etys-open-dso-btn")
     ?.addEventListener("click", () => {
       if (site.dno_region_id != null) {
@@ -2054,6 +2091,7 @@ export function renderPrimarySubDrawer(
     childPrimaries = [],
     connectedStations = [],
     onSelectStation = null,
+    onOpenInSchematic = null,
     spotlightDim = true,
     onToggleSpotlight = null,
     onSelectBsp = null,
@@ -2121,6 +2159,11 @@ export function renderPrimarySubDrawer(
         </div>
       </div>
       <div class="drawer-header-actions">
+        ${
+          onOpenInSchematic && parentGsp
+            ? `<button type="button" class="spotlight-toggle-btn" id="drawer-schematic-btn" title="Locate upstream busbar in GB network schematic (S)">⊞ Schematic</button>`
+            : ""
+        }
         <button type="button" class="spotlight-toggle-btn ${spotlightDim ? "active" : ""}" id="drawer-spotlight-btn" title="Dim unrelated background grid corridors">
           ${spotlightDim ? "● Spotlight" : "○ Spotlight"}
         </button>
@@ -2260,6 +2303,10 @@ export function renderPrimarySubDrawer(
   drawerContentEl
     .querySelector("#drawer-spotlight-btn")
     ?.addEventListener("click", () => onToggleSpotlight?.());
+
+  drawerContentEl
+    .querySelector("#drawer-schematic-btn")
+    ?.addEventListener("click", () => onOpenInSchematic?.());
 
   bindActivate(drawerContentEl.querySelector("#sub-open-bsp-btn"), () => {
     if (parentBsp) onSelectBsp?.(parentBsp.id);

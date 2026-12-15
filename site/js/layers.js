@@ -100,6 +100,7 @@ const LAYER_ETYS_132 = "etys-132kv-symbols";
 const LAYER_PRIMARY_LINK = "primary-parent-link-line";
 const LAYER_ISOLATE_GLOW = "node-isolate-glow";
 const LAYER_ISOLATE_LINE = "node-isolate-line";
+const LAYER_ISOLATE_SPECULATIVE = "node-isolate-speculative";
 const LAYER_ISOLATE_ANIM = "node-isolate-anim";
 const LAYER_ISOLATE_ARROWS = "node-isolate-arrows";
 const LAYER_ISOLATE_LABELS = "node-isolate-labels";
@@ -1372,6 +1373,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_GLOW,
     type: "line",
     source: NODE_ISOLATION_SOURCE,
+    filter: ["!=", ["get", "speculative"], 1],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": [
@@ -1395,9 +1397,30 @@ export function initGridAndStationLayers(
   });
 
   map.addLayer({
+    id: LAYER_ISOLATE_SPECULATIVE,
+    type: "line",
+    source: NODE_ISOLATION_SOURCE,
+    filter: ["==", ["get", "speculative"], 1],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": [
+        "match",
+        ["get", "dir"],
+        "in", "#34d399",
+        "out", "#fb923c",
+        "#94a3b8",
+      ],
+      "line-width": 2.0,
+      "line-dasharray": [2.5, 3.0],
+      "line-opacity": 0.56,
+    },
+  });
+
+  map.addLayer({
     id: LAYER_ISOLATE_LINE,
     type: "line",
     source: NODE_ISOLATION_SOURCE,
+    filter: ["!=", ["get", "speculative"], 1],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": [
@@ -1423,7 +1446,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_ANIM,
     type: "line",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["!=", ["get", "dir"], "idle"],
+    filter: ["all", ["!=", ["get", "dir"], "idle"], ["!=", ["get", "speculative"], 1]],
     layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": [
@@ -1449,7 +1472,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_ARROWS,
     type: "symbol",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["!=", ["get", "dir"], "idle"],
+    filter: ["all", ["!=", ["get", "dir"], "idle"], ["!=", ["get", "speculative"], 1]],
     layout: {
       "symbol-placement": "line",
       "symbol-spacing": 68,
@@ -1953,6 +1976,7 @@ export function initGridAndStationLayers(
 
   const hoverableLineLayers = [
     LAYER_ISOLATE_LINE,
+    LAYER_ISOLATE_SPECULATIVE,
     LAYER_STATION_SPURS,
     LAYER_STATION_SPURS_OFFLINE,
     LAYER_BOUNDARIES_PRIMARY,
@@ -3532,6 +3556,7 @@ export function setNodeFlowIsolation(map, payload) {
     labelSrc?.setData({ type: "FeatureCollection", features: [] });
     setVis(LAYER_ISOLATE_GLOW, false);
     setVis(LAYER_ISOLATE_LINE, false);
+    setVis(LAYER_ISOLATE_SPECULATIVE, false);
     setVis(LAYER_ISOLATE_ANIM, false);
     setVis(LAYER_ISOLATE_ARROWS, false);
     setVis(LAYER_ISOLATE_LABELS, false);
@@ -3543,6 +3568,7 @@ export function setNodeFlowIsolation(map, payload) {
   const visOn = currentGbActive;
   setVis(LAYER_ISOLATE_GLOW, visOn);
   setVis(LAYER_ISOLATE_LINE, visOn);
+  setVis(LAYER_ISOLATE_SPECULATIVE, visOn);
   setVis(LAYER_ISOLATE_ANIM, visOn && currentAnimateFlows);
   setVis(LAYER_ISOLATE_ARROWS, visOn);
   setVis(LAYER_ISOLATE_LABELS, visOn);
@@ -3692,11 +3718,12 @@ export function setNodeFlowIsolation(map, payload) {
       geometry: { type: "LineString", coordinates: coords },
       properties: {
         kind: "isolated_flow",
+        speculative: 1,
         dir,
         abs_mw: absMw,
         title: link.title || "",
         mw_label: link.mw_label || "",
-        sub: link.sub || "",
+        sub: link.sub ? `${link.sub} (unmapped route)` : "Speculative / unmapped route",
       },
     });
 
@@ -4604,6 +4631,7 @@ export function setGridLayerVisibility(
   setVis(LAYER_PRIMARY_LINK, primarySubs);
   setVis(LAYER_ISOLATE_GLOW, currentIsolationActive);
   setVis(LAYER_ISOLATE_LINE, currentIsolationActive);
+  setVis(LAYER_ISOLATE_SPECULATIVE, currentIsolationActive);
   setVis(LAYER_ISOLATE_ANIM, currentIsolationActive && effectiveAnim);
   setVis(LAYER_ISOLATE_ARROWS, currentIsolationActive);
   setVis(LAYER_ISOLATE_LABELS, currentIsolationActive);
