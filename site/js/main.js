@@ -229,11 +229,13 @@ const schematic = createSchematicController(schematicViewEl, {
   onSelectGsp: (gspId) => selectGsp(gspId),
   onSelectStation: (stationId) => selectStation(stationId),
   onSelectPrimarySub: (subId) => selectPrimarySub(subId),
+  onSelectDsoRegion: (regionId) => selectDsoRegion(regionId),
   onClearSelection: () => {
     selectStation(null);
     selectGsp(null);
     selectEtysSub(null);
     selectPrimarySub(null);
+    selectDsoRegion(null);
   },
   onExitSchematic: () => setCanvasMode("map"),
 });
@@ -864,6 +866,7 @@ function selectDsoRegion(regionId) {
   setSelectedBoundaryOnMap(null);
   setNodeFlowIsolation(map, null);
   setSelectedDsoRegionOnMap(map, regionId);
+  schematic.setSelectedDno(regionId);
 
   if (regionId == null || !state.liveData) {
     closeStationDrawer(drawerEl);
