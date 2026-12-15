@@ -228,6 +228,7 @@ const schematic = createSchematicController(schematicViewEl, {
   onSelectEtysSub: (siteId) => selectEtysSub(siteId),
   onSelectGsp: (gspId) => selectGsp(gspId),
   onSelectStation: (stationId) => selectStation(stationId),
+  onSelectPrimarySub: (subId) => selectPrimarySub(subId),
   onClearSelection: () => {
     selectStation(null);
     selectGsp(null);
@@ -260,6 +261,7 @@ function syncSchematicData() {
     gspsList: state.gspsData?.gsps || null,
     staticStations: state.staticStationsData || null,
     spursGeoJson: state.stationSpursGeoJson || null,
+    primarySubsData: state.primarySubsData || null,
     liveData: state.liveData || null,
   });
 }
@@ -1807,6 +1809,20 @@ if (window.matchMedia("(max-width: 780px)").matches) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (
+    e.key === "h" &&
+    schematic.isVisible() &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !(e.target instanceof HTMLInputElement) &&
+    !(e.target instanceof HTMLTextAreaElement) &&
+    !(e.target instanceof HTMLSelectElement)
+  ) {
+    schematic.setLayoutMode(schematic.getLayoutMode() === "hierarchy" ? "geo" : "hierarchy");
+    return;
+  }
+
   if (
     e.key === "s" &&
     !e.ctrlKey &&
