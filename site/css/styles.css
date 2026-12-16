@@ -2713,6 +2713,9 @@ body {
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .schematic-tooltip {
@@ -2874,18 +2877,50 @@ body {
 }
 
 :root[data-theme="ftl"] .schematic-toolbar,
-:root[data-theme="ftl"] .schematic-tooltip {
+:root[data-theme="ftl"] .schematic-tooltip,
+:root[data-theme="ftl"] .schematic-search-results {
   border: 2px solid var(--ftl-frame);
   border-radius: 2px;
-  background: rgba(14, 23, 35, 0.95);
+  background: rgba(14, 23, 35, 0.96);
+  box-shadow: inset 0 0 0 1px rgba(155, 197, 232, 0.16), 0 10px 26px rgba(0, 0, 0, 0.72);
+}
+
+:root[data-theme="ftl"] .schematic-breadcrumb {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ftl-frame-hi);
 }
 
 :root[data-theme="ftl"] .schematic-ctrl-btn,
 :root[data-theme="ftl"] .schematic-search-input {
   border-radius: 1px;
   border-color: var(--ftl-frame);
+  font-family: "Chakra Petch", sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+:root[data-theme="ftl"] .schematic-search-input {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  background: var(--ftl-recess);
+}
+
+:root[data-theme="ftl"] .schematic-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+:root[data-theme="ftl"] .schematic-search-item {
+  font-family: "Chakra Petch", sans-serif;
+}
+
+:root[data-theme="ftl"] .schematic-search-item .sr-meta {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  color: var(--ftl-shield);
+}
+
+:root[data-theme="ftl"] .schematic-search-item:hover {
+  background: rgba(74, 216, 255, 0.18);
 }
 
 :root[data-theme="ftl"] .schematic-ctrl-btn.active,
@@ -2898,8 +2933,61 @@ body {
 :root[data-theme="lcars"] .schematic-toolbar {
   border: 2px solid var(--lcars-gold);
   border-left: 14px solid var(--lcars-gold);
-  border-radius: 18px 999px 999px 18px;
+  border-radius: 18px;
   background: var(--panel-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme="lcars"] .schematic-tooltip {
+  background: rgba(5, 6, 10, 0.96);
+  border: 1px solid rgba(242, 166, 90, 0.55);
+  border-left: 6px solid var(--lcars-gold);
+  border-radius: 0 14px 14px 0;
+  color: var(--text-primary);
+}
+
+:root[data-theme="lcars"] .schematic-breadcrumb {
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .schematic-search-input {
+  border-radius: 999px;
+  border: 1px solid var(--lcars-periwinkle);
+  background: var(--lcars-ink);
+  color: var(--text-primary);
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="lcars"] .schematic-search-input::placeholder {
+  color: var(--lcars-periwinkle);
+  opacity: 0.72;
+}
+
+:root[data-theme="lcars"] .schematic-search-results {
+  background: rgba(5, 6, 10, 0.98);
+  border: 1px solid var(--lcars-gold);
+  border-left: 6px solid var(--lcars-periwinkle);
+  border-radius: 0 14px 14px 0;
+}
+
+:root[data-theme="lcars"] .schematic-search-item {
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-theme="lcars"] .schematic-search-item .sr-meta {
+  color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .schematic-search-item:hover {
+  background: rgba(242, 166, 90, 0.2);
 }
 
 :root[data-theme="lcars"] .schematic-ctrl-btn {
@@ -2907,8 +2995,10 @@ body {
   border: none;
   background: rgba(143, 168, 232, 0.22);
   color: var(--lcars-periwinkle);
+  font-family: "Antonio", "Arial Narrow", sans-serif;
+  font-size: 0.76rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 :root[data-theme="lcars"] .schematic-ctrl-btn.active,
@@ -2918,11 +3008,124 @@ body {
 }
 
 @media (max-width: 780px) {
+  html,
+  body,
+  #map,
+  .schematic-view {
+    height: 100dvh;
+  }
+
+  .status-strip {
+    top: max(6px, env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    padding: 4px 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .status-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .status-strip-inner {
+    flex-wrap: nowrap;
+    gap: 10px;
+    white-space: nowrap;
+  }
+
+  .overlay-panel {
+    top: calc(46px + env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    max-height: 48dvh;
+  }
+
+  .overlay-panel.collapsed .panel-header {
+    padding: 7px 10px;
+  }
+
+  .overlay-panel.collapsed .panel-theme-bar {
+    padding: 5px 10px;
+  }
+
+  .panel-theme-bar {
+    gap: 6px;
+  }
+
+  .theme-btn {
+    padding: 4px 8px;
+    min-height: 28px;
+  }
+
   .schematic-toolbar {
-    left: 10px;
-    right: 10px;
+    left: 8px;
+    right: 8px;
     transform: none;
-    bottom: 52px;
+    bottom: max(8px, env(safe-area-inset-bottom));
     max-width: none;
+    padding: 7px 9px;
+    gap: 6px;
+  }
+
+  :root[data-theme="lcars"] .schematic-toolbar {
+    border-left-width: 9px;
+    border-radius: 14px;
+  }
+
+  .schematic-breadcrumb {
+    font-size: 0.66rem;
+  }
+
+  .schematic-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .schematic-search-wrap {
+    min-width: 0;
+    flex: none;
+    width: 100%;
+  }
+
+  .schematic-search-input {
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .schematic-btn-group {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 5px;
+    padding-bottom: 1px;
+  }
+
+  .schematic-btn-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .schematic-ctrl-btn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+  }
+
+  .schematic-tooltip {
+    display: none !important;
+  }
+
+  body.schematic-active .attribution-footer {
+    display: none;
+  }
+
+  body.schematic-active .station-drawer {
+    bottom: calc(114px + env(safe-area-inset-bottom));
+    max-height: 44dvh;
   }
 }

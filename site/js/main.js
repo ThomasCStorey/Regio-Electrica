@@ -245,6 +245,10 @@ function setCanvasMode(mode) {
   if (showSchematic && state.viewMode !== "gb") {
     setViewMode("gb");
   }
+  document.body.classList.toggle("schematic-active", showSchematic);
+  if (showSchematic && window.matchMedia("(max-width: 780px)").matches) {
+    setPanelCollapsed(true);
+  }
   schematic.setVisible(showSchematic);
   canvasMapBtn?.classList.toggle("active", !showSchematic);
   canvasMapBtn?.setAttribute("aria-pressed", String(!showSchematic));
@@ -1801,6 +1805,7 @@ function setPanelCollapsed(collapsed) {
   toggleIcon.innerHTML = collapsed
     ? '<polyline points="6 9 12 15 18 9" />'
     : '<polyline points="18 15 12 9 6 15" />';
+  schematic.refreshLayout?.();
 }
 
 toggleBtn.addEventListener("click", () => {

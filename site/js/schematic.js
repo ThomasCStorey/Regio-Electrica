@@ -52,21 +52,21 @@ const DNO_ORDER = [
 ];
 
 const TO_META = {
-  SHET: { label: "SSEN TRANSMISSION (SHET)", short: "SHET", color: "#38bdf8" },
-  SPT: { label: "SP TRANSMISSION (SPT)", short: "SPT", color: "#f59e0b" },
-  NGET: { label: "NATIONAL GRID ELECTRICITY TRANSMISSION (NGET)", short: "NGET", color: "#22c55e" },
+  SHET: { label: "SSEN TRANSMISSION", short: "SSEN Tx", colorKey: "SHET" },
+  SPT: { label: "SP TRANSMISSION", short: "SP Tx", colorKey: "SPT" },
+  NGET: { label: "NATIONAL GRID (NGET)", short: "NGET", colorKey: "NGET" },
 };
 
 // Vertical voltage-axis bands in Hierarchy mode (high voltage UP -> distribution DOWN)
 const HIERARCHY_BANDS = [
-  { id: "gen", label: "GEN & HVDC IC", sub: "264 Plants · 10 ICs", y: 155, colorKey: "inflow", halfH: 72 },
-  { id: "kv400", label: "400 kV SUPERGRID", sub: "193 National Hubs", y: 365, colorKey: "kv400", halfH: 72 },
-  { id: "kv275", label: "275 kV SUPERGRID", sub: "105 Regional Rings", y: 565, colorKey: "kv275", halfH: 68 },
-  { id: "kv132tx", label: "132 kV TX / GSP", sub: "177 Grid Supply Points", y: 765, colorKey: "gsp", halfH: 68 },
+  { id: "gen", label: "GEN & HVDC IC", mobileLabel: "GEN / IC", sub: "265 Plants · 10 ICs", y: 155, colorKey: "inflow", halfH: 72 },
+  { id: "kv400", label: "400 kV SUPERGRID", mobileLabel: "400 kV", sub: "193 National Hubs", y: 365, colorKey: "kv400", halfH: 72 },
+  { id: "kv275", label: "275 kV SUPERGRID", mobileLabel: "275 kV", sub: "105 Regional Rings", y: 565, colorKey: "kv275", halfH: 68 },
+  { id: "kv132tx", label: "132 kV TX / GSP", mobileLabel: "132 TX", sub: "177 Grid Supply Points", y: 765, colorKey: "gsp", halfH: 68 },
   // Transmission / Distribution Governance Boundary sits cleanly at y = 895
-  { id: "bsp", label: "132 kV BSP", sub: "855 Bulk Supply Points", y: 1030, colorKey: "kv132", halfH: 76 },
-  { id: "kv66", label: "66 kV PRIMARY", sub: "233 EHV Primaries", y: 1225, colorKey: "kv66", halfH: 64 },
-  { id: "kv33", label: "33 kV PRIMARY", sub: "2,723 Dist. Primaries", y: 1425, colorKey: "kv33", halfH: 88 },
+  { id: "bsp", label: "132 kV BSP", mobileLabel: "132 BSP", sub: "855 Bulk Supply Points", y: 1030, colorKey: "kv132", halfH: 76 },
+  { id: "kv66", label: "66 kV PRIMARY", mobileLabel: "66 kV", sub: "233 EHV Primaries", y: 1225, colorKey: "kv66", halfH: 64 },
+  { id: "kv33", label: "33 kV PRIMARY", mobileLabel: "33 kV", sub: "2,723 Dist. Primaries", y: 1425, colorKey: "kv33", halfH: 88 },
 ];
 const HIER_TX_DSO_DIVIDER_Y = 898;
 const HIER_TO_HEADER_Y = 48;
@@ -92,6 +92,9 @@ const THEME_PALETTES = {
     nodeFill: "#0d1a29",
     axisBg: "rgba(10, 18, 29, 0.93)",
     axisBorder: "#4e6c88",
+    toColors: { SHET: "#4ad8ff", SPT: "#f7b538", NGET: "#58f258" },
+    dsoColors: { SSEN: "#4ad8ff", SPEN: "#f7b538", NPg: "#a78bfa", ENWL: "#ff6b7a", NGED: "#58f258", UKPN: "#7dd3fc" },
+    upperLabels: true,
     fontHead: '"Chakra Petch", sans-serif',
     fontMono: '"Share Tech Mono", ui-monospace, monospace',
   },
@@ -115,6 +118,9 @@ const THEME_PALETTES = {
     nodeFill: "#0b0c14",
     axisBg: "rgba(5, 6, 10, 0.95)",
     axisBorder: "#f2a65a",
+    toColors: { SHET: "#7ec8e3", SPT: "#f2a65a", NGET: "#8fa8e8" },
+    dsoColors: { SSEN: "#7ec8e3", SPEN: "#f2a65a", NPg: "#b988c9", ENWL: "#e88d67", NGED: "#8fa8e8", UKPN: "#f2a65a" },
+    upperLabels: true,
     fontHead: '"Antonio", sans-serif',
     fontMono: '"Antonio", sans-serif',
   },
@@ -138,6 +144,9 @@ const THEME_PALETTES = {
     nodeFill: "#111827",
     axisBg: "rgba(13, 18, 28, 0.93)",
     axisBorder: "rgba(148, 163, 184, 0.24)",
+    toColors: { SHET: "#38bdf8", SPT: "#f59e0b", NGET: "#22c55e" },
+    dsoColors: { SSEN: "#38bdf8", SPEN: "#f59e0b", NPg: "#a78bfa", ENWL: "#fb7185", NGED: "#34d399", UKPN: "#60a5fa" },
+    upperLabels: false,
     fontHead: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
     fontMono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
   },
@@ -146,6 +155,10 @@ const THEME_PALETTES = {
 function getThemePalette() {
   const t = document.documentElement.dataset.theme || "ftl";
   return THEME_PALETTES[t] || THEME_PALETTES.standard;
+}
+
+function fmtThemeLabel(text, pal) {
+  return pal.upperLabels ? String(text || "").toUpperCase() : String(text || "");
 }
 
 function escapeHtml(text) {
@@ -424,22 +437,24 @@ export function createSchematicController(containerEl, callbacks = {}) {
   const getEdgeLen = (e) => (st.layoutMode === "hierarchy" ? e.hLen : e.gLen);
 
   function getUsableViewportBox() {
+    const isMobile = window.innerWidth <= 780;
     const panelEl = document.getElementById("panel");
     const panelCollapsed = panelEl?.classList.contains("collapsed");
-    const padLeft =
-      window.innerWidth > 780
-        ? (panelCollapsed ? 18 : 386) + (st.layoutMode === "hierarchy" ? 136 : 0)
-        : 16;
-    const padRight = window.innerWidth > 780 ? 36 : 16;
-    const padTop = 64;
-    const padBottom = 104;
+    const padLeft = isMobile
+      ? st.layoutMode === "hierarchy"
+        ? 70
+        : 10
+      : (panelCollapsed ? 18 : 386) + (st.layoutMode === "hierarchy" ? 136 : 0);
+    const padRight = isMobile ? 10 : 36;
+    const padTop = isMobile ? (panelCollapsed ? 102 : Math.round(st.height * 0.44)) : 64;
+    const padBottom = isMobile ? 124 : 104;
     return {
       padLeft,
       padRight,
       padTop,
       padBottom,
-      availW: Math.max(240, st.width - padLeft - padRight),
-      availH: Math.max(240, st.height - padTop - padBottom),
+      availW: Math.max(180, st.width - padLeft - padRight),
+      availH: Math.max(180, st.height - padTop - padBottom),
     };
   }
 
@@ -1063,7 +1078,8 @@ export function createSchematicController(containerEl, callbacks = {}) {
     if (st.selectedDnoId != null) {
       const lane = st.dnoLanes.find((l) => l.id === st.selectedDnoId);
       if (lane) {
-        breadcrumbEl.textContent = `DSO Region: ${lane.short} (${lane.dso}) · Transmission Owner: ${lane.to}`;
+        const toLbl = TO_META[lane.to]?.short || lane.to;
+        breadcrumbEl.textContent = `DSO Region: ${lane.short} (${lane.dso}) · Transmission Owner: ${toLbl}`;
         return;
       }
     }
@@ -1111,17 +1127,18 @@ export function createSchematicController(containerEl, callbacks = {}) {
       const [sx1] = worldToScreen(lane.x1, 0);
       if (sx1 < -20 || sx0 > w + 20) continue;
 
+      const laneCol = pal.dsoColors?.[lane.dso] || lane.dsoColor;
       const isSelDno = st.selectedDnoId === lane.id;
       const isHovDno = st.hoveredDnoId === lane.id;
       if (isSelDno || isHovDno) {
-        ctx.fillStyle = lane.dsoColor;
+        ctx.fillStyle = laneCol;
         ctx.globalAlpha = isSelDno ? 0.085 : 0.045;
         ctx.fillRect(sx0, 0, sx1 - sx0, h);
         ctx.globalAlpha = 1;
       }
 
       ctx.beginPath();
-      ctx.strokeStyle = isSelDno ? lane.dsoColor : pal.grid;
+      ctx.strokeStyle = isSelDno ? laneCol : pal.grid;
       ctx.globalAlpha = isSelDno ? 0.55 : 0.9;
       ctx.lineWidth = isSelDno ? 1.5 : 1;
       ctx.moveTo(sx0, 0);
@@ -1130,34 +1147,37 @@ export function createSchematicController(containerEl, callbacks = {}) {
     }
     ctx.globalAlpha = 1;
 
-    // 3. Top Transmission Owner (TO) Region Banners: SHET | SPT | NGET
-    const toBannerH = 22;
-    const toY = Math.max(58, Math.min(h - 170, topBannerSy));
+    // 3. Top Transmission Owner (TO) Region Banners: SSEN Tx | SP Tx | NGET
+    const isMobile = window.innerWidth <= 780;
+    const toBannerH = isMobile ? 19 : 22;
+    const toMinY = isMobile ? 104 : 58;
+    const toY = Math.max(toMinY, Math.min(h - 150, topBannerSy));
     for (const span of st.toSpans) {
       const [sx0] = worldToScreen(span.x0, 0);
       const [sx1] = worldToScreen(span.x1, 0);
       if (sx1 < -10 || sx0 > w + 10) continue;
       const bw = Math.max(10, sx1 - sx0 - 4);
+      const spanCol = pal.toColors?.[span.to] || pal.kv400;
       ctx.save();
       ctx.fillStyle = pal.axisBg;
-      ctx.strokeStyle = span.color;
+      ctx.strokeStyle = spanCol;
       ctx.lineWidth = 1.4;
       ctx.fillRect(sx0 + 2, toY - toBannerH * 0.5, bw, toBannerH);
       ctx.strokeRect(sx0 + 2, toY - toBannerH * 0.5, bw, toBannerH);
-      ctx.fillStyle = span.color;
+      ctx.fillStyle = spanCol;
       ctx.fillRect(sx0 + 2, toY - toBannerH * 0.5, bw, 3);
 
-      ctx.font = `700 10px ${pal.fontHead}`;
-      ctx.fillStyle = span.color;
+      ctx.font = `700 ${isMobile ? "9px" : "10px"} ${pal.fontHead}`;
+      ctx.fillStyle = spanCol;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const labelTxt = bw > 260 ? span.label : bw > 95 ? `${span.short} TRANSMISSION` : span.short;
-      ctx.fillText(labelTxt, sx0 + 2 + bw * 0.5, toY + 1);
+      const labelTxt = bw > 220 ? span.label : bw > 70 ? span.short : span.short.split(" ")[0];
+      ctx.fillText(fmtThemeLabel(labelTxt, pal), sx0 + 2 + bw * 0.5, toY + 1);
       ctx.restore();
     }
 
     // 4. Transmission -> Distribution Governance Divider & 14 Clickable DSO Region Headers
-    if (st.showDist && divSy > 70 && divSy < h - 90) {
+    if (st.showDist && divSy > (isMobile ? 96 : 70) && divSy < h - (isMobile ? 105 : 90)) {
       ctx.beginPath();
       ctx.strokeStyle = pal.gsp;
       ctx.globalAlpha = 0.45;
@@ -1169,7 +1189,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
 
-      const pillH = 26;
+      const pillH = isMobile ? 22 : 26;
       for (const lane of st.dnoLanes) {
         const [sx0] = worldToScreen(lane.x0, 0);
         const [sx1] = worldToScreen(lane.x1, 0);
@@ -1179,31 +1199,32 @@ export function createSchematicController(containerEl, callbacks = {}) {
         const ry = divSy - pillH * 0.5;
         st.dsoHeaderRects.push({ id: lane.id, x: rx, y: ry, w: bw, h: pillH, lane });
 
+        const laneCol = pal.dsoColors?.[lane.dso] || lane.dsoColor;
         const isSel = st.selectedDnoId === lane.id;
         const isHov = st.hoveredDnoId === lane.id;
         ctx.save();
-        ctx.fillStyle = isSel ? lane.dsoColor : pal.axisBg;
-        ctx.strokeStyle = lane.dsoColor;
+        ctx.fillStyle = isSel ? laneCol : pal.axisBg;
+        ctx.strokeStyle = laneCol;
         ctx.lineWidth = isSel || isHov ? 1.8 : 1.1;
         ctx.fillRect(rx, ry, bw, pillH);
         ctx.strokeRect(rx, ry, bw, pillH);
 
         if (!isSel) {
-          ctx.fillStyle = lane.dsoColor;
+          ctx.fillStyle = laneCol;
           ctx.fillRect(rx, ry, bw, 3);
         }
 
-        if (bw >= 34) {
+        if (bw >= 28) {
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = isSel ? "#060b12" : pal.text;
           ctx.font = `700 ${bw >= 72 ? "9.5px" : "8px"} ${pal.fontHead}`;
-          const title = bw >= 86 ? lane.short : bw >= 50 ? lane.short.slice(0, 8) : lane.dso;
-          ctx.fillText(title, rx + bw * 0.5, ry + (bw >= 50 ? 10 : 14));
+          const rawTitle = bw >= 86 ? lane.short : bw >= 50 ? lane.short.slice(0, 8) : lane.dso;
+          ctx.fillText(fmtThemeLabel(rawTitle, pal), rx + bw * 0.5, ry + (bw >= 50 ? (isMobile ? 8 : 10) : pillH * 0.5 + 1));
           if (bw >= 50) {
-            ctx.fillStyle = isSel ? "#060b12" : lane.dsoColor;
+            ctx.fillStyle = isSel ? "#060b12" : laneCol;
             ctx.font = `600 8px ${pal.fontMono}`;
-            ctx.fillText(lane.dso, rx + bw * 0.5, ry + 20);
+            ctx.fillText(fmtThemeLabel(lane.dso, pal), rx + bw * 0.5, ry + (isMobile ? 17 : 20));
           }
         }
         ctx.restore();
@@ -1212,37 +1233,43 @@ export function createSchematicController(containerEl, callbacks = {}) {
   }
 
   function drawStickyVoltageAxis(pal, h) {
+    const isMobile = window.innerWidth <= 780;
     const panelEl = document.getElementById("panel");
     const panelCollapsed = panelEl?.classList.contains("collapsed");
-    const axisX = window.innerWidth > 780 && !panelCollapsed ? 388 : 10;
+    const axisX = !isMobile && !panelCollapsed ? 388 : isMobile ? 6 : 10;
+    const pillW = isMobile ? 58 : 128;
+    const pillH = isMobile ? 20 : 28;
+    const minSy = isMobile ? 96 : 54;
+    const maxSy = h - (isMobile ? 116 : 98);
 
     for (const band of HIERARCHY_BANDS) {
       if (!st.showDist && (band.id === "bsp" || band.id === "kv66" || band.id === "kv33")) continue;
       const [, sy] = worldToScreen(0, band.y);
-      if (sy < 54 || sy > h - 98) continue;
+      if (sy < minSy || sy > maxSy) continue;
       const col = pal[band.colorKey] || pal.kv400;
-      const pillW = 128;
-      const pillH = 28;
 
       ctx.save();
       ctx.fillStyle = pal.axisBg;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.25;
       ctx.fillRect(axisX, sy - pillH * 0.5, pillW, pillH);
       ctx.strokeRect(axisX, sy - pillH * 0.5, pillW, pillH);
 
       ctx.fillStyle = col;
-      ctx.fillRect(axisX, sy - pillH * 0.5, 4, pillH);
+      ctx.fillRect(axisX, sy - pillH * 0.5, isMobile ? 3 : 4, pillH);
 
       ctx.fillStyle = col;
-      ctx.font = `700 9.5px ${pal.fontHead}`;
+      ctx.font = `700 ${isMobile ? "8.5px" : "9.5px"} ${pal.fontHead}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(band.label, axisX + 8, sy - 4.5);
-
-      ctx.fillStyle = pal.textMuted;
-      ctx.font = `500 8px ${pal.fontMono}`;
-      ctx.fillText(band.sub, axisX + 8, sy + 6.5);
+      if (isMobile) {
+        ctx.fillText(fmtThemeLabel(band.mobileLabel || band.label, pal), axisX + 6, sy + 0.5);
+      } else {
+        ctx.fillText(fmtThemeLabel(band.label, pal), axisX + 8, sy - 4.5);
+        ctx.fillStyle = pal.textMuted;
+        ctx.font = `500 8px ${pal.fontMono}`;
+        ctx.fillText(fmtThemeLabel(band.sub, pal), axisX + 8, sy + 6.5);
+      }
       ctx.restore();
     }
   }
@@ -1567,7 +1594,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
         ctx.globalAlpha = 0.96;
         ctx.font = `700 10px ${pal.fontMono}`;
         const tw = ctx.measureText(txt).width + 10;
-        ctx.fillStyle = "rgba(7, 13, 22, 0.92)";
+        ctx.fillStyle = pal.axisBg;
         ctx.strokeStyle = strokeColor;
         ctx.lineWidth = 1;
         ctx.fillRect(mx - tw * 0.5, my - 9, tw, 16);
@@ -1626,7 +1653,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
 
       if (st.zoom >= 0.34 || isSelIc) {
         const mwLabel = Math.abs(mw) >= 5 ? `${mw > 0 ? "+" : "−"}${Math.round(Math.abs(mw))} MW` : "0 MW";
-        tryDrawLabel(`${ic.label} · ${mwLabel}`, ix, iy - 7, `600 9.5px ${pal.fontMono}`, col, "center", "bottom", isSelIc);
+        tryDrawLabel(fmtThemeLabel(`${ic.label} · ${mwLabel}`, pal), ix, iy - 7, `600 9.5px ${pal.fontMono}`, col, "center", "bottom", isSelIc);
       }
     }
 
@@ -1705,7 +1732,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
         if (isMeSel || (isHostSel && selDnoId == null && st.zoom >= 0.65) || st.zoom >= 1.5) {
           const tag = active ? `${sNode.name} (${mw > 0 ? "+" : "−"}${Math.round(Math.abs(mw))} MW)` : sNode.name;
           tryDrawLabel(
-            tag,
+            fmtThemeLabel(tag, pal),
             isHier ? sx : sx + r + 4,
             isHier ? sy - r - 3 : sy,
             `600 9px ${pal.fontMono}`,
@@ -1746,7 +1773,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
         if (isMeSel || isHover || (isHi && selDnoId == null && st.zoom >= 0.7) || (dn.tier === "bsp" && st.zoom >= 1.55) || st.zoom >= 2.5) {
           ctx.globalAlpha = 0.95;
           tryDrawLabel(
-            dn.name,
+            fmtThemeLabel(dn.name, pal),
             sx,
             sy + r + 3,
             `${isMeSel ? "700 10px" : "500 8.5px"} ${pal.fontHead}`,
@@ -1816,7 +1843,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
       if (wantLabel) {
         ctx.globalAlpha = isSel || isHover ? 1.0 : hasSel ? 0.92 : 0.86;
         tryDrawLabel(
-          s.name,
+          fmtThemeLabel(s.name, pal),
           sx,
           sy - r - 4,
           `${isSel ? "700 11px" : "600 9.5px"} ${pal.fontHead}`,
@@ -1859,12 +1886,13 @@ export function createSchematicController(containerEl, callbacks = {}) {
     return null;
   }
 
-  function hitTest(sx, sy) {
+  function hitTest(sx, sy, isTouch = false) {
     const dsoHit = hitTestDsoHeader(sx, sy);
     if (dsoHit) return { kind: "dso", rect: dsoHit };
 
     const [wx, wy] = screenToWorld(sx, sy);
-    const nodeTol = 12 / st.zoom;
+    const touchMul = isTouch ? 1.85 : 1.0;
+    const nodeTol = (12 * touchMul) / st.zoom;
 
     let bestSite = null;
     let bestSiteD = nodeTol;
@@ -1880,7 +1908,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
 
     if (st.showStations && (st.layoutMode === "hierarchy" || st.zoom >= 0.62 || st.selection?.siteId)) {
       let bestSt = null;
-      let bestStD = 10 / st.zoom;
+      let bestStD = (10 * touchMul) / st.zoom;
       for (const sNode of st.stationNodes) {
         const [nx, ny] = getNodeXY(sNode);
         const d = Math.hypot(wx - nx, wy - ny);
@@ -1894,7 +1922,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
 
     if (st.showDist && st.distNodes.length) {
       let bestDist = null;
-      let bestDistD = 9 / st.zoom;
+      let bestDistD = (9 * touchMul) / st.zoom;
       for (const dn of st.distNodes) {
         if (st.layoutMode !== "hierarchy" && st.zoom < (dn.tier === "bsp" ? 0.9 : 1.65)) continue;
         const [nx, ny] = getNodeXY(dn);
@@ -1908,7 +1936,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
     }
 
     let bestEdge = null;
-    let bestEdgeD = 7 / st.zoom;
+    let bestEdgeD = (7 * touchMul) / st.zoom;
     for (const e of st.edges) {
       const d = pointToPolylineDist(wx, wy, getEdgePts(e));
       if (d < bestEdgeD) {
@@ -1920,6 +1948,34 @@ export function createSchematicController(containerEl, callbacks = {}) {
     return null;
   }
 
+  function handleSelectAtPoint(sx, sy, isTouch = false) {
+    const hit = hitTest(sx, sy, isTouch);
+    if (hit?.kind === "dso") {
+      st.selectedDnoId = st.selectedDnoId === hit.rect.id ? null : hit.rect.id;
+      if (st.selectedDnoId != null) {
+        callbacks.onSelectDsoRegion?.(st.selectedDnoId);
+      } else {
+        callbacks.onClearSelection?.();
+      }
+      updateBreadcrumb();
+    } else if (hit?.kind === "site") {
+      st.selectedDnoId = null;
+      const s = hit.node;
+      if (s.is_gsp && s.gsp_ids?.length) callbacks.onSelectGsp?.(s.gsp_ids[0]);
+      else callbacks.onSelectEtysSub?.(s.id);
+    } else if (hit?.kind === "station") {
+      st.selectedDnoId = null;
+      callbacks.onSelectStation?.(hit.node.id);
+    } else if (hit?.kind === "dist") {
+      st.selectedDnoId = null;
+      callbacks.onSelectPrimarySub?.(hit.node.id);
+    } else if (!hit) {
+      st.selectedDnoId = null;
+      callbacks.onClearSelection?.();
+      updateBreadcrumb();
+    }
+  }
+
   function showTooltip(sx, sy, hit) {
     if (!tooltipEl) return;
     if (!hit) {
@@ -1929,9 +1985,10 @@ export function createSchematicController(containerEl, callbacks = {}) {
     let html = "";
     if (hit.kind === "dso") {
       const l = hit.rect.lane;
+      const toLbl = TO_META[l.to]?.label || l.to;
       html = `
         <div class="popup-name">${escapeHtml(l.short)} (${escapeHtml(l.dso)})</div>
-        <div class="popup-meta">Transmission Owner: ${escapeHtml(l.to)}</div>
+        <div class="popup-meta">Transmission Owner: ${escapeHtml(toLbl)}</div>
         <div class="popup-sub">Click to isolate region &amp; open DSO inspector</div>
       `;
     } else if (hit.kind === "site") {
@@ -2049,34 +2106,128 @@ export function createSchematicController(containerEl, callbacks = {}) {
     canvas.style.cursor = "grab";
     if (!st.dragMoved && st.visible) {
       const rect = canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const hit = hitTest(sx, sy);
-      if (hit?.kind === "dso") {
-        st.selectedDnoId = st.selectedDnoId === hit.rect.id ? null : hit.rect.id;
-        if (st.selectedDnoId != null) {
-          callbacks.onSelectDsoRegion?.(st.selectedDnoId);
-        } else {
-          callbacks.onClearSelection?.();
-        }
-        updateBreadcrumb();
-      } else if (hit?.kind === "site") {
-        st.selectedDnoId = null;
-        const s = hit.node;
-        if (s.is_gsp && s.gsp_ids?.length) callbacks.onSelectGsp?.(s.gsp_ids[0]);
-        else callbacks.onSelectEtysSub?.(s.id);
-      } else if (hit?.kind === "station") {
-        st.selectedDnoId = null;
-        callbacks.onSelectStation?.(hit.node.id);
-      } else if (hit?.kind === "dist") {
-        st.selectedDnoId = null;
-        callbacks.onSelectPrimarySub?.(hit.node.id);
-      } else if (!hit) {
-        st.selectedDnoId = null;
-        callbacks.onClearSelection?.();
-        updateBreadcrumb();
-      }
+      handleSelectAtPoint(e.clientX - rect.left, e.clientY - rect.top, false);
     }
+  });
+
+  // Native Touch Gestures: 1-finger pan/tap, 2-finger pinch-to-zoom + pan, double-tap zoom!
+  let touchMode = null; // "pan" | "pinch"
+  let touchMoved = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchCamStartX = 0;
+  let touchCamStartY = 0;
+  let pinchStartDist = 1;
+  let pinchStartZoom = 1;
+  let pinchWorldMidX = 0;
+  let pinchWorldMidY = 0;
+  let lastTapTs = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+
+  canvas.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!st.visible) return;
+      if (tooltipEl) tooltipEl.hidden = true;
+      st.animatingCamera = false;
+      const rect = canvas.getBoundingClientRect();
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        const t = e.touches[0];
+        touchMode = "pan";
+        touchMoved = false;
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+        touchCamStartX = st.camX;
+        touchCamStartY = st.camY;
+      } else if (e.touches.length >= 2) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        touchMode = "pinch";
+        touchMoved = true;
+        pinchStartDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        pinchStartZoom = st.zoom;
+        const midSx = (t0.clientX + t1.clientX) * 0.5 - rect.left;
+        const midSy = (t0.clientY + t1.clientY) * 0.5 - rect.top;
+        [pinchWorldMidX, pinchWorldMidY] = screenToWorld(midSx, midSy);
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!st.visible || !touchMode) return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      if (touchMode === "pan" && e.touches.length === 1) {
+        const t = e.touches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        if (Math.hypot(dx, dy) > 6) touchMoved = true;
+        st.camX = touchCamStartX - dx / st.zoom;
+        st.camY = touchCamStartY - dy / st.zoom;
+        st.targetCamX = st.camX;
+        st.targetCamY = st.camY;
+      } else if (e.touches.length >= 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const nextZoom = Math.max(0.14, Math.min(5.0, pinchStartZoom * (dist / pinchStartDist)));
+        st.zoom = nextZoom;
+        st.targetZoom = nextZoom;
+        const midSx = (t0.clientX + t1.clientX) * 0.5 - rect.left;
+        const midSy = (t0.clientY + t1.clientY) * 0.5 - rect.top;
+        st.camX = pinchWorldMidX - (midSx - st.width * 0.5) / st.zoom;
+        st.camY = pinchWorldMidY - (midSy - st.height * 0.5) / st.zoom;
+        st.targetCamX = st.camX;
+        st.targetCamY = st.camY;
+        touchMode = "pinch";
+        touchMoved = true;
+      }
+    },
+    { passive: false }
+  );
+
+  canvas.addEventListener("touchend", (e) => {
+    if (!st.visible) return;
+    if (e.touches.length === 0) {
+      if (touchMode === "pan" && !touchMoved && e.changedTouches.length) {
+        const t = e.changedTouches[0];
+        const rect = canvas.getBoundingClientRect();
+        const sx = t.clientX - rect.left;
+        const sy = t.clientY - rect.top;
+        const now = Date.now();
+        if (now - lastTapTs < 300 && Math.hypot(sx - lastTapX, sy - lastTapY) < 28) {
+          // Double-tap zooms smoothly into the tapped spot
+          const [wx, wy] = screenToWorld(sx, sy);
+          focusWorldPoint(wx, wy, Math.min(4.0, st.zoom * 1.8));
+          lastTapTs = 0;
+        } else {
+          lastTapTs = now;
+          lastTapX = sx;
+          lastTapY = sy;
+          handleSelectAtPoint(sx, sy, true);
+        }
+      }
+      touchMode = null;
+    } else if (e.touches.length === 1 && touchMode === "pinch") {
+      // Smoothly transition from 2-finger pinch back to 1-finger pan
+      const t = e.touches[0];
+      touchMode = "pan";
+      touchMoved = true;
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+      touchCamStartX = st.camX;
+      touchCamStartY = st.camY;
+    }
+  });
+
+  canvas.addEventListener("touchcancel", () => {
+    touchMode = null;
   });
 
   function renderSearchResults(query) {
@@ -2289,5 +2440,11 @@ export function createSchematicController(containerEl, callbacks = {}) {
     },
 
     focusSelection: focusCurrentSelection,
+    refreshLayout() {
+      if (st.visible) {
+        resize();
+        if (st.layoutBuilt && !st.selection) fitWholeNetwork(true);
+      }
+    },
   };
 }
