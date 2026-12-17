@@ -2907,6 +2907,7 @@ body.schematic-active #map {
 .schematic-btn-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
@@ -3214,24 +3215,23 @@ button,
   }
 
   .schematic-btn-group {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
-    padding-bottom: 1px;
-  }
-
-  .schematic-btn-group::-webkit-scrollbar {
-    display: none;
+    width: 100%;
+    overflow: visible;
+    padding-bottom: 0;
   }
 
   .schematic-ctrl-btn {
-    height: 34px;
-    padding: 0 11px;
-    font-size: 0.74rem;
-    flex-shrink: 0;
+    height: 30px;
+    padding: 0 4px;
+    font-size: 0.68rem;
+    min-width: 0;
+    width: 100%;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .schematic-tooltip {
@@ -3243,7 +3243,138 @@ button,
   }
 
   body.schematic-active .station-drawer {
-    bottom: calc(128px + env(safe-area-inset-bottom));
-    max-height: 42dvh;
+    bottom: calc(156px + env(safe-area-inset-bottom));
+    max-height: 40dvh;
   }
+}
+
+/* ==========================================================================
+   LOCATE ME (MY LOCAL GRID SUPPLY) FLOATING CONTROL & SUPPLY CHAIN TRACE
+   ========================================================================== */
+.locate-me-btn {
+  position: fixed;
+  top: 136px;
+  right: 10px;
+  z-index: 9;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text-primary);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.locate-me-btn:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #38bdf8;
+}
+
+.locate-me-btn.active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #6ee7b7;
+}
+
+.locate-me-btn.locating svg {
+  animation: locatePulse 1s ease-in-out infinite;
+}
+
+@keyframes locatePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+
+:root[data-theme="ftl"] .locate-me-btn {
+  border-radius: 2px;
+  border: 2px solid var(--ftl-frame);
+  background: rgba(13, 24, 37, 0.94);
+  color: #9bc5e8;
+}
+
+:root[data-theme="ftl"] .locate-me-btn.active {
+  border-color: var(--ftl-reactor);
+  background: rgba(88, 242, 88, 0.2);
+  color: #c8ffc8;
+}
+
+:root[data-theme="lcars"] .locate-me-btn {
+  border-radius: 999px;
+  border: none;
+  background: var(--lcars-periwinkle);
+  color: var(--lcars-ink);
+}
+
+:root[data-theme="lcars"] .locate-me-btn.active {
+  background: var(--lcars-gold);
+  color: var(--lcars-ink);
+}
+
+body.schematic-active .locate-me-btn {
+  display: none;
+}
+
+@media (max-width: 780px) {
+  .locate-me-btn {
+    top: calc(204px + env(safe-area-inset-top));
+    right: 10px;
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.loc-action-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.loc-action-btn {
+  flex: 1 1 auto;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-border);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loc-action-btn:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.loc-action-btn.primary {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+}
+
+:root[data-theme="ftl"] .loc-action-btn {
+  border-radius: 2px;
+  border: 1px solid var(--ftl-frame);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme="lcars"] .loc-action-btn {
+  border-radius: 999px;
+  border: none;
+  background: var(--lcars-periwinkle);
+  color: var(--lcars-ink);
+  text-transform: uppercase;
+}
+
+:root[data-theme="lcars"] .loc-action-btn.primary {
+  background: var(--lcars-gold);
+  color: var(--lcars-ink);
 }

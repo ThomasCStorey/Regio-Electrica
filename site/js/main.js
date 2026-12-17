@@ -40,6 +40,7 @@ import {
   updateGspDemandLayer,
   updateInterconnectorFlows,
   updateStationData,
+  updateUserLocationOnMap,
 } from "./layers.js";
 import {
   getEuropeStationById,
@@ -78,6 +79,7 @@ import {
   renderPrimarySubDrawer,
   renderStationDrawer,
   renderStatusStrip,
+  renderUserLocationDrawer,
 } from "./panels.js";
 
 const LIVE_DATA_URL = "./data/live.json";
@@ -162,10 +164,13 @@ const state = {
   selectedBoundaryId: null,
   selectedEuropeZoneId: null,
   selectedEuropeStationId: null,
+  userLocation: null,
+  userLocationDrawerOpen: false,
   mapLoaded: false,
 };
 
 const statusStripContentEl = document.getElementById("status-strip-content");
+const locateMeBtn = document.getElementById("locate-me-btn");
 const panelEl = document.getElementById("panel");
 const panelTitleEl = document.getElementById("panel-title");
 const panelBodyEl = document.getElementById("panel-body");
@@ -266,6 +271,9 @@ function setCanvasMode(mode) {
       setPanelCollapsed(true);
     }
   }
+  if (showSchematic) {
+    syncSchematicData();
+  }
   schematic.setVisible(showSchematic);
   if (state.mapLoaded) {
     const gbVis = isGbMapVisible();
@@ -281,7 +289,6 @@ function setCanvasMode(mode) {
   canvasSchematicBtn?.classList.toggle("active", showSchematic);
   canvasSchematicBtn?.setAttribute("aria-pressed", String(showSchematic));
   if (showSchematic) {
-    syncSchematicData();
     schematic.focusSelection();
   }
 }
@@ -2340,8 +2347,10 @@ window.addEventListener("keydown", (e) => {
       state.selectedPrimarySubId != null ||
       state.selectedBoundaryId ||
       state.selectedEuropeZoneId ||
-      state.selectedEuropeStationId)
+      state.selectedEuropeStationId ||
+      state.userLocationDrawerOpen)
   ) {
+    state.userLocationDrawerOpen = false;
     selectStation(null);
     selectDsoRegion(null);
     selectGsp(null);
@@ -2351,6 +2360,329 @@ window.addEventListener("keydown", (e) => {
     selectEuropeZone(null);
     selectEuropeStation(null);
   }
+});
+
+// ==========================================================================
+// CURRENT LOCATION — TRACE YOUR LOCAL GB ELECTRICITY SUPPLY CHAIN
+// ==========================================================================
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function resolveLocalGridSupply(lat, lon, accuracy) {
+  // GB bounding check (including Scottish islands & Cornwall)
+  const inGb = lat >= 49.6 && lat <= 61.2 && lon >= -8.6 && lon <= 2.4;
+
+  let primary = null;
+  let primaryDistKm = Infinity;
+  let nearestBsp = null;
+  let nearestBspDistKm = Infinity;
+  for (const sub of state.primarySubsById.values()) {
+    if (typeof sub.lat !== "number" || typeof sub.lon !== "number") continue;
+    const d = haversineKm(lat, lon, sub.lat, sub.lon);
+    if (sub.tier === "bsp") {
+      if (d < nearestBspDistKm) {
+        nearestBspDistKm = d;
+        nearestBsp = sub;
+      }
+    } else if (d < primaryDistKm) {
+      primaryDistKm = d;
+      primary = sub;
+    }
+  }
+  if (!inGb && primaryDistKm > 80) {
+    primary = null;
+    primaryDistKm = null;
+  }
+
+  // Walk upstream from Primary -> BSP -> GSP -> ETYS Supergrid
+  let bsp = null;
+  let bspDistKm = null;
+  let gsp = null;
+  let gspDistKm = null;
+
+  if (primary) {
+    const parentId = primary.parent_bsp_id != null ? Number(primary.parent_bsp_id) : null;
+    if (parentId != null && state.primarySubsById.has(parentId)) {
+      const candidate = state.primarySubsById.get(parentId);
+      if (candidate.tier === "bsp") {
+        bsp = candidate;
+        bspDistKm = haversineKm(lat, lon, bsp.lat, bsp.lon);
+      }
+    }
+    const gspId = primary.gsp_id || bsp?.gsp_id || null;
+    if (gspId && state.gspsById.has(gspId)) {
+      gsp = state.gspsById.get(gspId);
+      gspDistKm = haversineKm(lat, lon, gsp.lat, gsp.lon);
+    }
+  } else if (inGb && nearestBsp && nearestBspDistKm <= 60) {
+    bsp = nearestBsp;
+    bspDistKm = nearestBspDistKm;
+    if (bsp.gsp_id && state.gspsById.has(bsp.gsp_id)) {
+      gsp = state.gspsById.get(bsp.gsp_id);
+      gspDistKm = haversineKm(lat, lon, gsp.lat, gsp.lon);
+    }
+  }
+
+  // Fallback: nearest GSP if primary didn't link one
+  if (!gsp && inGb) {
+    let bestD = Infinity;
+    for (const g of state.gspsById.values()) {
+      if (typeof g.lat !== "number" || typeof g.lon !== "number") continue;
+      const d = haversineKm(lat, lon, g.lat, g.lon);
+      if (d < bestD) {
+        bestD = d;
+        gsp = g;
+        gspDistKm = d;
+      }
+    }
+  }
+
+  // Resolve parent ETYS supergrid site & live incoming feeders
+  let etysSite = null;
+  if (gsp?.etys_site_id && state.etysSubsById.has(gsp.etys_site_id)) {
+    etysSite = state.etysSubsById.get(gsp.etys_site_id);
+  }
+  const upstreamFeeders = etysSite
+    ? getUpstreamFeedersForSite(etysSite, state.liveData?.corridor_flows || {})
+    : [];
+
+  // Live GSP demand
+  const gspDemandEntry = gsp ? state.liveData?.gsp_demand?.[gsp.id] : null;
+  const gspDemandMw =
+    typeof gspDemandEntry === "number"
+      ? gspDemandEntry
+      : gspDemandEntry && typeof gspDemandEntry === "object"
+        ? Number(gspDemandEntry.demand_mw ?? gspDemandEntry.mw ?? null)
+        : null;
+
+  // Resolve DSO region & live regional carbon intensity
+  const regionId =
+    primary?.dno_id ??
+    bsp?.dno_id ??
+    gsp?.dno_region_id ??
+    etysSite?.dno_region_id ??
+    null;
+  const dsoMeta = regionId != null ? getDnoRegionMetadata(regionId) : null;
+  const dsoLive =
+    regionId != null ? state.liveData?.dno_carbon?.[String(regionId)] || null : null;
+
+  // Closest active power station
+  let nearestPlant = null;
+  let nearestPlantDistKm = Infinity;
+  const activeStations = getAllDisplayStations(state.liveData).filter(
+    (s) => Math.abs(Number(s.mw || 0)) > 1.0 && typeof s.lat === "number" && typeof s.lon === "number"
+  );
+  for (const st of activeStations) {
+    const d = haversineKm(lat, lon, st.lat, st.lon);
+    if (d < nearestPlantDistKm) {
+      nearestPlantDistKm = d;
+      nearestPlant = st;
+    }
+  }
+  if (!inGb && nearestPlantDistKm > 150) {
+    nearestPlant = null;
+    nearestPlantDistKm = null;
+  }
+
+  return {
+    lat,
+    lon,
+    accuracy,
+    inGb,
+    primary,
+    primaryDistKm: Number.isFinite(primaryDistKm) ? primaryDistKm : null,
+    bsp,
+    bspDistKm,
+    gsp,
+    gspDistKm,
+    gspDemandMw: Number.isFinite(gspDemandMw) ? gspDemandMw : null,
+    etysSite,
+    upstreamFeeders,
+    dsoMeta,
+    dsoLive,
+    nearestPlant,
+    nearestPlantDistKm: Number.isFinite(nearestPlantDistKm) ? nearestPlantDistKm : null,
+    nearestNode: primary || bsp || gsp || etysSite || null,
+    nearestDistKm: primary
+      ? primaryDistKm
+      : bsp
+        ? bspDistKm
+        : gsp
+          ? gspDistKm
+          : null,
+  };
+}
+
+function openUserLocationDrawer(trace, { fly = true } = {}) {
+  if (!trace) return;
+  dismissMapHoverPopup();
+  state.selectedStationId = null;
+  state.selectedDsoRegionId = null;
+  state.selectedGspId = null;
+  state.selectedEtysSubId = null;
+  state.selectedPrimarySubId = null;
+  state.selectedBoundaryId = null;
+  state.userLocationDrawerOpen = true;
+  setSelectedStationOnMap(map, null);
+  setSelectedDsoRegionOnMap(map, null);
+  setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
+  setSelectedPrimarySubOnMap(map, null);
+  setSelectedBoundaryOnMap(map, null);
+  setNodeFlowIsolation(map, null);
+
+  if (window.matchMedia("(max-width: 780px)").matches && !panelEl.classList.contains("collapsed")) {
+    setPanelCollapsed(true);
+  }
+
+  updateUserLocationOnMap(map, trace);
+  locateMeBtn?.classList.remove("locating");
+  locateMeBtn?.classList.add("active");
+
+  if (fly && state.mapLoaded) {
+    map.flyTo({
+      center: [trace.lon, trace.lat],
+      zoom: trace.inGb ? Math.max(map.getZoom(), 11.2) : 6.0,
+      offset: getMapSafeOffset(true),
+      duration: 850,
+    });
+  }
+
+  renderUserLocationDrawer(drawerEl, drawerContentEl, trace, {
+    onClose: () => {
+      state.userLocationDrawerOpen = false;
+      closeStationDrawer(drawerEl);
+    },
+    onSelectPrimarySub: (subId) => {
+      state.userLocationDrawerOpen = false;
+      selectPrimarySub(subId);
+    },
+    onSelectGsp: (gspId) => {
+      state.userLocationDrawerOpen = false;
+      selectGsp(gspId);
+    },
+    onSelectEtysSub: (siteId) => {
+      state.userLocationDrawerOpen = false;
+      selectEtysSub(siteId);
+    },
+    onSelectDsoRegion: (regionId) => {
+      state.userLocationDrawerOpen = false;
+      selectDsoRegion(regionId);
+    },
+    onSelectStation: (stationId) => {
+      state.userLocationDrawerOpen = false;
+      flyToAndSelectStation(stationId);
+    },
+    onSpotlightLocal: () => {
+      state.userLocationDrawerOpen = false;
+      if (trace.primary) {
+        selectPrimarySub(trace.primary.id);
+      } else if (trace.bsp) {
+        selectPrimarySub(trace.bsp.id);
+      } else if (trace.gsp) {
+        selectGsp(trace.gsp.id);
+      } else if (trace.etysSite) {
+        selectEtysSub(trace.etysSite.site_id);
+      }
+    },
+    onOpenSchematicLocal: () => {
+      state.userLocationDrawerOpen = false;
+      if (trace.primary) {
+        selectPrimarySub(trace.primary.id, { skipEnsureVisible: true });
+      } else if (trace.bsp) {
+        selectPrimarySub(trace.bsp.id, { skipEnsureVisible: true });
+      } else if (trace.gsp) {
+        selectGsp(trace.gsp.id, { skipEnsureVisible: true });
+      } else if (trace.etysSite) {
+        selectEtysSub(trace.etysSite.site_id, { skipEnsureVisible: true });
+      }
+      openNodeInSchematic();
+    },
+    onRefreshLocation: () => requestUserLocation(),
+    onClearLocation: () => {
+      state.userLocation = null;
+      state.userLocationDrawerOpen = false;
+      updateUserLocationOnMap(map, null);
+      locateMeBtn?.classList.remove("active", "locating");
+      closeStationDrawer(drawerEl);
+    },
+  });
+}
+
+async function handleUserLocationFix(lat, lon, accuracy = 50) {
+  if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    locateMeBtn?.classList.remove("locating");
+    return;
+  }
+  if (state.viewMode !== "gb") setViewMode("gb");
+  if (schematic.isVisible()) setCanvasMode("map");
+  if (staticAssetsPromise) {
+    try {
+      await staticAssetsPromise;
+    } catch {
+      // proceed with whatever static assets loaded
+    }
+  }
+  const trace = resolveLocalGridSupply(lat, lon, accuracy);
+  state.userLocation = trace;
+  openUserLocationDrawer(trace, { fly: true });
+}
+
+function handleUserLocationError(msg) {
+  locateMeBtn?.classList.remove("locating");
+  if (updatedLabelEl) {
+    updatedLabelEl.textContent = msg || "Location unavailable";
+  }
+}
+
+window.__regioOnNativeLocation = (lat, lon, accuracy) => {
+  handleUserLocationFix(Number(lat), Number(lon), Number(accuracy));
+};
+
+window.__regioOnNativeLocationError = (msg) => {
+  handleUserLocationError(String(msg || "Location unavailable"));
+};
+
+function requestUserLocation() {
+  locateMeBtn?.classList.add("locating");
+  if (window.AndroidBridge?.requestCurrentLocation) {
+    try {
+      window.AndroidBridge.requestCurrentLocation();
+      return;
+    } catch {
+      // fall through to browser Geolocation API
+    }
+  }
+  if (!navigator.geolocation) {
+    handleUserLocationError("Geolocation not supported by this browser");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      handleUserLocationFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+    },
+    (err) => {
+      handleUserLocationError(err?.message || "Location permission denied");
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+  );
+}
+
+locateMeBtn?.addEventListener("click", () => {
+  if (state.userLocation && !state.userLocationDrawerOpen) {
+    // Re-open & re-center on existing fix, and refresh in background
+    openUserLocationDrawer(state.userLocation, { fly: true });
+  }
+  requestUserLocation();
 });
 
 staticAssetsPromise = loadStaticAssets();

@@ -75,8 +75,8 @@ const THEME_PALETTES = {
   ftl: {
     bg: "#08101a",
     bandTint: "rgba(74, 216, 255, 0.032)",
-    grid: "rgba(74, 216, 255, 0.055)",
-    gridMajor: "rgba(74, 216, 255, 0.14)",
+    grid: "rgba(74, 216, 255, 0.085)",
+    gridMajor: "rgba(74, 216, 255, 0.19)",
     text: "#e8f4ff",
     textMuted: "#7fa4c4",
     kv400: "#4ad8ff",
@@ -101,8 +101,8 @@ const THEME_PALETTES = {
   lcars: {
     bg: "#040508",
     bandTint: "rgba(242, 166, 90, 0.03)",
-    grid: "rgba(242, 166, 90, 0.055)",
-    gridMajor: "rgba(143, 168, 232, 0.14)",
+    grid: "rgba(242, 166, 90, 0.085)",
+    gridMajor: "rgba(143, 168, 232, 0.18)",
     text: "#f6efe2",
     textMuted: "#b6abc9",
     kv400: "#7ec8e3",
@@ -127,8 +127,8 @@ const THEME_PALETTES = {
   standard: {
     bg: "#0b0f17",
     bandTint: "rgba(148, 163, 184, 0.025)",
-    grid: "rgba(148, 163, 184, 0.05)",
-    gridMajor: "rgba(148, 163, 184, 0.11)",
+    grid: "rgba(148, 163, 184, 0.075)",
+    gridMajor: "rgba(148, 163, 184, 0.16)",
     text: "#f1f5f9",
     textMuted: "#94a3b8",
     kv400: "#38bdf8",
@@ -449,7 +449,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
       : (panelCollapsed ? 18 : 386) + (st.layoutMode === "hierarchy" ? 136 : 0);
     const padRight = isMobile ? 10 : 36;
     const padTop = isMobile ? (panelCollapsed ? 102 : Math.round(st.height * 0.44)) : 64;
-    const padBottom = isMobile ? 124 : 104;
+    const padBottom = isMobile ? 158 : 104;
     return {
       padLeft,
       padRight,
@@ -1106,10 +1106,15 @@ export function createSchematicController(containerEl, callbacks = {}) {
       }
     }
     if (!st.selection) {
+      const compact = window.innerWidth <= 780;
       breadcrumbEl.textContent =
         st.layoutMode === "hierarchy"
-          ? "Voltage Hierarchy (33 kV → 400 kV → Gen) · 3 TOs · 14 DSOs · Click any node or DSO header"
-          : "GB Beck/Metro Geo Schematic · Grid-Snapped 0°/45°/90° · Click any node to trace";
+          ? compact
+            ? "Voltage Hierarchy · 33 kV → 400 kV → Gen"
+            : "Voltage Hierarchy (33 kV → 400 kV → Gen) · 3 TOs · 14 DSOs · Click any node or DSO header"
+          : compact
+            ? "GB Geo Schematic · 0°/45°/90° · Tap any node"
+            : "GB Beck/Metro Geo Schematic · Grid-Snapped 0°/45°/90° · Click any node to trace";
       return;
     }
     breadcrumbEl.textContent = st.selection.chainText || st.selection.label || "Selected node";
@@ -1353,30 +1358,50 @@ export function createSchematicController(containerEl, callbacks = {}) {
     ctx.save();
     ctx.scale(st.dpr, st.dpr);
 
-    // 1. Background & Grid / Hierarchy Bands
+    // 1. Background & Blueprint Grid / Hierarchy Bands
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, w, h);
 
-    if (isHier) {
-      drawHierarchyBackdrop(pal, w, h);
-    } else {
-      // Draw exact schematic grid matching GEO_GRID multiples
-      const stepWorld = st.zoom < 0.45 ? GEO_GRID * 4 : st.zoom < 1.0 ? GEO_GRID * 2 : GEO_GRID;
-      const gridPx = stepWorld * st.zoom;
-      const offX = ((-st.camX * st.zoom + w * 0.5) % gridPx + gridPx) % gridPx;
-      const offY = ((-st.camY * st.zoom + h * 0.5) % gridPx + gridPx) % gridPx;
+    // Draw crisp engineering blueprint grid (minor + major lines) in both Geo and Hierarchy views
+    const stepWorld = st.zoom < 0.45 ? GEO_GRID * 4 : st.zoom < 1.0 ? GEO_GRID * 2 : GEO_GRID;
+    const gridPx = Math.max(12, stepWorld * st.zoom);
+    const majorPx = gridPx * 4;
+    const offX = ((-st.camX * st.zoom + w * 0.5) % gridPx + gridPx) % gridPx;
+    const offY = ((-st.camY * st.zoom + h * 0.5) % gridPx + gridPx) % gridPx;
+    ctx.beginPath();
+    ctx.strokeStyle = pal.grid;
+    ctx.globalAlpha = isHier ? 0.55 : 1;
+    ctx.lineWidth = 1;
+    for (let x = offX; x < w; x += gridPx) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    for (let y = offY; y < h; y += gridPx) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
+    ctx.stroke();
+
+    if (!isHier) {
+      const majOffX = ((-st.camX * st.zoom + w * 0.5) % majorPx + majorPx) % majorPx;
+      const majOffY = ((-st.camY * st.zoom + h * 0.5) % majorPx + majorPx) % majorPx;
       ctx.beginPath();
-      ctx.strokeStyle = pal.grid;
+      ctx.strokeStyle = pal.gridMajor;
       ctx.lineWidth = 1;
-      for (let x = offX; x < w; x += gridPx) {
+      for (let x = majOffX; x < w; x += majorPx) {
         ctx.moveTo(x, 0);
         ctx.lineTo(x, h);
       }
-      for (let y = offY; y < h; y += gridPx) {
+      for (let y = majOffY; y < h; y += majorPx) {
         ctx.moveTo(0, y);
         ctx.lineTo(w, y);
       }
       ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    if (isHier) {
+      drawHierarchyBackdrop(pal, w, h);
     }
 
     // Active selection / DNO highlighting state
@@ -2547,6 +2572,13 @@ export function createSchematicController(containerEl, callbacks = {}) {
     setData({ etysSites, flowModel, gspsList, staticStations, spursGeoJson, primarySubsData, liveData }) {
       if (!st.layoutBuilt && etysSites?.length) {
         buildLayout(etysSites, flowModel, gspsList, staticStations, spursGeoJson, primarySubsData);
+        if (st.visible) {
+          resize();
+          if (st.layoutMode === "hierarchy") buildHierarchyCoordinates();
+          if (st.selection) focusCurrentSelection();
+          else fitWholeNetwork(false);
+          updateBreadcrumb();
+        }
       } else if (st.layoutBuilt) {
         let needsHier = false;
         if (!st.stationsBuilt && staticStations?.stations) {

@@ -3047,3 +3047,262 @@ export function renderBoundaryDrawer(
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
 }
+
+export function renderUserLocationDrawer(
+  drawerEl,
+  drawerContentEl,
+  trace,
+  {
+    onClose,
+    onSelectPrimarySub,
+    onSelectGsp,
+    onSelectEtysSub,
+    onSelectDsoRegion,
+    onSelectStation,
+    onSpotlightLocal,
+    onOpenSchematicLocal,
+    onRefreshLocation,
+    onClearLocation,
+  }
+) {
+  if (!trace) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const {
+    lat,
+    lon,
+    accuracy,
+    inGb,
+    primary,
+    primaryDistKm,
+    bsp,
+    bspDistKm,
+    gsp,
+    gspDistKm,
+    gspDemandMw,
+    etysSite,
+    upstreamFeeders = [],
+    dsoMeta,
+    dsoLive,
+    nearestPlant,
+    nearestPlantDistKm,
+  } = trace;
+
+  const carbonNum = dsoLive?.forecast ?? dsoLive?.intensity ?? null;
+  const carbonVal = carbonNum != null ? `${Math.round(Number(carbonNum))} g` : "—";
+  const carbonIdx = dsoLive?.index ? String(dsoLive.index).toUpperCase() : "gCO₂/kWh";
+  const dsoName = dsoLive?.shortname || dsoMeta?.shortname || dsoMeta?.short_name || (inGb ? "GB DSO" : "Outside GB");
+  const dsoEstDem = dsoLive?.est_total_demand_mw ?? dsoLive?.demand_mw ?? null;
+  const dsoDemandTxt =
+    dsoEstDem != null && Number(dsoEstDem) > 0
+      ? `${(Number(dsoEstDem) / 1000).toFixed(2)} GW load`
+      : dsoMeta?.dnoregion || dsoLive?.dnoregion || "Distribution region";
+
+  const primaryTitle = primary ? primary.name : gsp ? gsp.name : "—";
+  const primaryDistTxt =
+    primary && primaryDistKm != null
+      ? `${primaryDistKm.toFixed(1)} km`
+      : gsp && gspDistKm != null
+        ? `${gspDistKm.toFixed(1)} km`
+        : "—";
+  const primarySubTxt = primary
+    ? `${primary.kv || 33} kV · ${primary.name}`
+    : gsp
+      ? `GSP · ${gsp.name}`
+      : "No nearby GB node";
+
+  const plantTitle = nearestPlant ? `${Math.round(nearestPlant.mw)} MW` : "—";
+  const plantSub = nearestPlant
+    ? `${nearestPlant.name} (${nearestPlantDistKm.toFixed(1)} km)`
+    : "No active plant";
+
+  const chainRows = [];
+  if (primary) {
+    chainRows.push(`
+      <div class="fuel-row clickable" data-loc-primary="${escapeHtml(primary.id)}">
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:#38bdf8;"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(primary.name)}</span>
+            <span class="etys-ckt-tag">${escapeHtml(String(primary.kv || 33))}kV Primary</span>
+          </div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw">${primaryDistKm.toFixed(1)} km</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+  if (bsp) {
+    chainRows.push(`
+      <div class="fuel-row clickable" data-loc-primary="${escapeHtml(bsp.id)}">
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:#2dd4bf;"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↑ ${escapeHtml(bsp.name)}</span>
+            <span class="etys-ckt-tag">${escapeHtml(String(bsp.kv || 132))}kV BSP</span>
+          </div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw">${bspDistKm != null ? `${bspDistKm.toFixed(1)} km` : "Parent"}</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+  if (gsp) {
+    chainRows.push(`
+      <div class="fuel-row clickable" data-loc-gsp="${escapeHtml(gsp.id)}">
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:#e879f9;"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↑ ${escapeHtml(gsp.name)}</span>
+            <span class="etys-ckt-tag">GSP</span>
+          </div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw">${gspDemandMw != null ? `~${Math.round(gspDemandMw)} MW` : `${gspDistKm.toFixed(1)} km`}</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+  if (etysSite && (!gsp || etysSite.site_id !== gsp.etys_site_id)) {
+    chainRows.push(`
+      <div class="fuel-row clickable" data-loc-etys="${escapeHtml(etysSite.site_id)}">
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:#38bdf8;"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↑ ${escapeHtml(etysSite.name)}</span>
+            <span class="etys-ckt-tag">${escapeHtml(String(etysSite.max_kv || 400))}kV ETYS</span>
+          </div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw">${escapeHtml(etysSite.site_id)}</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+  for (const f of upstreamFeeders.slice(0, 3)) {
+    chainRows.push(`
+      <div class="fuel-row clickable" data-loc-etys="${escapeHtml(f.peer_site_id)}">
+        <div class="fuel-row-top">
+          <div class="fuel-name" style="min-width:0;">
+            <span class="fuel-swatch" style="background:#22c55e;"></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⬅ ${escapeHtml(f.peer_name)}</span>
+            <span class="etys-ckt-tag">${escapeHtml(String(f.voltage_kv || 400))}kV Feeder</span>
+          </div>
+          <div class="fuel-metrics">
+            <span class="fuel-mw" style="color:#34d399;">+${Math.round(f.absMw ?? f.mw ?? 0)} MW</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  const accText = accuracy != null ? `±${Math.round(accuracy)}m` : "GPS";
+  const spotAvailable = Boolean(primary || bsp || gsp || etysSite);
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">Your Location</h2>
+        <div class="drawer-tags">
+          <span class="pill ${inGb ? "generating" : "neutral"}">${inGb ? "GB Grid Connected" : "Outside GB Footprint"}</span>
+          <span class="pill">${escapeHtml(accText)}</span>
+          ${dsoMeta?.region_id ? `<span class="pill clickable" id="loc-dso-pill" title="Inspect DSO region">${escapeHtml(dsoName)}</span>` : ""}
+        </div>
+      </div>
+      <div class="drawer-header-actions">
+        ${
+          spotAvailable
+            ? `<button type="button" class="spotlight-toggle-btn active" id="loc-spotlight-btn" title="Spotlight your local feeder">● Spotlight</button>`
+            : ""
+        }
+        <button type="button" class="icon-btn" id="drawer-close-btn" title="Close location inspector" aria-label="Close location inspector">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Local Carbon</span>
+          <span class="kpi-value">${escapeHtml(carbonVal)}</span>
+          <span class="kpi-sub">${escapeHtml(carbonIdx)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Your DSO</span>
+          <span class="kpi-value" style="font-size:0.95rem;">${escapeHtml(dsoName)}</span>
+          <span class="kpi-sub">${escapeHtml(dsoDemandTxt)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Nearest Primary</span>
+          <span class="kpi-value">${escapeHtml(primaryDistTxt)}</span>
+          <span class="kpi-sub" title="${escapeHtml(primaryTitle)}">${escapeHtml(primarySubTxt)}</span>
+        </div>
+        <div class="kpi-card ${nearestPlant ? "clickable" : ""}" ${nearestPlant ? `id="loc-nearest-plant-card"` : ""}>
+          <span class="kpi-label">Closest Plant</span>
+          <span class="kpi-value">${escapeHtml(plantTitle)}</span>
+          <span class="kpi-sub">${escapeHtml(plantSub)}</span>
+        </div>
+      </div>
+
+      ${
+        chainRows.length
+          ? `
+        <section aria-label="Upstream electrical supply chain">
+          <div class="section-header">
+            <span>⚡ Your Upstream Supply Chain</span>
+            <span class="badge upstream">${chainRows.length} tiers</span>
+          </div>
+          <div class="fuel-list">${chainRows.join("")}</div>
+        </section>
+      `
+          : `
+        <div class="status-box">
+          Your GPS coordinates (${lat.toFixed(4)}°, ${lon.toFixed(4)}°) are outside Great Britain's transmission footprint. Tap a GB region or substation on the map to explore live flows.
+        </div>
+      `
+      }
+
+      <div class="loc-action-row">
+        ${spotAvailable ? `<button type="button" class="loc-action-btn primary" id="loc-schematic-btn">Trace in Schematic</button>` : ""}
+        <button type="button" class="loc-action-btn" id="loc-refresh-btn">Refresh GPS</button>
+        <button type="button" class="loc-action-btn" id="loc-clear-btn">Clear Pin</button>
+      </div>
+
+      <div class="drawer-coords">
+        GPS fix: ${lat.toFixed(5)}°N, ${Math.abs(lon).toFixed(5)}°${lon >= 0 ? "E" : "W"} (${escapeHtml(accText)}) · Location stays strictly on-device.
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => onClose?.());
+  drawerContentEl.querySelector("#loc-spotlight-btn")?.addEventListener("click", () => onSpotlightLocal?.());
+  drawerContentEl.querySelector("#loc-schematic-btn")?.addEventListener("click", () => onOpenSchematicLocal?.());
+  drawerContentEl.querySelector("#loc-refresh-btn")?.addEventListener("click", () => onRefreshLocation?.());
+  drawerContentEl.querySelector("#loc-clear-btn")?.addEventListener("click", () => onClearLocation?.());
+  drawerContentEl.querySelector("#loc-dso-pill")?.addEventListener("click", () => {
+    if (dsoMeta?.region_id) onSelectDsoRegion?.(dsoMeta.region_id);
+  });
+  drawerContentEl.querySelector("#loc-nearest-plant-card")?.addEventListener("click", () => {
+    if (nearestPlant?.id) onSelectStation?.(nearestPlant.id);
+  });
+  drawerContentEl.querySelectorAll("[data-loc-primary]").forEach((el) => {
+    el.addEventListener("click", () => onSelectPrimarySub?.(Number(el.dataset.locPrimary)));
+  });
+  drawerContentEl.querySelectorAll("[data-loc-gsp]").forEach((el) => {
+    el.addEventListener("click", () => onSelectGsp?.(el.dataset.locGsp));
+  });
+  drawerContentEl.querySelectorAll("[data-loc-etys]").forEach((el) => {
+    el.addEventListener("click", () => onSelectEtysSub?.(el.dataset.locEtys));
+  });
+
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}

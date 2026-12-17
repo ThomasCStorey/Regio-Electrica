@@ -4917,3 +4917,109 @@ export function setSelectedStationOnMap(map, stationId) {
   if (!layersInitialized) return;
   map.setFilter(LAYER_SELECTED, ["==", ["get", "id"], stationId || ""]);
 }
+
+const USER_LOC_SOURCE = "user-location-live";
+const LAYER_USER_LOC_FEEDER_GLOW = "user-loc-feeder-glow";
+const LAYER_USER_LOC_FEEDER = "user-loc-feeder-line";
+const LAYER_USER_LOC_HALO = "user-loc-halo";
+const LAYER_USER_LOC_DOT = "user-loc-dot";
+
+/**
+ * Displays or clears the user's live GPS location marker and dashed local supply line
+ * connecting their position to their nearest 33/66 kV Primary Substation (or GSP).
+ */
+export function updateUserLocationOnMap(map, loc) {
+  if (!map || !layersInitialized) return;
+
+  if (!map.getSource(USER_LOC_SOURCE)) {
+    map.addSource(USER_LOC_SOURCE, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    map.addLayer({
+      id: LAYER_USER_LOC_FEEDER_GLOW,
+      type: "line",
+      source: USER_LOC_SOURCE,
+      filter: ["==", ["get", "kind"], "feeder"],
+      paint: {
+        "line-color": "#38bdf8",
+        "line-width": 7,
+        "line-opacity": 0.24,
+        "line-blur": 3,
+      },
+    });
+    map.addLayer({
+      id: LAYER_USER_LOC_FEEDER,
+      type: "line",
+      source: USER_LOC_SOURCE,
+      filter: ["==", ["get", "kind"], "feeder"],
+      paint: {
+        "line-color": "#38bdf8",
+        "line-width": 2.4,
+        "line-dasharray": [2.2, 2.2],
+        "line-opacity": 0.92,
+      },
+    });
+    map.addLayer({
+      id: LAYER_USER_LOC_HALO,
+      type: "circle",
+      source: USER_LOC_SOURCE,
+      filter: ["==", ["get", "kind"], "pin"],
+      paint: {
+        "circle-radius": 18,
+        "circle-color": "#38bdf8",
+        "circle-opacity": 0.22,
+        "circle-stroke-width": 1.6,
+        "circle-stroke-color": "#38bdf8",
+        "circle-stroke-opacity": 0.65,
+      },
+    });
+    map.addLayer({
+      id: LAYER_USER_LOC_DOT,
+      type: "circle",
+      source: USER_LOC_SOURCE,
+      filter: ["==", ["get", "kind"], "pin"],
+      paint: {
+        "circle-radius": 7,
+        "circle-color": "#38bdf8",
+        "circle-stroke-width": 2.6,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+  }
+
+  const src = map.getSource(USER_LOC_SOURCE);
+  if (!src) return;
+
+  if (!loc || typeof loc.lat !== "number" || typeof loc.lon !== "number") {
+    src.setData({ type: "FeatureCollection", features: [] });
+    return;
+  }
+
+  const features = [
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [loc.lon, loc.lat] },
+      properties: { kind: "pin", accuracy: Number(loc.accuracy || 50) },
+    },
+  ];
+  if (
+    loc.nearestNode &&
+    typeof loc.nearestNode.lon === "number" &&
+    typeof loc.nearestNode.lat === "number" &&
+    (loc.nearestDistKm == null || loc.nearestDistKm <= 60)
+  ) {
+    features.push({
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [loc.nearestNode.lon, loc.nearestNode.lat],
+          [loc.lon, loc.lat],
+        ],
+      },
+      properties: { kind: "feeder" },
+    });
+  }
+  src.setData({ type: "FeatureCollection", features });
+}

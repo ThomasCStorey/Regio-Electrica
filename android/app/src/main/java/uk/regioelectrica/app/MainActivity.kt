@@ -1,11 +1,19 @@
 package uk.regioelectrica.app
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.webkit.ConsoleMessage
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -14,15 +22,42 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var pendingNativeLocationRequest = false
+    private var activeLocationCancel: CancellationSignal? = null
+
+    private val locationPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        pendingGeoCallback?.let { cb ->
+            cb.invoke(pendingGeoOrigin, granted, false)
+            pendingGeoCallback = null
+            pendingGeoOrigin = null
+        }
+        if (pendingNativeLocationRequest) {
+            pendingNativeLocationRequest = false
+            if (granted) {
+                fetchNativeLocation()
+            } else {
+                dispatchLocationError("Location permission denied")
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +96,7 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
             displayZoomControls = false
             mediaPlaybackRequiresUserGesture = false
+            setGeolocationEnabled(true)
         }
 
         webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
@@ -94,6 +130,25 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                 return super.onConsoleMessage(consoleMessage)
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?,
+            ) {
+                if (origin == null || callback == null) return
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    pendingGeoOrigin = origin
+                    pendingGeoCallback = callback
+                    locationPermLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
+                    )
+                }
             }
         }
 
@@ -155,9 +210,126 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activeLocationCancel?.cancel()
         webView.removeJavascriptInterface("AndroidBridge")
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchNativeLocation() {
+        if (!hasLocationPermission()) {
+            dispatchLocationError("Location permission not granted")
+            return
+        }
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            dispatchLocationError("Location service unavailable")
+            return
+        }
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }.filter { p ->
+            try {
+                lm.allProviders.contains(p)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        // Grab freshest cached fix immediately if recent (< 5 min) or as fallback
+        var bestCached: Location? = null
+        for (p in providers) {
+            val loc = try {
+                lm.getLastKnownLocation(p)
+            } catch (_: Exception) {
+                null
+            }
+            if (loc != null && (bestCached == null || loc.time > bestCached.time)) {
+                bestCached = loc
+            }
+        }
+        if (bestCached != null && System.currentTimeMillis() - bestCached.time < 60_000L) {
+            dispatchLocationFix(bestCached)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val activeProviders = providers.filter { p ->
+                p != LocationManager.PASSIVE_PROVIDER && try {
+                    lm.isProviderEnabled(p)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (activeProviders.isNotEmpty()) {
+                activeLocationCancel?.cancel()
+                val signal = CancellationSignal()
+                activeLocationCancel = signal
+                val delivered = java.util.concurrent.atomic.AtomicBoolean(false)
+                val deliverOnce = { loc: Location? ->
+                    if (loc != null && delivered.compareAndSet(false, true)) {
+                        signal.cancel()
+                        dispatchLocationFix(loc)
+                    }
+                }
+                // Race GPS + Fused/Network simultaneously so outdoor GPS and indoor fixes both resolve fast
+                for (prov in activeProviders.take(2)) {
+                    try {
+                        lm.getCurrentLocation(prov, signal, mainExecutor) { loc ->
+                            deliverOnce(loc)
+                        }
+                    } catch (_: Exception) {
+                        // ignore provider failure
+                    }
+                }
+                // 4.5s timeout fallback to cached fix or clean error
+                webView.postDelayed({
+                    if (delivered.compareAndSet(false, true)) {
+                        signal.cancel()
+                        if (bestCached != null) {
+                            dispatchLocationFix(bestCached)
+                        } else {
+                            dispatchLocationError("Unable to acquire GPS fix")
+                        }
+                    }
+                }, 4500L)
+                return
+            }
+        }
+
+        if (bestCached != null) {
+            dispatchLocationFix(bestCached)
+        } else {
+            dispatchLocationError("Enable device Location to trace your local grid supply")
+        }
+    }
+
+    private fun dispatchLocationFix(loc: Location) {
+        val acc = if (loc.hasAccuracy()) loc.accuracy.toDouble() else 50.0
+        val js = "window.__regioOnNativeLocation && window.__regioOnNativeLocation(${loc.latitude}, ${loc.longitude}, $acc);"
+        runOnUiThread {
+            webView.evaluateJavascript(js, null)
+        }
+    }
+
+    private fun dispatchLocationError(message: String) {
+        val quoted = JSONObject.quote(message)
+        val js = "window.__regioOnNativeLocationError && window.__regioOnNativeLocationError($quoted);"
+        runOnUiThread {
+            webView.evaluateJavascript(js, null)
+        }
     }
 
     inner class AndroidBridge {
@@ -182,6 +354,23 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getCachedLiveJson(): String {
             return GridTelemetryStore.loadCachedLiveJson(applicationContext) ?: ""
+        }
+
+        @JavascriptInterface
+        fun requestCurrentLocation() {
+            runOnUiThread {
+                if (hasLocationPermission()) {
+                    fetchNativeLocation()
+                } else {
+                    pendingNativeLocationRequest = true
+                    locationPermLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
+                    )
+                }
+            }
         }
     }
 }
