@@ -9,7 +9,6 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -24,7 +23,17 @@ object GridApiClient {
     private const val CARBON_URL = "https://api.carbonintensity.org.uk/intensity"
     private const val NESO_CKAN_BASE = "https://api.neso.energy/api/3/action"
     private const val NESO_EMBEDDED_RESOURCE_ID = "db6c038f-98af-4570-ab60-24d71ebd0ae5"
+    private const val NESO_CONSTRAINTS_RESOURCE_ID = "38a18ec1-9e40-465d-93fb-301e80fd1352"
     private val LONDON_TZ = ZoneId.of("Europe/London")
+    private val LOCAL_TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+
+    private val NESO_BOUNDARY_GROUPS = mapOf(
+        "SCOTEX" to "B6",
+        "SSHARN" to "B4",
+        "FLOWSTH" to "B7a",
+        "SEIMP" to "EC5",
+        "SHETL" to "B2",
+    )
 
     private val FUEL_COLORS = mapOf(
         "WIND" to "#22c55e",
@@ -62,20 +71,22 @@ object GridApiClient {
         }
     }
 
-    private fun currentSettlement(nowUtc: Instant): Pair<String, Int> {
+    private fun currentSettlement(nowUtc: Instant): Triple<String, Int, String> {
         val local = nowUtc.atZone(LONDON_TZ)
         val dateStr = local.toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val midnightUtc = local.toLocalDate().atStartOfDay(LONDON_TZ).toInstant()
         val minsSinceMidnight = ChronoUnit.MINUTES.between(midnightUtc, nowUtc).toInt()
-        val sp = (minsSinceMidnight / 30) + 1
-        return dateStr to sp.coerceIn(1, 50)
+        val sp = ((minsSinceMidnight / 30) + 1).coerceIn(1, 50)
+        val spStartUtc = midnightUtc.plus(((sp - 1) * 30).toLong(), ChronoUnit.MINUTES)
+        val localTs = LOCAL_TS_FMT.format(spStartUtc.atZone(LONDON_TZ))
+        return Triple(dateStr, sp, localTs)
     }
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
     fun fetchLiveTelemetry(previous: GridTelemetry? = null): GridTelemetry? {
         val nowUtc = Instant.now()
-        val (settlementDate, settlementPeriod) = currentSettlement(nowUtc)
+        val (settlementDate, settlementPeriod, localSpTs) = currentSettlement(nowUtc)
         val toIso = nowUtc.truncatedTo(ChronoUnit.SECONDS).toString()
         val frm20m = nowUtc.minus(20, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
         val frm15m = nowUtc.minus(15, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
@@ -97,13 +108,19 @@ object GridApiClient {
         // 3. Carbon Intensity API (national)
         val carbonRaw = httpGet(CARBON_URL)
 
-        // 4. NESO embedded solar forecast for today's settlement period
+        // 4. NESO embedded solar forecast + constraint boundaries (B2, B4, B6, B7a, EC5)
         val embeddedSql =
             """SELECT "SETTLEMENT_DATE","SETTLEMENT_PERIOD","EMBEDDED_SOLAR_FORECAST" """ +
                 """FROM "$NESO_EMBEDDED_RESOURCE_ID" """ +
                 """WHERE "SETTLEMENT_DATE" >= '$settlementDate' """ +
                 """ORDER BY "SETTLEMENT_DATE" ASC, "SETTLEMENT_PERIOD" ASC LIMIT 96"""
         val embeddedRaw = httpGet("$NESO_CKAN_BASE/datastore_search_sql?sql=${enc(embeddedSql)}")
+
+        val groupsSql = NESO_BOUNDARY_GROUPS.keys.joinToString(",") { "'$it'" }
+        val boundSql =
+            """SELECT "Constraint Group","Limit_MW","Flow_MW" FROM "$NESO_CONSTRAINTS_RESOURCE_ID" """ +
+                """WHERE "Date_ Time GMT_BST" = '$localSpTs' AND "Constraint Group" IN ($groupsSql)"""
+        val boundRaw = httpGet("$NESO_CKAN_BASE/datastore_search_sql?sql=${enc(boundSql)}")
 
         // Parse signed FUELINST overrides (preserves negative interconnector exports & PS pumping)
         val signedOverrides = mutableMapOf<String, Pair<String, Double>>()
@@ -162,8 +179,37 @@ object GridApiClient {
             }
         }
 
-        // Parse fuel mix
+        // Parse NESO boundaries
+        val boundaries = (previous?.boundaries ?: emptyMap()).toMutableMap()
+        if (boundRaw != null) {
+            try {
+                val records = JSONObject(boundRaw).optJSONObject("result")?.optJSONArray("records")
+                if (records != null) {
+                    for (i in 0 until records.length()) {
+                        val r = records.optJSONObject(i) ?: continue
+                        val grp = r.optString("Constraint Group", "").trim()
+                        val bid = NESO_BOUNDARY_GROUPS[grp] ?: continue
+                        val fl = r.optDouble("Flow_MW", Double.NaN)
+                        val lim = r.optDouble("Limit_MW", Double.NaN)
+                        if (fl.isNaN() || lim.isNaN() || lim <= 0.0) continue
+                        val rawPct = (abs(fl) / lim) * 100.0
+                        boundaries[bid] = BoundaryState(
+                            id = bid,
+                            flowMw = fl,
+                            limitMw = lim,
+                            utilPct = rawPct.coerceAtMost(100.0),
+                            isOverLimit = abs(fl) > lim + 0.5,
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+
+        // Parse fuel mix + individual interconnectors
         val genSlices = mutableListOf<FuelSlice>()
+        val icFlows = mutableListOf<InterconnectorFlow>()
         var totalGenMw = 0.0
         var netIcMw = 0.0
         var renewMw = 0.0
@@ -173,8 +219,6 @@ object GridApiClient {
         if (outturnRaw != null) {
             try {
                 val arr = parseJsonArrayFlexible(outturnRaw)
-                // Elexon /generation/outturn/current returns a flat array of
-                // { fuelType, currentUsage, halfHourUsage, twentyFourHourUsage }.
                 val dataArr = if (arr.length() > 0 && arr.optJSONObject(0)?.has("data") == true) {
                     arr.optJSONObject(arr.length() - 1)?.optJSONArray("data")
                 } else {
@@ -196,6 +240,7 @@ object GridApiClient {
                         val mw = signedOverrides[ft]?.second ?: rawMw
                         if (ft.startsWith("INT")) {
                             netIcMw += mw
+                            icFlows.add(InterconnectorFlow(ft, mw))
                         } else {
                             if (mw > 0.5) {
                                 totalGenMw += mw
@@ -298,6 +343,7 @@ object GridApiClient {
         val finalGenMw = if (parsedOutturn) totalGenMw else (previous?.totalGenerationMw ?: 0.0)
         val finalNetIc = if (parsedOutturn) netIcMw else (previous?.netInterconnectorMw ?: 0.0)
         val finalSlices = if (parsedOutturn) genSlices.sortedByDescending { it.mw } else (previous?.generation ?: emptyList())
+        val finalIcs = if (parsedOutturn) icFlows else (previous?.interconnectors ?: emptyList())
         val denom = if (finalGenMw > 10.0) finalGenMw else 1.0
         val finalRenewPct = if (parsedOutturn) (renewMw / denom) * 100.0 else previous?.renewablePct
         val finalLowCarbonPct = if (parsedOutturn) (lowCarbonMw / denom) * 100.0 else previous?.lowCarbonPct
@@ -314,6 +360,9 @@ object GridApiClient {
             carbonIndex = carbonIdx,
             imbalancePriceGbpMwh = priceGbp,
             generation = finalSlices,
+            interconnectors = finalIcs,
+            boundaries = boundaries,
+            topStations = previous?.topStations ?: emptyList(),
         )
     }
 

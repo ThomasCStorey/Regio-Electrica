@@ -196,6 +196,11 @@ body {
   gap: 12px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--panel-border);
+  flex-shrink: 0;
+}
+
+.overlay-panel.collapsed .panel-header {
+  border-bottom-color: transparent;
 }
 
 .title-group {
@@ -447,6 +452,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 22px;
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1007,9 +1013,12 @@ body {
 .spotlight-toggle-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  height: 25px;
-  padding: 0 7px;
+  height: 26px;
+  min-width: 96px;
+  padding: 0 8px;
+  box-sizing: border-box;
   border-radius: 7px;
   border: 1px solid rgba(148, 163, 184, 0.3);
   background: rgba(15, 23, 42, 0.72);
@@ -1017,8 +1026,10 @@ body {
   font-family: inherit;
   font-size: 0.66rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -1760,8 +1771,8 @@ body {
 
   .station-drawer {
     top: auto;
-    right: 10px;
-    left: 10px;
+    right: 8px;
+    left: 8px;
     bottom: max(54px, calc(44px + env(safe-area-inset-bottom)));
     width: auto;
     max-width: none;
@@ -1778,7 +1789,7 @@ body {
   }
 
   .attribution-footer {
-    left: 10px;
+    left: 8px;
     bottom: max(8px, env(safe-area-inset-bottom));
     max-width: calc(100vw - 120px);
     font-size: 0.65rem;
@@ -3063,6 +3074,37 @@ body.schematic-active #map {
   color: var(--lcars-ink);
 }
 
+/* Prevent any text or control box resizing/jitter on hover, focus, or click */
+button,
+[role="button"],
+.alert-chip,
+.fuel-row,
+.boundary-pill,
+.theme-btn,
+.region-btn,
+.dso-pill,
+.schematic-ctrl-btn,
+.spotlight-toggle-btn {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.boundary-pill,
+.boundary-pill:hover,
+.boundary-pill:active,
+.boundary-pill.active {
+  transform: none;
+}
+
+:root[data-theme="ftl"] .theme-btn,
+:root[data-theme="ftl"] .region-btn,
+:root[data-theme="ftl"] .dso-pill,
+:root[data-theme="lcars"] .theme-btn,
+:root[data-theme="lcars"] .region-btn,
+:root[data-theme="lcars"] .dso-pill {
+  font-weight: 700;
+}
+
 .maplibregl-ctrl-attrib {
   background: rgba(11, 15, 23, 0.84) !important;
   color: var(--text-muted) !important;
@@ -3117,12 +3159,13 @@ body.schematic-active #map {
     max-height: 48dvh;
   }
 
-  .overlay-panel.collapsed .panel-header {
-    padding: 7px 10px;
-  }
-
   .overlay-panel.collapsed .panel-theme-bar {
     padding: 5px 10px;
+  }
+
+  button,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
   }
 
   .panel-theme-bar {

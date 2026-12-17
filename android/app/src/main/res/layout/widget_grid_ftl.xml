@@ -93,6 +93,17 @@
                 android:textColor="#F1F8FF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_supply_sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:singleLine="true"
+                android:text="GEN — GW"
+                android:textColor="#7FA3C2"
+                android:textSize="8sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -123,6 +134,17 @@
                 android:textColor="#58F258"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_freq_sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:singleLine="true"
+                android:text="±0.00 Hz"
+                android:textColor="#7FA3C2"
+                android:textSize="8sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -153,6 +175,17 @@
                 android:textColor="#4AD8FF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_carbon_sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:singleLine="true"
+                android:text="gCO₂/kWh"
+                android:textColor="#7FA3C2"
+                android:textSize="8sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -182,7 +215,96 @@
                 android:textColor="#FACC15"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_price_sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:singleLine="true"
+                android:text="/MWh"
+                android:textColor="#7FA3C2"
+                android:textSize="8sp" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Expanded 4x3..4x5 Live GB Supergrid Tactical Network Visual -->
+    <LinearLayout
+        android:id="@+id/widget_network_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="7dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ViewFlipper
+            android:id="@+id/widget_network_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:autoStart="true"
+            android:flipInterval="380">
+
+            <ImageView
+                android:id="@+id/widget_network_frame_0"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/widget_network_frame_1"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/widget_network_frame_2"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/widget_network_frame_3"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/widget_network_frame_4"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+
+            <ImageView
+                android:id="@+id/widget_network_frame_5"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Live GB Supergrid map"
+                android:scaleType="fitXY" />
+        </ViewFlipper>
+
+        <TextView
+            android:id="@+id/widget_boundary_strip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/widget_card_ftl"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:gravity="center"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="3dp"
+            android:singleLine="true"
+            android:text="LIVE GB SUPERGRID TELEMETRY"
+            android:textColor="#9BC5E8"
+            android:textSize="9sp" />
     </LinearLayout>
 
     <!-- Segmented FTL Reactor Fuel Mix Bar -->

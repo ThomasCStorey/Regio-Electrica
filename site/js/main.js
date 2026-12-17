@@ -450,12 +450,95 @@ function buildConnectedStationSpurs(targetIds, nodeName) {
   return { links, stations };
 }
 
+function getMapSafePadding(drawerExpected = true) {
+  const w = window.innerWidth || 1280;
+  const h = window.innerHeight || 720;
+  const isMobile = w <= 780;
+  const stripEl = document.querySelector(".status-strip");
+  const stripRect = stripEl ? stripEl.getBoundingClientRect() : null;
+  let top = stripRect && stripRect.height > 0 ? Math.ceil(stripRect.bottom) + 10 : 62;
+  let bottom = 36;
+  let left = 20;
+  let right = 20;
+
+  const panelRect = panelEl ? panelEl.getBoundingClientRect() : null;
+  const panelCollapsed = panelEl?.classList.contains("collapsed");
+
+  if (isMobile) {
+    if (panelRect && panelRect.height > 0) {
+      top = Math.max(top, Math.ceil(panelRect.bottom) + 10);
+    }
+    if (drawerExpected) {
+      // Measure settled layout height (independent of slide-in CSS transform)
+      const drStyle = drawerEl ? getComputedStyle(drawerEl) : null;
+      const bottomOffset = drStyle ? parseFloat(drStyle.bottom) || 54 : 54;
+      const measuredH = drawerEl && drawerEl.offsetHeight > 60 ? drawerEl.offsetHeight : Math.round(h * 0.46);
+      const estDrawerH = Math.ceil(measuredH + bottomOffset) + 12;
+      bottom = Math.max(bottom, Math.min(Math.round(h * 0.64), estDrawerH));
+    }
+  } else {
+    if (!panelCollapsed && panelRect && panelRect.width > 0) {
+      left = Math.max(left, Math.ceil(panelRect.right) + 16);
+    }
+    if (drawerExpected) {
+      // Measure settled layout width (independent of slide-in CSS transform)
+      const drStyle = drawerEl ? getComputedStyle(drawerEl) : null;
+      const rightOffset = drStyle ? parseFloat(drStyle.right) || 56 : 56;
+      const measuredW = drawerEl && drawerEl.offsetWidth > 80 ? drawerEl.offsetWidth : 370;
+      const estDrawerW = Math.ceil(measuredW + rightOffset) + 16;
+      right = Math.max(right, Math.min(Math.round(w * 0.52), estDrawerW));
+    }
+  }
+  return { top, bottom, left, right };
+}
+
+function getMapSafeOffset(drawerExpected = true) {
+  const w = window.innerWidth || 1280;
+  const h = window.innerHeight || 720;
+  const pad = getMapSafePadding(drawerExpected);
+  const safeCenterX = (pad.left + Math.max(pad.left + 20, w - pad.right)) / 2;
+  const safeCenterY = (pad.top + Math.max(pad.top + 20, h - pad.bottom)) / 2;
+  return [Math.round(safeCenterX - w / 2), Math.round(safeCenterY - h / 2)];
+}
+
+function ensureTargetVisibleOnMap(lon, lat) {
+  if (!state.mapLoaded || schematic.isVisible()) return;
+  if (typeof lon !== "number" || typeof lat !== "number") return;
+  const w = window.innerWidth || 1280;
+  const h = window.innerHeight || 720;
+  if (w <= 780 && panelEl && !panelEl.classList.contains("collapsed")) {
+    setPanelCollapsed(true);
+  }
+  const pad = getMapSafePadding(true);
+  const pt = map.project([lon, lat]);
+  const margin = w <= 780 ? 28 : 40;
+  const clearLeft = pad.left + margin;
+  const clearRight = Math.max(clearLeft + 40, w - pad.right - margin);
+  const clearTop = pad.top + margin;
+  const clearBottom = Math.max(clearTop + 40, h - pad.bottom - margin);
+  const obscured = pt.x < clearLeft || pt.x > clearRight || pt.y < clearTop || pt.y > clearBottom;
+  if (obscured) {
+    const safeCenterX = (pad.left + Math.max(pad.left + 20, w - pad.right)) / 2;
+    const safeCenterY = (pad.top + Math.max(pad.top + 20, h - pad.bottom)) / 2;
+    const dx = Math.round(pt.x - safeCenterX);
+    const dy = Math.round(pt.y - safeCenterY);
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+      map.panBy([dx, dy], { duration: 420 });
+    }
+  }
+}
+
 function flyToAndSelectStation(stationId) {
   const st = stationId ? state.stationsById.get(stationId) || null : null;
   if (st && typeof st.lon === "number" && typeof st.lat === "number") {
-    map.flyTo({ center: [st.lon, st.lat], zoom: Math.max(map.getZoom(), 9.2), duration: 650 });
+    map.flyTo({
+      center: [st.lon, st.lat],
+      zoom: Math.max(map.getZoom(), 9.2),
+      offset: getMapSafeOffset(true),
+      duration: 650,
+    });
   }
-  selectStation(stationId);
+  selectStation(stationId, { fromRefresh: false, skipEnsureVisible: true });
 }
 
 function getUpstreamFeedersForSite(site, corridorFlows) {
@@ -474,15 +557,15 @@ function getUpstreamFeedersForSite(site, corridorFlows) {
 function toggleNodeSpotlight() {
   state.spotlightDim = !state.spotlightDim;
   if (state.selectedEtysSubId) {
-    selectEtysSub(state.selectedEtysSubId);
+    selectEtysSub(state.selectedEtysSubId, { fromRefresh: true });
   } else if (state.selectedGspId) {
-    selectGsp(state.selectedGspId);
+    selectGsp(state.selectedGspId, { fromRefresh: true });
   } else if (state.selectedPrimarySubId != null) {
-    selectPrimarySub(state.selectedPrimarySubId);
+    selectPrimarySub(state.selectedPrimarySubId, { fromRefresh: true });
   }
 }
 
-function selectStation(stationId, { fromRefresh = false } = {}) {
+function selectStation(stationId, { fromRefresh = false, skipEnsureVisible = false } = {}) {
   state.selectedStationId = stationId;
   state.selectedDsoRegionId = null;
   state.selectedGspId = null;
@@ -534,20 +617,23 @@ function selectStation(stationId, { fromRefresh = false } = {}) {
       if (!conn) return;
       if ((conn.target_kind === "gsp" || conn.target_kind === "line_tap") && state.gspsById.has(conn.target_id)) {
         const g = state.gspsById.get(conn.target_id);
-        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.0), duration: 650 });
-        selectGsp(g.id);
+        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.0), offset: getMapSafeOffset(true), duration: 650 });
+        selectGsp(g.id, { skipEnsureVisible: true });
       } else if ((conn.target_kind === "etys" || conn.target_kind === "line_tap") && state.etysSubsById.has(conn.target_id)) {
         flyToAndSelectEtysSite(conn.target_id);
       } else if ((conn.target_kind === "bsp" || conn.target_kind === "line_tap") && state.primarySubsById.has(Number(conn.target_id))) {
         const b = state.primarySubsById.get(Number(conn.target_id));
-        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
-        selectPrimarySub(b.id);
+        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), offset: getMapSafeOffset(true), duration: 650 });
+        selectPrimarySub(b.id, { skipEnsureVisible: true });
       }
     },
   });
+  if (station && !fromRefresh && !skipEnsureVisible) {
+    ensureTargetVisibleOnMap(station.lon, station.lat);
+  }
 }
 
-function selectPrimarySub(subId, { fromRefresh = false } = {}) {
+function selectPrimarySub(subId, { fromRefresh = false, skipEnsureVisible = false } = {}) {
   state.selectedPrimarySubId = subId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -784,27 +870,30 @@ function selectPrimarySub(subId, { fromRefresh = false } = {}) {
     onSelectBsp: (bid) => {
       const b = state.primarySubsById.get(Number(bid));
       if (b) {
-        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), duration: 650 });
+        map.flyTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 9.8), offset: getMapSafeOffset(true), duration: 650 });
       }
-      selectPrimarySub(bid);
+      selectPrimarySub(bid, { skipEnsureVisible: true });
     },
     onSelectPrimarySub: (cid) => {
       const c = state.primarySubsById.get(Number(cid));
       if (c) {
-        map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 11.0), duration: 650 });
+        map.flyTo({ center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 11.0), offset: getMapSafeOffset(true), duration: 650 });
       }
-      selectPrimarySub(cid);
+      selectPrimarySub(cid, { skipEnsureVisible: true });
     },
     onSelectGsp: (gid) => {
       const g = state.gspsById.get(gid);
       if (g) {
-        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.2), duration: 650 });
+        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 9.2), offset: getMapSafeOffset(true), duration: 650 });
       }
-      selectGsp(gid);
+      selectGsp(gid, { skipEnsureVisible: true });
     },
     onSelectEtysSub: (peerId) => flyToAndSelectEtysSite(peerId),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
   });
+  if (!fromRefresh && !skipEnsureVisible) {
+    ensureTargetVisibleOnMap(sub.lon, sub.lat);
+  }
 }
 
 function flyToAndSelectEtysSite(siteId) {
@@ -813,16 +902,17 @@ function flyToAndSelectEtysSite(siteId) {
   map.flyTo({
     center: [site.lon, site.lat],
     zoom: Math.max(map.getZoom(), site.max_kv >= 275 ? 7.4 : 8.4),
+    offset: getMapSafeOffset(true),
     duration: 650,
   });
   if (site.is_gsp && Array.isArray(site.gsp_ids) && site.gsp_ids.length && state.gspsById.has(site.gsp_ids[0])) {
-    selectGsp(site.gsp_ids[0]);
+    selectGsp(site.gsp_ids[0], { skipEnsureVisible: true });
   } else {
-    selectEtysSub(site.id);
+    selectEtysSub(site.id, { skipEnsureVisible: true });
   }
 }
 
-function selectEtysSub(siteId, { fromRefresh = false } = {}) {
+function selectEtysSub(siteId, { fromRefresh = false, skipEnsureVisible = false } = {}) {
   state.selectedEtysSubId = siteId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -897,9 +987,12 @@ function selectEtysSub(siteId, { fromRefresh = false } = {}) {
     spotlightDim: state.spotlightDim,
     onToggleSpotlight: toggleNodeSpotlight,
   });
+  if (!fromRefresh && !skipEnsureVisible) {
+    ensureTargetVisibleOnMap(site.lon, site.lat);
+  }
 }
 
-function selectGsp(gspId, { fromRefresh = false } = {}) {
+function selectGsp(gspId, { fromRefresh = false, skipEnsureVisible = false } = {}) {
   state.selectedGspId = gspId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -1051,12 +1144,16 @@ function selectGsp(gspId, { fromRefresh = false } = {}) {
         map.flyTo({
           center: [sub.lon, sub.lat],
           zoom: Math.max(map.getZoom(), targetZoom),
+          offset: getMapSafeOffset(true),
           duration: 650,
         });
       }
-      selectPrimarySub(sid);
+      selectPrimarySub(sid, { skipEnsureVisible: true });
     },
   });
+  if (!fromRefresh && !skipEnsureVisible) {
+    ensureTargetVisibleOnMap(gsp.lon, gsp.lat);
+  }
 }
 
 function selectDsoRegion(regionId) {
@@ -1097,9 +1194,9 @@ function selectDsoRegion(regionId) {
     onSelectGsp: (gid) => {
       const g = state.gspsById.get(gid);
       if (g) {
-        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 8.5), duration: 700 });
+        map.flyTo({ center: [g.lon, g.lat], zoom: Math.max(map.getZoom(), 8.5), offset: getMapSafeOffset(true), duration: 700 });
       }
-      selectGsp(gid);
+      selectGsp(gid, { skipEnsureVisible: true });
     },
   });
 }
@@ -1135,16 +1232,17 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
     name: meta.name || live.name || boundaryId,
   };
 
-  if (fly) {
-    const pt = getBoundaryFocusPoint(boundaryId);
-    if (pt) {
-      map.flyTo({ center: pt, zoom: Math.max(map.getZoom(), 6.4), duration: 700 });
-    }
+  const focusPt = getBoundaryFocusPoint(boundaryId);
+  if (fly && focusPt) {
+    map.flyTo({ center: focusPt, zoom: Math.max(map.getZoom(), 6.4), offset: getMapSafeOffset(true), duration: 700 });
   }
 
   renderBoundaryDrawer(drawerEl, drawerContentEl, merged, {
     onClose: () => selectBoundary(null),
   });
+  if (!fly && focusPt) {
+    ensureTargetVisibleOnMap(focusPt[0], focusPt[1]);
+  }
 }
 
 function selectEuropeZone(zoneId) {
@@ -1646,20 +1744,20 @@ function syncUI({ refreshMap = true } = {}) {
     onFocusInterconnector: (code) => {
       const midpoint = getInterconnectorMidpoint(code);
       if (midpoint) {
-        map.flyTo({ center: midpoint, zoom: Math.max(map.getZoom(), 6.3), duration: 750 });
+        map.flyTo({ center: midpoint, zoom: Math.max(map.getZoom(), 6.3), offset: getMapSafeOffset(false), duration: 750 });
       }
     },
     onFocusBoundary: (boundaryId) => {
       selectBoundary(boundaryId, { fly: true });
     },
     onFocusCorridor: ({ lat, lon, siteId }) => {
-      map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 7.5), duration: 750 });
+      map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 7.5), offset: getMapSafeOffset(true), duration: 750 });
       if (siteId && state.etysSubsById.has(siteId)) {
         const site = state.etysSubsById.get(siteId);
         if (site.is_gsp && site.gsp_ids?.length && state.gspsById.has(site.gsp_ids[0])) {
-          selectGsp(site.gsp_ids[0]);
+          selectGsp(site.gsp_ids[0], { skipEnsureVisible: true });
         } else {
-          selectEtysSub(siteId);
+          selectEtysSub(siteId, { skipEnsureVisible: true });
         }
       }
     },
@@ -1884,6 +1982,34 @@ function pushTelemetryToAndroid(liveData) {
             color: String(g.color || getFuelColor(g.fuel_type) || "#94a3b8"),
           }))
       : [];
+    const ics = Array.isArray(fm.interconnectors)
+      ? fm.interconnectors.map((ic) => ({
+          fuel_type: String(ic.fuel_type || ""),
+          mw: Number(ic.mw || 0),
+        }))
+      : [];
+    const bounds = {};
+    for (const [bid, b] of Object.entries(liveData.boundaries || {})) {
+      if (!b) continue;
+      bounds[bid] = {
+        flow_mw: b.flow_mw != null ? Number(b.flow_mw) : null,
+        limit_mw: b.limit_mw != null ? Number(b.limit_mw) : null,
+        util_pct: b.utilization_pct != null ? Number(b.utilization_pct) : null,
+        over: Boolean(b.is_over_limit),
+      };
+    }
+    const topStations = (Array.isArray(liveData.stations) ? liveData.stations : [])
+      .filter((s) => typeof s?.lat === "number" && typeof s?.lon === "number" && Math.abs(Number(s.mw || 0)) >= 25)
+      .sort((a, b) => Math.abs(Number(b.mw || 0)) - Math.abs(Number(a.mw || 0)))
+      .slice(0, 28)
+      .map((s) => ({
+        name: String(s.name || ""),
+        fuel: String(s.fuel || "OTHER"),
+        mw: Math.round(Number(s.mw || 0)),
+        lat: Number(s.lat),
+        lon: Number(s.lon),
+        curt: Number(s.curtailed_mw || 0) > 1 ? Math.round(Number(s.curtailed_mw)) : 0,
+      }));
     const payload = {
       updated_utc: liveData.updated_utc || new Date().toISOString(),
       total_supply_mw: Number(summary.total_supply_mw || sys.gb_demand_mw || 0),
@@ -1897,6 +2023,9 @@ function pushTelemetryToAndroid(liveData) {
       imbalance_price_gbp_mwh:
         sys.imbalance_price_gbp_mwh != null ? Number(sys.imbalance_price_gbp_mwh) : null,
       generation: gen,
+      interconnectors: ics,
+      boundaries: bounds,
+      top_stations: topStations,
     };
     window.AndroidBridge.onLiveTelemetry?.(JSON.stringify(payload));
     if (typeof window.AndroidBridge.saveCachedLiveJson === "function") {

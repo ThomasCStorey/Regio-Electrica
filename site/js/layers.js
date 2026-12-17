@@ -784,7 +784,7 @@ export function initGridAndStationLayers(
     id: LAYER_UG_CONES,
     type: "fill",
     source: SUBTX_INFERRED_SOURCE,
-    minzoom: 7.4,
+    minzoom: 8.6,
     filter: ["==", ["get", "kind"], "underground_cone"],
     paint: {
       "fill-color": "#2dd4bf",
@@ -792,9 +792,9 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["zoom"],
-        7.4, 0.0,
-        8.4, 0.12,
-        10.8, 0.18,
+        8.6, 0.0,
+        9.4, 0.12,
+        11.2, 0.18,
       ],
     },
   });
@@ -804,20 +804,20 @@ export function initGridAndStationLayers(
     id: LAYER_UG_PULSES,
     type: "line",
     source: SUBTX_INFERRED_SOURCE,
-    minzoom: 7.4,
+    minzoom: 8.6,
     filter: ["==", ["get", "kind"], "underground_pulse"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": "#5eead4",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 7.4, 1.4, 10.5, 2.4],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8.6, 1.4, 11.2, 2.4],
       "line-blur": 0.9,
       "line-opacity": [
         "interpolate",
         ["linear"],
         ["zoom"],
-        7.4, 0.0,
-        8.4, 0.52,
-        10.8, 0.76,
+        8.6, 0.0,
+        9.4, 0.52,
+        11.2, 0.76,
       ],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
@@ -828,7 +828,7 @@ export function initGridAndStationLayers(
     id: LAYER_PRIMARY_CONES,
     type: "fill",
     source: PRIMARY_FEEDERS_SOURCE,
-    minzoom: 9.2,
+    minzoom: 10.2,
     filter: ["==", ["get", "kind"], "primary_cone"],
     paint: {
       "fill-color": "#5eead4",
@@ -836,9 +836,9 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["zoom"],
-        9.2, 0.0,
-        10.2, 0.08,
-        12.2, 0.13,
+        10.2, 0.0,
+        11.0, 0.08,
+        12.5, 0.13,
       ],
     },
   });
@@ -847,20 +847,20 @@ export function initGridAndStationLayers(
     id: LAYER_PRIMARY_PULSES,
     type: "line",
     source: PRIMARY_FEEDERS_SOURCE,
-    minzoom: 9.2,
+    minzoom: 10.2,
     filter: ["==", ["get", "kind"], "primary_pulse"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": "#99f6e4",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 9.2, 0.95, 12.0, 1.75],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10.2, 0.95, 12.5, 1.75],
       "line-blur": 0.75,
       "line-opacity": [
         "interpolate",
         ["linear"],
         ["zoom"],
-        9.2, 0.0,
-        10.2, 0.4,
-        12.2, 0.64,
+        10.2, 0.0,
+        11.0, 0.4,
+        12.5, 0.64,
       ],
       "line-dasharray": DASH_SEQUENCE_GRID[0],
     },
@@ -1539,39 +1539,39 @@ export function initGridAndStationLayers(
     },
   });
 
-  // 66 kV & 33 kV Primary Substations — strictly gated to local city zoom (9.6+)
+  // 66 kV & 33 kV Primary Substations — strictly gated to local city zoom (10.4+)
   map.addLayer({
     id: LAYER_PRIMARY_SUBS,
     type: "symbol",
     source: PRIMARY_SUBS_SOURCE,
-    minzoom: 9.6,
+    minzoom: 10.4,
     filter: ["==", ["get", "tier"], "primary"],
     layout: {
       "icon-image": "sub-primary-square",
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 9.6, 0.48, 11.5, 0.72, 13.5, 0.96],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 10.4, 0.48, 12.0, 0.72, 13.5, 0.96],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 9.6, 0.0, 10.4, 0.72, 12.0, 0.92],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 10.4, 0.0, 11.2, 0.74, 12.6, 0.94],
     },
   });
 
-  // 132 kV Bulk Supply Points — gated to regional/county zoom (7.8+)
+  // 132 kV Bulk Supply Points — gated to county/metro zoom (8.8+)
   map.addLayer({
     id: LAYER_BSP_SUBS,
     type: "symbol",
     source: PRIMARY_SUBS_SOURCE,
-    minzoom: 7.8,
+    minzoom: 8.8,
     filter: ["==", ["get", "tier"], "bsp"],
     layout: {
       "icon-image": "sub-bsp-square",
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.8, 0.44, 10.5, 0.72, 13.0, 0.94],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 8.8, 0.46, 11.0, 0.74, 13.0, 0.94],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.8, 0.0, 8.6, 0.76, 10.5, 0.94],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 8.8, 0.0, 9.6, 0.78, 11.2, 0.94],
     },
   });
 
@@ -1594,16 +1594,16 @@ export function initGridAndStationLayers(
     id: LAYER_ETYS_132,
     type: "symbol",
     source: ETYS_SUBS_SOURCE,
-    minzoom: 7.6,
+    minzoom: 8.6,
     filter: ["all", ["<", ["get", "max_kv"], 275], ["==", ["get", "is_gsp"], 0]],
     layout: {
       "icon-image": "etys-hex-132",
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.6, 0.48, 10.5, 0.78, 13.0, 0.96],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 8.6, 0.48, 11.0, 0.78, 13.0, 0.96],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.6, 0.0, 8.3, 0.78, 10.5, 0.94],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 8.6, 0.0, 9.4, 0.78, 11.0, 0.94],
     },
   });
 
@@ -1611,16 +1611,16 @@ export function initGridAndStationLayers(
     id: LAYER_ETYS_275,
     type: "symbol",
     source: ETYS_SUBS_SOURCE,
-    minzoom: 6.5,
+    minzoom: 7.6,
     filter: ["all", [">=", ["get", "max_kv"], 275], ["<", ["get", "max_kv"], 400], ["==", ["get", "is_gsp"], 0]],
     layout: {
       "icon-image": "etys-hex-275",
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.5, 9.5, 0.82, 12.5, 1.0],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.6, 0.52, 10.0, 0.82, 12.5, 1.0],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.0, 7.2, 0.82, 9.5, 0.96],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.6, 0.0, 8.4, 0.82, 10.2, 0.96],
     },
   });
 
@@ -1628,16 +1628,16 @@ export function initGridAndStationLayers(
     id: LAYER_ETYS_400,
     type: "symbol",
     source: ETYS_SUBS_SOURCE,
-    minzoom: 5.8,
+    minzoom: 6.8,
     filter: ["all", [">=", ["get", "max_kv"], 400], ["==", ["get", "is_gsp"], 0]],
     layout: {
       "icon-image": "etys-hex-400",
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 5.8, 0.52, 8.5, 0.84, 12.0, 1.04],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 6.8, 0.54, 9.2, 0.84, 12.0, 1.04],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 5.8, 0.0, 6.5, 0.85, 9.0, 0.98],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 6.8, 0.0, 7.6, 0.85, 9.5, 0.98],
     },
   });
 
@@ -1660,6 +1660,7 @@ export function initGridAndStationLayers(
     id: LAYER_GSPS,
     type: "symbol",
     source: GSPS_SOURCE,
+    minzoom: 7.0,
     layout: {
       "icon-image": "gsp-diamond",
       "symbol-sort-key": ["get", "demand_mw"],
@@ -1667,28 +1668,28 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["zoom"],
-        5, [
+        7.0, [
           "interpolate",
           ["linear"],
           ["sqrt", ["max", 1, ["get", "demand_mw"]]],
-          2, 0.28,
-          12, 0.48,
-          24, 0.68,
+          2, 0.34,
+          12, 0.56,
+          24, 0.78,
         ],
-        9, [
+        10.0, [
           "interpolate",
           ["linear"],
           ["sqrt", ["max", 1, ["get", "demand_mw"]]],
-          2, 0.45,
-          12, 0.72,
-          24, 1.0,
+          2, 0.50,
+          12, 0.78,
+          24, 1.04,
         ],
       ],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
     },
     paint: {
-      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.56, 7, 0.82, 9, 0.96],
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 7.9, 0.84, 9.5, 0.96],
     },
   });
 
@@ -1937,8 +1938,8 @@ export function initGridAndStationLayers(
 
   hoverPopup = new maplibregl.Popup({
     closeButton: false,
-    closeOnClick: false,
-    offset: 12,
+    closeOnClick: true,
+    offset: 16,
     className: "station-hover-popup",
   });
 
@@ -2084,6 +2085,7 @@ export function initGridAndStationLayers(
     const feat = e.features && e.features[0];
     if (!feat || !feat.properties?.id) return;
     e.originalEvent.stopPropagation();
+    if (hoverPopup) hoverPopup.remove();
     onSelectStation?.(feat.properties.id);
   });
 
@@ -2095,6 +2097,7 @@ export function initGridAndStationLayers(
     const feat = e.features && e.features[0];
     if (!feat || !feat.properties?.id) return;
     e.originalEvent.stopPropagation();
+    if (hoverPopup) hoverPopup.remove();
     onSelectGsp?.(feat.properties.id);
   });
 
@@ -2107,6 +2110,7 @@ export function initGridAndStationLayers(
       const feat = e.features && e.features[0];
       if (!feat || !feat.properties?.id) return;
       e.originalEvent.stopPropagation();
+      if (hoverPopup) hoverPopup.remove();
       onSelectEtysSub?.(feat.properties.id);
     });
   }
@@ -2120,6 +2124,7 @@ export function initGridAndStationLayers(
       const feat = e.features && e.features[0];
       if (!feat || feat.properties?.id == null) return;
       e.originalEvent.stopPropagation();
+      if (hoverPopup) hoverPopup.remove();
       onSelectPrimarySub?.(Number(feat.properties.id));
     });
   }

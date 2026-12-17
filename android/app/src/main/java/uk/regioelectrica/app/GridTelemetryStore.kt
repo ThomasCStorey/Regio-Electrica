@@ -11,6 +11,28 @@ data class FuelSlice(
     val colorHex: String,
 )
 
+data class InterconnectorFlow(
+    val fuelType: String,
+    val mw: Double,
+)
+
+data class BoundaryState(
+    val id: String,
+    val flowMw: Double?,
+    val limitMw: Double?,
+    val utilPct: Double?,
+    val isOverLimit: Boolean,
+)
+
+data class StationPin(
+    val name: String,
+    val fuel: String,
+    val mw: Double,
+    val lat: Double,
+    val lon: Double,
+    val curtailedMw: Double = 0.0,
+)
+
 data class GridTelemetry(
     val updatedUtc: String,
     val totalSupplyMw: Double,
@@ -23,6 +45,9 @@ data class GridTelemetry(
     val carbonIndex: String,
     val imbalancePriceGbpMwh: Double?,
     val generation: List<FuelSlice>,
+    val interconnectors: List<InterconnectorFlow> = emptyList(),
+    val boundaries: Map<String, BoundaryState> = emptyMap(),
+    val topStations: List<StationPin> = emptyList(),
 ) {
     fun toJson(): JSONObject {
         val obj = JSONObject()
@@ -36,15 +61,58 @@ data class GridTelemetry(
         if (carbonGco2Kwh != null) obj.put("carbon_gco2_kwh", carbonGco2Kwh)
         obj.put("carbon_index", carbonIndex)
         if (imbalancePriceGbpMwh != null) obj.put("imbalance_price_gbp_mwh", imbalancePriceGbpMwh)
-        val arr = JSONArray()
+
+        val genArr = JSONArray()
         for (slice in generation) {
-            val s = JSONObject()
-            s.put("fuel_type", slice.fuelType)
-            s.put("mw", slice.mw)
-            s.put("color", slice.colorHex)
-            arr.put(s)
+            genArr.put(
+                JSONObject().apply {
+                    put("fuel_type", slice.fuelType)
+                    put("mw", slice.mw)
+                    put("color", slice.colorHex)
+                }
+            )
         }
-        obj.put("generation", arr)
+        obj.put("generation", genArr)
+
+        val icArr = JSONArray()
+        for (ic in interconnectors) {
+            icArr.put(
+                JSONObject().apply {
+                    put("fuel_type", ic.fuelType)
+                    put("mw", ic.mw)
+                }
+            )
+        }
+        obj.put("interconnectors", icArr)
+
+        val bndObj = JSONObject()
+        for ((bid, b) in boundaries) {
+            bndObj.put(
+                bid,
+                JSONObject().apply {
+                    if (b.flowMw != null) put("flow_mw", b.flowMw)
+                    if (b.limitMw != null) put("limit_mw", b.limitMw)
+                    if (b.utilPct != null) put("util_pct", b.utilPct)
+                    put("over", b.isOverLimit)
+                }
+            )
+        }
+        obj.put("boundaries", bndObj)
+
+        val stArr = JSONArray()
+        for (st in topStations) {
+            stArr.put(
+                JSONObject().apply {
+                    put("name", st.name)
+                    put("fuel", st.fuel)
+                    put("mw", st.mw)
+                    put("lat", st.lat)
+                    put("lon", st.lon)
+                    put("curt", st.curtailedMw)
+                }
+            )
+        }
+        obj.put("top_stations", stArr)
         return obj
     }
 
@@ -69,6 +137,57 @@ data class GridTelemetry(
                         }
                     }
                 }
+
+                val icArr = obj.optJSONArray("interconnectors")
+                val ics = mutableListOf<InterconnectorFlow>()
+                if (icArr != null) {
+                    for (i in 0 until icArr.length()) {
+                        val ic = icArr.optJSONObject(i) ?: continue
+                        val ft = ic.optString("fuel_type", "")
+                        if (ft.isNotEmpty()) {
+                            ics.add(InterconnectorFlow(ft, ic.optDouble("mw", 0.0)))
+                        }
+                    }
+                }
+
+                val bndObj = obj.optJSONObject("boundaries")
+                val bounds = mutableMapOf<String, BoundaryState>()
+                if (bndObj != null) {
+                    val keys = bndObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val b = bndObj.optJSONObject(k) ?: continue
+                        bounds[k] = BoundaryState(
+                            id = k,
+                            flowMw = if (b.has("flow_mw") && !b.isNull("flow_mw")) b.optDouble("flow_mw") else null,
+                            limitMw = if (b.has("limit_mw") && !b.isNull("limit_mw")) b.optDouble("limit_mw") else null,
+                            utilPct = if (b.has("util_pct") && !b.isNull("util_pct")) b.optDouble("util_pct") else null,
+                            isOverLimit = b.optBoolean("over", false),
+                        )
+                    }
+                }
+
+                val stArr = obj.optJSONArray("top_stations")
+                val pins = mutableListOf<StationPin>()
+                if (stArr != null) {
+                    for (i in 0 until stArr.length()) {
+                        val s = stArr.optJSONObject(i) ?: continue
+                        val lat = s.optDouble("lat", Double.NaN)
+                        val lon = s.optDouble("lon", Double.NaN)
+                        if (lat.isNaN() || lon.isNaN()) continue
+                        pins.add(
+                            StationPin(
+                                name = s.optString("name", ""),
+                                fuel = s.optString("fuel", "OTHER"),
+                                mw = s.optDouble("mw", 0.0),
+                                lat = lat,
+                                lon = lon,
+                                curtailedMw = s.optDouble("curt", 0.0),
+                            )
+                        )
+                    }
+                }
+
                 GridTelemetry(
                     updatedUtc = obj.optString("updated_utc", ""),
                     totalSupplyMw = obj.optDouble("total_supply_mw", 0.0),
@@ -81,6 +200,9 @@ data class GridTelemetry(
                     carbonIndex = obj.optString("carbon_index", ""),
                     imbalancePriceGbpMwh = if (obj.has("imbalance_price_gbp_mwh") && !obj.isNull("imbalance_price_gbp_mwh")) obj.optDouble("imbalance_price_gbp_mwh") else null,
                     generation = slices.sortedByDescending { it.mw },
+                    interconnectors = ics,
+                    boundaries = bounds,
+                    topStations = pins,
                 )
             } catch (_: Exception) {
                 null
