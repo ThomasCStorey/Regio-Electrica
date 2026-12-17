@@ -719,13 +719,19 @@ def build_132kv_traced_and_inferred(
             if (_feat.get("properties") or {}).get("kind") != "dno_region":
                 continue
             _g = _feat.get("geometry") or {}
-            _polys = [_g["coordinates"]] if _g.get("type") == "Polygon" else (_g.get("coordinates") or [])
+            _polys = (
+                [_g["coordinates"]]
+                if _g.get("type") == "Polygon"
+                else (_g.get("coordinates") or [])
+            )
             for _poly in _polys:
                 if _poly and len(_poly[0]) >= 4:
                     _ext = _poly[0]
                     _xs = [p[0] for p in _ext]
                     _ys = [p[1] for p in _ext]
-                    _dno_land_rings.append((min(_xs), max(_xs), min(_ys), max(_ys), _ext))
+                    _dno_land_rings.append(
+                        (min(_xs), max(_xs), min(_ys), max(_ys), _ext)
+                    )
 
     def _in_gb_land(lon_v: float, lat_v: float) -> bool:
         for minx, maxx, miny, maxy, ring in _dno_land_rings:
@@ -763,16 +769,16 @@ def build_132kv_traced_and_inferred(
         _lat, _lon = float(_r[8]), float(_r[9])
         _is_kw_osp = any(k in _nm for k in _OFFSHORE_BSP_KW)
         _is_marine_bsp = (
-            _tier == "bsp"
-            and bool(_dno_land_rings)
-            and not _in_gb_land(_lon, _lat)
+            _tier == "bsp" and bool(_dno_land_rings) and not _in_gb_land(_lon, _lat)
         )
         if _is_kw_osp or _is_marine_bsp:
             removed_offshore_osps += 1
             continue
         prim_items.append(_r)
     if removed_offshore_osps:
-        print(f"  Pruned {removed_offshore_osps} offshore wind farm OSPs from primary_substations.json")
+        print(
+            f"  Pruned {removed_offshore_osps} offshore wind farm OSPs from primary_substations.json"
+        )
 
     # 1. Extract all non-stub 132 kV segments and cluster vertices within 180 m into graph nodes
     raw_132_segs: list[dict[str, Any]] = []
