@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hexagonal Supergrid busbar ring -->
+    <path
+        android:fillColor="#16283D"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.2"
+        android:pathData="M54,23 L79,37.5 L79,68.5 L54,83 L29,68.5 L29,37.5 Z" />
+    <!-- Power lightning bolt -->
+    <path
+        android:fillColor="#58F258"
+        android:pathData="M57,33 L42,55 L52,55 L49,74 L66,51 L55.5,51 Z" />
+</vector>

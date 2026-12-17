@@ -7,6 +7,7 @@ import {
   getBoundaryFocusPoint,
   getBoundaryMetadata,
   getDnoRegionMetadata,
+  getFuelColor,
   getInterconnectorMidpoint,
   getPrimaryIdsByUpstreamHub,
   getPrimaryUpstreamHub,
@@ -203,7 +204,14 @@ function applyTheme(themeName, persist = true) {
       // Ignore storage quota or privacy-mode errors
     }
   }
+  try {
+    window.AndroidBridge?.onThemeChanged?.(next);
+  } catch {
+    // Ignore bridge errors outside Android WebView
+  }
 }
+
+window.__regioApplyTheme = (themeName) => applyTheme(themeName, true);
 
 function initThemeSwitcher() {
   let initial = document.documentElement.dataset.theme || DEFAULT_THEME;
@@ -1861,11 +1869,69 @@ function ensureStaticStations() {
   return staticStationsPromise;
 }
 
+function pushTelemetryToAndroid(liveData) {
+  if (!liveData || typeof window.AndroidBridge === "undefined") return;
+  try {
+    const fm = liveData.fuel_mix || {};
+    const summary = fm.summary || {};
+    const sys = liveData.system || {};
+    const gen = Array.isArray(fm.generation)
+      ? fm.generation
+          .filter((g) => Number(g?.mw || 0) > 0.5)
+          .map((g) => ({
+            fuel_type: String(g.fuel_type || "OTHER"),
+            mw: Number(g.mw || 0),
+            color: String(g.color || getFuelColor(g.fuel_type) || "#94a3b8"),
+          }))
+      : [];
+    const payload = {
+      updated_utc: liveData.updated_utc || new Date().toISOString(),
+      total_supply_mw: Number(summary.total_supply_mw || sys.gb_demand_mw || 0),
+      total_generation_mw: Number(summary.total_generation_mw || 0),
+      net_interconnector_mw: Number(summary.net_interconnector_mw || 0),
+      renewable_pct: summary.renewable_pct != null ? Number(summary.renewable_pct) : null,
+      low_carbon_pct: summary.low_carbon_pct != null ? Number(summary.low_carbon_pct) : null,
+      frequency_hz: sys.frequency_hz != null ? Number(sys.frequency_hz) : null,
+      carbon_gco2_kwh: sys.national_carbon_gco2_kwh != null ? Number(sys.national_carbon_gco2_kwh) : null,
+      carbon_index: String(sys.national_carbon_index || ""),
+      imbalance_price_gbp_mwh:
+        sys.imbalance_price_gbp_mwh != null ? Number(sys.imbalance_price_gbp_mwh) : null,
+      generation: gen,
+    };
+    window.AndroidBridge.onLiveTelemetry?.(JSON.stringify(payload));
+    if (typeof window.AndroidBridge.saveCachedLiveJson === "function") {
+      window.AndroidBridge.saveCachedLiveJson(JSON.stringify(liveData));
+    }
+  } catch {
+    // Ignore bridge serialization errors
+  }
+}
+
+function makeStandaloneBootSkeleton() {
+  return {
+    updated_utc: "1970-01-01T00:00:00Z",
+    settlement_date: null,
+    settlement_period: null,
+    system: {},
+    fuel_mix: { generation: [], interconnectors: [], summary: {} },
+    boundaries: {},
+    dno_carbon: {},
+    gsp_demand: {},
+    corridor_flows: {},
+    etys_site_flows: {},
+    flop_transfers: [],
+    pinch_points: [],
+    validation: {},
+    stations: [],
+    meta: { stale_sections: [], standalone_boot: true },
+  };
+}
+
 async function applyBrowserLiveUpgrade(forceDirect = false) {
-  if (liveOverlayInFlight || !state.liveData) return;
+  if (liveOverlayInFlight || !state.liveData) return false;
   const updatedMs = Date.parse(state.liveData.updated_utc || "");
   const ageMs = Number.isFinite(updatedMs) ? Date.now() - updatedMs : Infinity;
-  if (!forceDirect && ageMs <= BROWSER_LIVE_MAX_AGE_MS) return;
+  if (!forceDirect && ageMs <= BROWSER_LIVE_MAX_AGE_MS) return false;
 
   liveOverlayInFlight = true;
   refreshBtn.classList.add("spinning");
@@ -1880,15 +1946,16 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
       gspsData: state.gspsData,
       flowModelData: state.flowModelData,
     });
-    if (!upgraded) return;
+    if (!upgraded) return false;
 
     state.liveData = upgraded;
     state.stationsById = new Map(
       getAllDisplayStations(upgraded).map((s) => [s.id, s])
     );
-    if (state.historyData) {
-      state.historyData = appendLiveHistoryPoint(state.historyData, upgraded);
+    if (!state.historyData) {
+      state.historyData = { points: [] };
     }
+    state.historyData = appendLiveHistoryPoint(state.historyData, upgraded);
     if (state.europeLiveData) {
       state.europeLiveData = syncLiveIrelandFlow(state.europeLiveData, upgraded);
     }
@@ -1905,8 +1972,11 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
     }
     syncHeaderSubtitle();
     syncUI();
+    pushTelemetryToAndroid(upgraded);
+    return true;
   } catch (err) {
     console.warn("Direct browser live refresh skipped:", err);
+    return false;
   } finally {
     liveOverlayInFlight = false;
     refreshBtn.classList.remove("spinning");
@@ -1937,10 +2007,12 @@ async function loadLiveData(forceDirect = false) {
   }
 
   refreshBtn.classList.add("spinning");
+  let loadedFromSnapshot = false;
+  let snapshotError = null;
   try {
     const cacheBust = Date.now();
     const [liveResp, histRes, euRes] = await Promise.all([
-      fetch(`${LIVE_DATA_URL}?t=${cacheBust}`, { cache: "no-store" }),
+      fetch(`${LIVE_DATA_URL}?t=${cacheBust}`, { cache: "no-store" }).catch(() => null),
       fetch(`${HISTORY_DATA_URL}?t=${cacheBust}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
@@ -1948,36 +2020,59 @@ async function loadLiveData(forceDirect = false) {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     ]);
-    if (!liveResp.ok) {
-      throw new Error(`HTTP ${liveResp.status}`);
-    }
-    const data = await liveResp.json();
-    state.liveData = data;
     if (histRes && Array.isArray(histRes.points)) {
       state.historyData = histRes;
     }
     if (euRes && euRes.zones) {
       state.europeLiveData = euRes;
     }
-    state.stationsById = new Map(
-      getAllDisplayStations(data).map((s) => [s.id, s])
-    );
 
-    const staleSections = Array.isArray(data.meta?.stale_sections)
-      ? data.meta.stale_sections
-      : [];
-    liveDotEl.classList.remove("error", "stale");
-    if (staleSections.length > 0) {
-      liveDotEl.classList.add("stale");
-      liveDotEl.title = `Using cached fallback for: ${staleSections.join(", ")}`;
-    } else {
-      liveDotEl.title = "All live feeds healthy";
+    let data = null;
+    if (liveResp && liveResp.ok) {
+      data = await liveResp.json();
+    } else if (typeof window.AndroidBridge?.getCachedLiveJson === "function") {
+      try {
+        const cachedStr = window.AndroidBridge.getCachedLiveJson();
+        if (cachedStr) data = JSON.parse(cachedStr);
+      } catch {
+        data = null;
+      }
     }
 
-    syncHeaderSubtitle();
-    syncUI();
+    if (data && data.fuel_mix) {
+      loadedFromSnapshot = true;
+      state.liveData = data;
+      state.stationsById = new Map(
+        getAllDisplayStations(data).map((s) => [s.id, s])
+      );
+
+      const staleSections = Array.isArray(data.meta?.stale_sections)
+        ? data.meta.stale_sections
+        : [];
+      liveDotEl.classList.remove("error", "stale");
+      if (staleSections.length > 0) {
+        liveDotEl.classList.add("stale");
+        liveDotEl.title = `Using cached fallback for: ${staleSections.join(", ")}`;
+      } else {
+        liveDotEl.title = "All live feeds healthy";
+      }
+
+      syncHeaderSubtitle();
+      syncUI();
+      pushTelemetryToAndroid(data);
+    } else {
+      // Standalone APK / local mode without pre-baked live.json: bootstrap directly from live APIs!
+      state.liveData = makeStandaloneBootSkeleton();
+      updatedLabelEl.textContent = "Connecting to live GB feeds…";
+      panelBodyEl.innerHTML = `
+        <div class="status-box">
+          Connecting directly to Elexon BMRS, NESO &amp; Carbon Intensity APIs…
+        </div>
+      `;
+    }
   } catch (err) {
-    renderError(err);
+    snapshotError = err;
+    state.liveData = makeStandaloneBootSkeleton();
   } finally {
     if (!liveOverlayInFlight) {
       refreshBtn.classList.remove("spinning");
@@ -1985,8 +2080,15 @@ async function loadLiveData(forceDirect = false) {
   }
 
   // Upgrade seamlessly to second-by-second live browser feeds whenever snapshot >90s old
-  await applyBrowserLiveUpgrade(forceDirect);
+  // (or immediately when booting standalone without live.json).
+  const upgradedOk = await applyBrowserLiveUpgrade(forceDirect || !loadedFromSnapshot);
+  if (!loadedFromSnapshot && !upgradedOk) {
+    state.liveData = null;
+    renderError(snapshotError || new Error("Could not reach live Elexon BMRS / NESO feeds"));
+  }
 }
+
+window.__regioRefresh = () => loadLiveData(true);
 
 map.on("error", (e) => {
   console.error("MapLibre error:", e?.error || e);

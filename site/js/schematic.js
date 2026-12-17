@@ -888,6 +888,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
     // 4. All 10 Interconnectors resolved directly from flow_model.json `ic_bus` (fallback to hint)
     st.icNodes = [];
     const fmIcBus = flowModel?.ic_bus || {};
+    const fmBuses = flowModel?.buses || [];
     for (const [code, hint] of Object.entries(IC_LAYOUT_HINTS)) {
       let hostSiteId = null;
       if (fmIcBus[code] != null) {

@@ -20,3 +20,11 @@ venv/
 Thumbs.db
 # Exported static/animated renders
 exports/
+
+# Android build outputs & auto-synced web assets
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/.idea/

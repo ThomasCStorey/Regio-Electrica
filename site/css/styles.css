@@ -3063,7 +3063,26 @@ body.schematic-active #map {
   color: var(--lcars-ink);
 }
 
+.maplibregl-ctrl-attrib {
+  background: rgba(11, 15, 23, 0.84) !important;
+  color: var(--text-muted) !important;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--text-secondary) !important;
+}
+
+.maplibregl-ctrl-attrib-button {
+  filter: invert(0.85);
+}
+
 @media (max-width: 780px) {
+  .maplibregl-ctrl-attrib {
+    display: none !important;
+  }
+
   html,
   body,
   #map,

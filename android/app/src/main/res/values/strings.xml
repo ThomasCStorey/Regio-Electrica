@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Regio Electrica</string>
+    <string name="widget_name">GB Electricity Grid</string>
+    <string name="widget_description">Live GB grid demand, frequency, carbon intensity, wholesale price &amp; fuel mix — synced with your app theme (FTL / LCARS / Std).</string>
+</resources>
