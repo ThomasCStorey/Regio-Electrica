@@ -198,6 +198,50 @@
       "bmus": ["T_HUMR-1", "T_HUMR-2"],
       "ngc_bmus": ["HUMR-1", "HUMR-2"],
       "notes": "VPI Immingham CHP on south bank of Humber (fixes broken 0.0 lon upstream coordinate)"
+    },
+    {
+      "id": "fellside",
+      "name": "Fellside",
+      "fuel": "CCGT",
+      "lat": 54.4218,
+      "lon": -3.497,
+      "capacity_mw": 140,
+      "bmus": ["E_FELL-1"],
+      "ngc_bmus": ["FELL-1"],
+      "notes": "Fellside CHP adjacent to Sellafield, Cumbria (fixes misplaced Fawley upstream coordinate)"
+    },
+    {
+      "id": "fort-dunlop",
+      "name": "Fort Dunlop",
+      "fuel": "OCGT",
+      "lat": 52.5096,
+      "lon": -1.8057,
+      "capacity_mw": 99,
+      "bmus": ["E_FDUN-1"],
+      "ngc_bmus": ["FDUNT-1"],
+      "notes": "Fort Dunlop peaking plant, Birmingham (fixes misplaced Fawley upstream coordinate)"
+    },
+    {
+      "id": "rothes-bio-plant-chp",
+      "name": "Rothes Bio-Plant CHP",
+      "fuel": "BIOMASS",
+      "lat": 56.1972,
+      "lon": -3.1476,
+      "capacity_mw": 86.1,
+      "bmus": ["E_MARK-1", "E_MARK-2"],
+      "ngc_bmus": ["MARK-1", "MARK-2"],
+      "notes": "Markinch Biomass CHP in Glenrothes, Fife (fixes misplaced Rothes, Moray upstream coordinate)"
+    },
+    {
+      "id": "fibropower",
+      "name": "Fibropower",
+      "fuel": "BIOMASS",
+      "lat": 52.3372,
+      "lon": 1.1601,
+      "capacity_mw": 14,
+      "bmus": ["E_FIBRE"],
+      "ngc_bmus": [],
+      "notes": "Eye Power Station (Fibropower) on Eye Airfield, Suffolk (fixes misplaced Slough upstream coordinate)"
     }
   ]
 }

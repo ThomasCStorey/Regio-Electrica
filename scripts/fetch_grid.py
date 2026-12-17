@@ -872,9 +872,12 @@ def fetch_balancing_feeds(
                 boalf_errors.append(f"{label}: {exc}")
                 print(f"Warning: BOALF ({label}) fetch failed: {exc}", file=sys.stderr)
 
-        status["elexon_boalf"] = (
-            "ok" if not boalf_errors else f"partial ({'; '.join(boalf_errors)})"
-        )
+        if not boalf_errors:
+            status["elexon_boalf"] = "ok"
+        elif len(boalf_errors) >= 2:
+            status["elexon_boalf"] = f"error: {'; '.join(boalf_errors)}"
+        else:
+            status["elexon_boalf"] = f"partial ({'; '.join(boalf_errors)})"
 
     return pn_records, boalf_records, status
 
@@ -928,13 +931,16 @@ def fetch_neso_boundaries(
 ) -> tuple[dict[str, dict[str, Any]], str]:
     """Fetch NESO day-ahead thermal constraint boundary flows & limits (B6, B4, B7a, EC5)."""
     sp_start_utc, _ = settlement_period_window(settlement_date, settlement_period)
-    local_ts = sp_start_utc.astimezone(LONDON_TZ).strftime("%Y-%m-%dT%H:%M:%S")
+    local_dt = sp_start_utc.astimezone(LONDON_TZ)
+    local_ts = local_dt.strftime("%Y-%m-%dT%H:%M:%S")
+    is_autumn_fold = bool(getattr(local_dt, "fold", 0))
     groups_sql = ", ".join(f"'{g}'" for g in NESO_BOUNDARY_GROUPS)
     sql = (
-        f'SELECT "Constraint Group", "Date_ Time GMT_BST", "Limit_MW", "Flow_MW" '
+        f'SELECT "_id", "Constraint Group", "Date_ Time GMT_BST", "Limit_MW", "Flow_MW" '
         f'FROM "{NESO_CONSTRAINTS_RESOURCE_ID}" '
         f"WHERE \"Date_ Time GMT_BST\" = '{local_ts}' "
-        f'AND "Constraint Group" IN ({groups_sql})'
+        f'AND "Constraint Group" IN ({groups_sql}) '
+        f'ORDER BY "_id" ASC'
     )
     url = f"{NESO_CKAN_BASE}/datastore_search_sql?" + urllib.parse.urlencode(
         {"sql": sql}
@@ -943,9 +949,16 @@ def fetch_neso_boundaries(
     try:
         raw = fetch_json(url)
         records = raw.get("result", {}).get("records", [])
-        out: dict[str, dict[str, Any]] = {}
+        # On 50-SP autumn DST fallback days, 01:00/01:30 appear twice (fold=0 BST first, fold=1 GMT second).
+        picked_by_grp: dict[str, dict[str, Any]] = {}
         for rec in records:
             grp = str(rec.get("Constraint Group") or "").strip()
+            if grp not in NESO_BOUNDARY_GROUPS:
+                continue
+            if is_autumn_fold or grp not in picked_by_grp:
+                picked_by_grp[grp] = rec
+        out: dict[str, dict[str, Any]] = {}
+        for grp, rec in picked_by_grp.items():
             meta = NESO_BOUNDARY_GROUPS.get(grp)
             if not meta:
                 continue
@@ -2143,7 +2156,7 @@ def compute_model_validation(
             ft = "OTHER"
         mapped_by_fuel[ft] = mapped_by_fuel.get(ft, 0.0) + float(st.get("mw") or 0.0)
 
-    check_fuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "HYDRO", "PS", "OTHER"]
+    check_fuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "NPSHYD", "PS", "OCGT", "OTHER"]
     by_fuel: list[dict[str, Any]] = []
     for ft in check_fuels:
         f_mw = fuelinst_by_fuel.get(ft, 0.0)
@@ -2356,6 +2369,25 @@ def main(argv: list[str] | None = None) -> int:
         live_solar_mw = float(embedded["embedded_solar_mw"])
         solar_label = "Solar (NESO est.)"
 
+    # If FUELINST/stream failed, preserve signed interconnector & PS flows from cached snapshot
+    # so exporting interconnectors and pumping PS are not silently clamped to 0 MW.
+    if fuelinst_status != "ok" and not signed_fuelinst:
+        prev = get_prev_live()
+        prev_fm = (prev or {}).get("fuel_mix") or {}
+        cached_signed: dict[str, float] = {}
+        for row in prev_fm.get("interconnectors") or []:
+            ft = str(row.get("fuel_type") or "").upper()
+            if ft and row.get("mw") is not None:
+                cached_signed[ft] = float(row["mw"])
+        for row in prev_fm.get("generation") or []:
+            ft = str(row.get("fuel_type") or "").upper()
+            if ft == "PS" and row.get("mw") is not None and float(row["mw"]) < 0:
+                cached_signed[ft] = float(row["mw"])
+        if cached_signed:
+            signed_fuelinst = cached_signed
+            fuelinst_status = f"fallback ({fuelinst_status})"
+            stale_sections.append("signed_fuelinst")
+
     fuel_mix: dict[str, Any] = {}
     if outturn_status == "ok" and raw_outturn is not None:
         try:
@@ -2495,7 +2527,8 @@ def main(argv: list[str] | None = None) -> int:
             settlement_date, settlement_period
         )
         source_status.update(bal_status)
-        if bal_status.get("elexon_pn") == "ok" and pn_records:
+        boalf_failed_completely = str(bal_status.get("elexon_boalf") or "").startswith("error")
+        if bal_status.get("elexon_pn") == "ok" and pn_records and not boalf_failed_completely:
             bmu_outputs = compute_bmu_outputs(pn_records, boalf_records, now_utc)
             outages_by_station = process_remit_outages(
                 remit_records, static_registry.get("bmu_to_station", {}), now_utc
@@ -2514,13 +2547,21 @@ def main(argv: list[str] | None = None) -> int:
                 static_registry, bmu_outputs, outages_by_station=outages_by_station
             )
         else:
+            fallback_reason = (
+                bal_status.get("elexon_boalf", "boalf_error")
+                if boalf_failed_completely
+                else bal_status.get("elexon_pn", "empty")
+            )
             stations, pn_fb_status, fb_stations = apply_section_fallback(
                 stations,
-                bal_status.get("elexon_pn", "empty"),
+                fallback_reason,
                 get_prev_live(),
                 ("stations",),
             )
-            source_status["elexon_pn"] = pn_fb_status
+            if boalf_failed_completely:
+                source_status["elexon_boalf"] = pn_fb_status
+            else:
+                source_status["elexon_pn"] = pn_fb_status
             if fb_stations:
                 stale_sections.append("stations")
     else:
@@ -2531,6 +2572,15 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if dno_carbon or bmu_outputs:
+        # Backfill any missing regional PV_Live solar entries from previous snapshot
+        if len(dno_solar_mw) < 14:
+            prev = get_prev_live()
+            prev_dno = (prev or {}).get("dno_carbon") or {}
+            for rid in range(1, 15):
+                if rid not in dno_solar_mw:
+                    old_sol = (prev_dno.get(str(rid)) or {}).get("solar_mw")
+                    if old_sol is not None:
+                        dno_solar_mw[rid] = float(old_sol)
         if bmu_outputs:
             mapped_station_bmus = (
                 set(static_registry.get("bmu_to_station", {}).keys())
@@ -2572,14 +2622,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             gsps_registry = json.loads(GSPS_STATIC_PATH.read_text(encoding="utf-8"))
             gsp_demand = allocate_gsp_demand(gsps_registry, dno_carbon)
-            if not any(v > 0.0 for v in gsp_demand.values()):
-                gsp_demand, _, fb_gsp = apply_section_fallback(
-                    {}, "empty", get_prev_live(), ("gsp_demand",)
-                )
-                if fb_gsp:
-                    stale_sections.append("gsp_demand")
         except Exception as exc:
             print(f"Warning: GSP demand allocation failed ({exc}).", file=sys.stderr)
+        if not any(v > 0.0 for v in gsp_demand.values()):
+            gsp_demand, _, fb_gsp = apply_section_fallback(
+                {}, "empty", get_prev_live(), ("gsp_demand",)
+            )
+            if fb_gsp:
+                stale_sections.append("gsp_demand")
 
     corridor_flows: dict[str, float] = {}
     etys_site_flows: dict[str, list[float]] = {}
@@ -2599,18 +2649,18 @@ def main(argv: list[str] | None = None) -> int:
             etys_site_flows = dc_res["etys_site_flows"]
             flop_transfers = dc_res["flop_transfers"]
             pinch_points = dc_res["pinch_points"]
-            if not corridor_flows:
-                prev = get_prev_live()
-                corridor_flows, _, fb_cf = apply_section_fallback(
-                    {}, "empty", prev, ("corridor_flows",)
-                )
-                if fb_cf:
-                    etys_site_flows = (prev or {}).get("etys_site_flows") or {}
-                    flop_transfers = (prev or {}).get("flop_transfers") or []
-                    pinch_points = (prev or {}).get("pinch_points") or []
-                    stale_sections.append("corridor_flows")
         except Exception as exc:
             print(f"Warning: DC power flow solver failed ({exc}).", file=sys.stderr)
+        if not corridor_flows:
+            prev = get_prev_live()
+            corridor_flows, _, fb_cf = apply_section_fallback(
+                {}, "empty", prev, ("corridor_flows",)
+            )
+            if fb_cf:
+                etys_site_flows = (prev or {}).get("etys_site_flows") or {}
+                flop_transfers = (prev or {}).get("flop_transfers") or []
+                pinch_points = (prev or {}).get("pinch_points") or []
+                stale_sections.append("corridor_flows")
 
     model_validation = compute_model_validation(
         fuel_mix,
@@ -2649,6 +2699,7 @@ def main(argv: list[str] | None = None) -> int:
         "gb_demand_mw": gb_demand_mw,
         "pvlive_solar_mw": pv_nat_mw,
         "pvlive_solar_capacity_mwp": pv_cap_mwp,
+        "pvlive_updated_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ") if pv_nat_mw is not None else None,
         "embedded_wind_mw": embedded.get("embedded_wind_mw"),
         "embedded_wind_capacity_mw": embedded.get("embedded_wind_capacity_mw"),
         "embedded_solar_mw": live_solar_mw if live_solar_mw is not None else embedded.get("embedded_solar_mw"),

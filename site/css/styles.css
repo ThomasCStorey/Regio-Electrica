@@ -1750,7 +1750,7 @@ body {
   }
 
   .maplibregl-ctrl-top-right {
-    top: 126px !important;
+    top: calc(126px + env(safe-area-inset-top)) !important;
   }
 
   .icon-btn {
@@ -2029,6 +2029,16 @@ body {
   box-shadow: 0 0 8px rgba(88, 242, 88, 0.75);
 }
 
+:root[data-theme="ftl"] .live-dot.stale {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+}
+
+:root[data-theme="ftl"] .live-dot.error {
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+}
+
 :root[data-theme="ftl"] .panel-theme-bar {
   background: rgba(9, 17, 26, 0.72);
   border-bottom: 1px solid rgba(98, 134, 168, 0.55);
@@ -2144,6 +2154,18 @@ body {
   clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
 }
 
+:root[data-theme="ftl"] .alert-chip.curtail.active {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: #fb7185;
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.45);
+}
+
+:root[data-theme="ftl"] .alert-chip.outage.active {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #fbbf24;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45);
+}
+
 :root[data-theme="ftl"] .fuel-row {
   border-radius: 2px;
 }
@@ -2225,6 +2247,12 @@ body {
   background: rgba(12, 21, 32, 0.94);
   border-width: 1.5px;
   box-shadow: inset 0 0 0 1px rgba(155, 197, 232, 0.14), 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme="ftl"] .boundary-pill.active {
+  background: rgba(24, 46, 70, 0.98);
+  border-color: var(--ftl-shield);
+  box-shadow: 0 0 0 2px rgba(74, 216, 255, 0.42), 0 6px 18px rgba(0, 0, 0, 0.72);
 }
 
 :root[data-theme="ftl"] .warn-dot {
@@ -2554,7 +2582,19 @@ body {
   border-left-color: var(--lcars-alert);
 }
 
+:root[data-theme="lcars"] .alert-chip.curtail.active {
+  background: rgba(235, 107, 107, 0.24);
+  border-color: var(--lcars-alert);
+  border-left-color: var(--lcars-alert);
+}
+
 :root[data-theme="lcars"] .alert-chip.outage {
+  border-left-color: var(--lcars-gold);
+}
+
+:root[data-theme="lcars"] .alert-chip.outage.active {
+  background: rgba(242, 166, 90, 0.24);
+  border-color: var(--lcars-gold);
   border-left-color: var(--lcars-gold);
 }
 
@@ -2619,6 +2659,12 @@ body {
   font-family: "Antonio", "Arial Narrow", sans-serif;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+:root[data-theme="lcars"] .boundary-pill.active {
+  background: rgba(30, 24, 16, 0.98);
+  border-color: var(--lcars-gold);
+  box-shadow: 0 0 0 2px rgba(242, 166, 90, 0.48), 0 6px 18px rgba(0, 0, 0, 0.72);
 }
 
 :root[data-theme="lcars"] .attribution-footer {
@@ -2696,12 +2742,16 @@ body {
    FULL-NETWORK INTERACTIVE SCHEMATIC VIEW
    ========================================================================== */
 
+body.schematic-active #map {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .schematic-view {
   position: fixed;
   inset: 0;
-  z-index: 5;
-  background: var(--bg-base);
-  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 
 .schematic-view[hidden] {
@@ -2709,10 +2759,15 @@ body {
 }
 
 #schematic-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
   display: block;
   width: 100%;
   height: 100%;
+  background: var(--bg-base);
   cursor: grab;
+  pointer-events: auto;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -2737,7 +2792,8 @@ body {
   left: 50%;
   bottom: 48px;
   transform: translateX(-50%);
-  z-index: 11;
+  z-index: 13;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3036,7 +3092,7 @@ body {
   }
 
   .overlay-panel {
-    top: calc(46px + env(safe-area-inset-top));
+    top: calc(52px + env(safe-area-inset-top));
     left: 8px;
     right: 8px;
     max-height: 48dvh;
@@ -3125,7 +3181,7 @@ body {
   }
 
   body.schematic-active .station-drawer {
-    bottom: calc(114px + env(safe-area-inset-bottom));
-    max-height: 44dvh;
+    bottom: calc(128px + env(safe-area-inset-bottom));
+    max-height: 42dvh;
   }
 }

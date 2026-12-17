@@ -49,8 +49,8 @@ jobs:
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
-          if ! python scripts/fetch_europe.py; then
-            echo "Warning: fetch_europe.py failed; falling back to published europe_live.json"
+          if ! timeout 120 python scripts/fetch_europe.py; then
+            echo "Warning: fetch_europe.py failed or timed out; falling back to published europe_live.json"
             if [ -n "$PAGES_BASE_URL" ]; then
               mkdir -p site/data
               curl -fsSL "${PAGES_BASE_URL%/}/data/europe_live.json" -o site/data/europe_live.json || true

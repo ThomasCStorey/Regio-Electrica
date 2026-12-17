@@ -18,11 +18,5 @@ venv/
 # OS / editor artifacts
 .DS_Store
 Thumbs.db
-exports/gb_grid_geo_dark.png
-exports/gb_grid_geo_light.png
-exports/gb_grid_hierarchy_dark.gif
-exports/gb_grid_hierarchy_light.gif
-exports/gb_grid_hierarchy_lv_dark.gif
-exports/gb_grid_hierarchy_lv_light.gif
-exports/gb_grid_unified_dark.gif
-exports/gb_grid_unified_light.gif
+# Exported static/animated renders
+exports/

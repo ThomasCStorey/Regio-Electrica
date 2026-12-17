@@ -171,6 +171,7 @@ let rawSubseaAcFeatures = [];
 let rawStationSpurFeatures = [];
 let stationSpurById = new Map();
 let primaryUpstreamById = new Map();
+let primariesByUpstreamHub = new Map();
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
 let rawFlowSegments = [];
@@ -225,8 +226,17 @@ export function getStationSpurMetadata(stationId) {
   return stationSpurById.get(stationId) || null;
 }
 
+export function dismissMapHoverPopup() {
+  if (hoverPopup) hoverPopup.remove();
+}
+
 export function getPrimaryUpstreamHub(primaryId) {
   return primaryUpstreamById.get(Number(primaryId)) || null;
+}
+
+export function getPrimaryIdsByUpstreamHub(kind, hubId) {
+  if (!kind || hubId == null || hubId === "") return [];
+  return primariesByUpstreamHub.get(`${kind}:${hubId}`) || [];
 }
 
 export function getStationSpursForTarget(targetIds) {
@@ -1373,7 +1383,6 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_GLOW,
     type: "line",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["!=", ["get", "speculative"], 1],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": [
@@ -1384,14 +1393,24 @@ export function initGridAndStationLayers(
         "#64748b",
       ],
       "line-width": [
-        "interpolate",
-        ["linear"],
-        ["get", "abs_mw"],
-        0, 6.5,
-        200, 9.0,
-        1200, 14.0,
+        "case",
+        ["==", ["get", "speculative"], 1],
+        7.5,
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "abs_mw"],
+          0, 6.5,
+          200, 9.0,
+          1200, 14.0,
+        ],
       ],
-      "line-opacity": 0.3,
+      "line-opacity": [
+        "case",
+        ["==", ["get", "speculative"], 1],
+        0.26,
+        0.3,
+      ],
       "line-blur": 4.5,
     },
   });
@@ -1410,9 +1429,16 @@ export function initGridAndStationLayers(
         "out", "#fb923c",
         "#94a3b8",
       ],
-      "line-width": 2.0,
-      "line-dasharray": [2.5, 3.0],
-      "line-opacity": 0.56,
+      "line-width": [
+        "interpolate",
+        ["linear"],
+        ["get", "abs_mw"],
+        0, 2.2,
+        200, 3.0,
+        1200, 4.0,
+      ],
+      "line-dasharray": [3.5, 2.5],
+      "line-opacity": 0.88,
     },
   });
 
@@ -1446,7 +1472,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_ANIM,
     type: "line",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["all", ["!=", ["get", "dir"], "idle"], ["!=", ["get", "speculative"], 1]],
+    filter: ["!=", ["get", "dir"], "idle"],
     layout: { "line-join": "round", "line-cap": "butt" },
     paint: {
       "line-color": [
@@ -1456,12 +1482,17 @@ export function initGridAndStationLayers(
         "#ffedd5",
       ],
       "line-width": [
-        "interpolate",
-        ["linear"],
-        ["get", "abs_mw"],
-        0, 1.8,
-        200, 2.8,
-        1200, 4.4,
+        "case",
+        ["==", ["get", "speculative"], 1],
+        1.8,
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "abs_mw"],
+          0, 1.8,
+          200, 2.8,
+          1200, 4.4,
+        ],
       ],
       "line-opacity": 0.96,
       "line-dasharray": DASH_SEQUENCE_GRID[0],
@@ -1472,7 +1503,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_ARROWS,
     type: "symbol",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["all", ["!=", ["get", "dir"], "idle"], ["!=", ["get", "speculative"], 1]],
+    filter: ["!=", ["get", "dir"], "idle"],
     layout: {
       "symbol-placement": "line",
       "symbol-spacing": 68,
@@ -1482,7 +1513,12 @@ export function initGridAndStationLayers(
         "flow-arrow-in",
         "flow-arrow-out",
       ],
-      "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.56, 9, 0.78],
+      "icon-size": [
+        "case",
+        ["==", ["get", "speculative"], 1],
+        0.66,
+        ["interpolate", ["linear"], ["zoom"], 5, 0.56, 9, 0.78],
+      ],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
       "icon-rotation-alignment": "map",
@@ -3642,6 +3678,69 @@ export function setNodeFlowIsolation(map, payload) {
       }
     }
 
+    // Inferred 66/33 kV primary feeder cone (no 66/33 kV OSM wires): follow the exact straight
+    // cone geometry (or route along the real 132 kV line to its T-tap point if tapped) instead of
+    // snapping onto unrelated nearby transmission lines or bowing off the cone.
+    if (Array.isArray(link.tapPoint) && link.tapPoint.length === 2) {
+      const tapPath = findPhysicalOsmPath(link.from, link.tapPoint, 132);
+      if (tapPath && tapPath.length >= 2) {
+        const lastTap = tapPath[tapPath.length - 1];
+        const finalCoords =
+          approxDistKm(link.to[1], link.to[0], lastTap[1], lastTap[0]) > 0.04
+            ? [...tapPath, link.to]
+            : tapPath;
+        lineFeatures.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: finalCoords },
+          properties: {
+            kind: "isolated_flow",
+            dir,
+            abs_mw: absMw,
+            title: link.title || "",
+            mw_label: link.mw_label || "",
+            sub: link.sub || "",
+          },
+        });
+        if (link.label) {
+          const mid = polylineMidpoint(finalCoords);
+          if (mid) {
+            labelFeatures.push({
+              type: "Feature",
+              geometry: { type: "Point", coordinates: mid },
+              properties: { dir, label: link.label },
+            });
+          }
+        }
+        return;
+      }
+    }
+
+    if (link.straightFeeder) {
+      const coords = [link.from, link.to];
+      const midpoint = [(link.from[0] + link.to[0]) * 0.5, (link.from[1] + link.to[1]) * 0.5];
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          kind: "isolated_flow",
+          speculative: 1,
+          dir,
+          abs_mw: absMw,
+          title: link.title || "",
+          mw_label: link.mw_label || "",
+          sub: link.sub || "Inferred 66/33 kV distribution feeder",
+        },
+      });
+      if (link.label) {
+        labelFeatures.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: midpoint },
+          properties: { dir, label: link.label },
+        });
+      }
+      return;
+    }
+
     // Route Spotlight directly along the REAL contiguous physical OSM + buried-cable
     // shortest path connecting `from` -> `to`; fall back to edge-projected OSM segments
     // or a curved arc only if no physical OSM route exists.
@@ -4047,6 +4146,8 @@ function rebuildPrimaryFeeders(map) {
       gspId: ih.gspId,
       dnoId: ih.dnoId,
       isIslandHub: true,
+      cable: ih.cable,
+      fromName: ih.fromName,
     });
   }
 
@@ -4068,23 +4169,40 @@ function rebuildPrimaryFeeders(map) {
   }
 
   primaryUpstreamById = new Map();
+  primariesByUpstreamHub = new Map();
+  const addHubChild = (kind, hubId, primaryId) => {
+    if (!kind || hubId == null || hubId === "") return;
+    const key = `${kind}:${hubId}`;
+    if (!primariesByUpstreamHub.has(key)) primariesByUpstreamHub.set(key, []);
+    primariesByUpstreamHub.get(key).push(primaryId);
+  };
 
   // Connect every 66/33 kV primary directly to its nearest real upstream hub
   // (132 kV passing line tap <= 1.5 km, or nearest 132 kV BSP / GSP / ETYS-132kV / island subsea hub <= 45 km).
   // Never daisy-chain primary-to-primary across rural gaps or ignore adjacent cross-border BSPs.
   for (const p of primaries) {
     const bestHub = nearestRealHub(p, 45.0);
-    if (bestHub) {
-      primaryUpstreamById.set(p.id, bestHub);
-    }
-
     const tap = nearest132Tap(p.lon, p.lat, 1.5);
-    if (
+    const useTap = Boolean(
       tap &&
       tap.distKm > 0.04 &&
       (!bestHub || tap.distKm < bestHub.distKm) &&
       !crossesMajorEstuary(tap.lon, tap.lat, p.lon, p.lat)
-    ) {
+    );
+
+    if (bestHub) {
+      primaryUpstreamById.set(p.id, {
+        ...bestHub,
+        tap: useTap ? { lon: tap.lon, lat: tap.lat, name: tap.name || "132 kV Circuit", distKm: tap.distKm } : null,
+      });
+      addHubChild(bestHub.kind, bestHub.id, p.id);
+      if (bestHub.isIslandHub && bestHub.gspId) {
+        addHubChild("gsp", bestHub.gspId, p.id);
+        addHubChild("etys", bestHub.gspId, p.id);
+      }
+    }
+
+    if (useTap) {
       pushPrimaryConeAndPulse(tap.lon, tap.lat, p, tap.name || "132 kV Circuit", "132kv_tap", tap.distKm);
     } else if (bestHub && bestHub.distKm > 0.04) {
       pushPrimaryConeAndPulse(bestHub.lon, bestHub.lat, p, bestHub.name, bestHub.kind, bestHub.distKm);

@@ -544,7 +544,22 @@ function parseNesoEmbedded(rawPayload, settlementDate, settlementPeriod) {
       String(r.SETTLEMENT_DATE || "").slice(0, 10) === settlementDate &&
       Number(r.SETTLEMENT_PERIOD) === settlementPeriod
   );
-  if (!match) match = records[0];
+  if (!match) {
+    // Pick the nearest prior settlement period rather than blindly taking records[0]
+    let bestKey = "";
+    const targetKey = `${settlementDate}|${String(settlementPeriod).padStart(2, "0")}`;
+    for (const r of records) {
+      const d = String(r.SETTLEMENT_DATE || "").slice(0, 10);
+      const sp = Number(r.SETTLEMENT_PERIOD);
+      if (!d || !Number.isFinite(sp)) continue;
+      const k = `${d}|${String(sp).padStart(2, "0")}`;
+      if (k <= targetKey && k > bestKey) {
+        bestKey = k;
+        match = r;
+      }
+    }
+  }
+  if (!match) match = records[records.length - 1];
   if (!match) return null;
   return {
     embedded_wind_mw: toNum(match.EMBEDDED_WIND_FORECAST, 1),
@@ -769,7 +784,7 @@ function computeLiveStations(pnRecords, boalfRecords, staticRegistry, prevStatio
   return { stations: stationsOut, bmuOut };
 }
 
-function enrichDsoRegionsJs(dnoCarbon, bmuOut, bmuToGsp, stations, totalGbSupplyMw) {
+function enrichDsoRegionsJs(dnoCarbon, bmuOut, bmuToGsp, stations, totalGbSupplyMw, liveSolarMw = null, syncSolar = false) {
   if (!dnoCarbon || !bmuOut || !bmuOut.size) return dnoCarbon;
   const stationBmus = new Set();
   for (const st of stations || []) {
@@ -824,11 +839,32 @@ function enrichDsoRegionsJs(dnoCarbon, bmuOut, bmuToGsp, stations, totalGbSupply
     if (Math.abs(mw) > 0.5) reg.active_stations += 1;
   }
   let totalBm = 0;
-  for (const reg of Object.values(enriched)) totalBm += reg.bm_demand_mw;
+  let prevSolarSum = 0;
+  for (const reg of Object.values(enriched)) {
+    totalBm += reg.bm_demand_mw;
+    prevSolarSum += Math.max(0, Number(reg.solar_mw || 0));
+  }
+  if (syncSolar && liveSolarMw != null && Number.isFinite(Number(liveSolarMw))) {
+    const targetSolar = Math.max(0, Number(liveSolarMw));
+    if (targetSolar < 0.5) {
+      for (const reg of Object.values(enriched)) reg.solar_mw = 0;
+    } else if (prevSolarSum > 1) {
+      const solarScale = targetSolar / prevSolarSum;
+      for (const reg of Object.values(enriched)) {
+        reg.solar_mw = toNum(Math.max(0, Number(reg.solar_mw || 0)) * solarScale, 1);
+      }
+    } else if (totalBm > 1) {
+      // Daybreak fallback when previous snapshot was night (prevSolarSum == 0): distribute by DSO size
+      for (const reg of Object.values(enriched)) {
+        reg.solar_mw = toNum(targetSolar * (reg.bm_demand_mw / totalBm), 1);
+      }
+    }
+  }
   const scale = totalBm > 500 && totalGbSupplyMw > 0 ? totalGbSupplyMw / totalBm : 1;
   for (const reg of Object.values(enriched)) {
     reg.bm_demand_mw = toNum(reg.bm_demand_mw, 1);
     reg.est_total_demand_mw = toNum(reg.bm_demand_mw * scale, 1);
+    reg.solar_mw = toNum(Number(reg.solar_mw || 0), 1);
     reg.embedded_export_mw = toNum(reg.embedded_export_mw, 1);
     reg.tx_generation_mw = toNum(reg.tx_generation_mw, 1);
     reg.curtailed_mw = toNum(reg.curtailed_mw, 1);
@@ -1155,7 +1191,7 @@ function computeModelValidationJs(
     mappedByFuel.set(ft, (mappedByFuel.get(ft) || 0) + mw);
   }
 
-  const checkFuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "HYDRO", "PS", "OTHER"];
+  const checkFuels = ["WIND", "CCGT", "NUCLEAR", "BIOMASS", "NPSHYD", "PS", "OCGT", "OTHER"];
   const byFuel = [];
   for (const ft of checkFuels) {
     const fMw = fuelinstByFuel.get(ft) || 0;
@@ -1274,6 +1310,13 @@ export async function fetchBrowserLiveOverlay(
     `WHERE "Date_ Time GMT_BST" = '${localSpStart}' ` +
     `AND "Constraint Group" IN (${groupsSql})`;
 
+  const embeddedSql =
+    `SELECT "SETTLEMENT_DATE","SETTLEMENT_PERIOD","EMBEDDED_WIND_FORECAST",` +
+    `"EMBEDDED_WIND_CAPACITY","EMBEDDED_SOLAR_FORECAST","EMBEDDED_SOLAR_CAPACITY" ` +
+    `FROM "${NESO_EMBEDDED_RESOURCE_ID}" ` +
+    `WHERE "SETTLEMENT_DATE" >= '${settlementDate}' ` +
+    `ORDER BY "SETTLEMENT_DATE" ASC, "SETTLEMENT_PERIOD" ASC LIMIT 96`;
+
   const urls = {
     outturn: `${ELEXON_BASE}/generation/outturn/current`,
     fuelinst: `${ELEXON_BASE}/datasets/FUELINST/stream?publishDateTimeFrom=${encodeURIComponent(frm20m)}&publishDateTimeTo=${encodeURIComponent(toIso)}`,
@@ -1283,7 +1326,7 @@ export async function fetchBrowserLiveOverlay(
     prices: `${ELEXON_BASE}/balancing/settlement/system-prices/${encodeURIComponent(settlementDate)}`,
     carbon: CARBON_REGIONAL_URL,
     boundaries: `${NESO_CKAN_BASE}/datastore_search_sql?sql=${encodeURIComponent(boundarySql)}`,
-    embedded: `${NESO_CKAN_BASE}/datastore_search?resource_id=${NESO_EMBEDDED_RESOURCE_ID}&limit=96`,
+    embedded: `${NESO_CKAN_BASE}/datastore_search_sql?sql=${encodeURIComponent(embeddedSql)}`,
     pn: staticStationsRegistry
       ? `${ELEXON_BASE}/balancing/physical/all?dataset=PN&settlementDate=${encodeURIComponent(settlementDate)}&settlementPeriod=${settlementPeriod}`
       : null,
@@ -1330,10 +1373,13 @@ export async function fetchBrowserLiveOverlay(
   if (embeddedData) refreshedFeeds.push("neso_embedded");
 
   const signedOverrides = res.fuelinst ? extractLatestFuelinst(res.fuelinst) : {};
-  // Prefer measured PV_Live from snapshot when fresh (<45m), else NESO embedded forecast.
-  const baseAgeMs = Date.now() - (parseIsoMs(baseLiveData.updated_utc) ?? 0);
+  // Prefer measured PV_Live from the original CI snapshot only while that snapshot is <45m old
+  // (never compare against the browser-mutated updated_utc, which would freeze PV_Live forever).
+  const snapshotUpdatedUtc = baseLiveData.meta?.snapshot_updated_utc || baseLiveData.updated_utc;
+  const pvSourceUtc = baseLiveData.system?.pvlive_updated_utc || snapshotUpdatedUtc;
+  const pvAgeMs = Date.now() - (parseIsoMs(pvSourceUtc) ?? 0);
   const preferBasePv =
-    baseLiveData.system?.pvlive_solar_mw != null && baseAgeMs < 45 * 60 * 1000;
+    baseLiveData.system?.pvlive_solar_mw != null && pvAgeMs < 45 * 60 * 1000;
   const liveSolarMw = preferBasePv
     ? baseLiveData.system.pvlive_solar_mw
     : embeddedData?.embedded_solar_mw ?? baseLiveData.system?.embedded_solar_mw ?? null;
@@ -1419,7 +1465,9 @@ export async function fetchBrowserLiveOverlay(
       liveBmuOut,
       staticStationsRegistry?.bmu_to_gsp || {},
       stations,
-      Number(fuelMix?.summary?.total_supply_mw || 0)
+      Number(fuelMix?.summary?.total_supply_mw || 0),
+      liveSolarMw,
+      !preferBasePv && embeddedData?.embedded_solar_mw != null
     );
   }
   let nextGspDemand = baseLiveData.gsp_demand;
@@ -1497,7 +1545,7 @@ export async function fetchBrowserLiveOverlay(
   const nextBoundaries = boundariesParsed
     ? { ...(baseLiveData.boundaries || {}), ...boundariesParsed }
     : baseLiveData.boundaries;
-  const nextValidation = computeModelValidationJs(
+  const computedVal = computeModelValidationJs(
     fuelMix,
     stations,
     fuelMix?.interconnectors || [],
@@ -1506,6 +1554,19 @@ export async function fetchBrowserLiveOverlay(
     nextBoundaries,
     nextGspDemand
   );
+  // Preserve CI boundary/bus validation metrics if flowModelData hasn't finished loading yet
+  const prevVal = baseLiveData.validation || {};
+  const nextValidation = flowModelData
+    ? computedVal
+    : {
+        ...computedVal,
+        bus_count: prevVal.bus_count ?? computedVal.bus_count,
+        overloaded_corridors: prevVal.overloaded_corridors ?? computedVal.overloaded_corridors,
+        max_load_pct: prevVal.max_load_pct ?? computedVal.max_load_pct,
+        boundaries: Array.isArray(prevVal.boundaries) && prevVal.boundaries.length
+          ? prevVal.boundaries
+          : computedVal.boundaries,
+      };
 
   return {
     ...baseLiveData,
@@ -1525,6 +1586,7 @@ export async function fetchBrowserLiveOverlay(
     stations,
     meta: {
       ...(baseLiveData.meta || {}),
+      snapshot_updated_utc: snapshotUpdatedUtc,
       browser_live: true,
       browser_refreshed_feeds: refreshedFeeds,
       stale_sections: remainingStale,

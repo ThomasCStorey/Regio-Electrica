@@ -2087,6 +2087,7 @@ export function renderPrimarySubDrawer(
   {
     onClose,
     parentBsp = null,
+    directEtysHub = null,
     parentGspTopFeeders = [],
     childPrimaries = [],
     connectedStations = [],
@@ -2160,7 +2161,7 @@ export function renderPrimarySubDrawer(
       </div>
       <div class="drawer-header-actions">
         ${
-          onOpenInSchematic && parentGsp
+          onOpenInSchematic && (parentGsp || directEtysHub)
             ? `<button type="button" class="spotlight-toggle-btn" id="drawer-schematic-btn" title="Locate upstream busbar in GB network schematic (S)">⊞ Schematic</button>`
             : ""
         }
@@ -2217,6 +2218,23 @@ export function renderPrimarySubDrawer(
                 </div>
                 <div class="fuel-metrics">
                   <span class="fuel-pct">${escapeHtml(parentBsp.v_label || "132 kV")}</span>
+                </div>
+              </div>
+            </div>
+          `
+              : ""
+          }
+          ${
+            !parentBsp && !parentGsp && directEtysHub
+              ? `
+            <div class="fuel-row clickable" data-jump-etys="${escapeHtml(directEtysHub.id)}" role="button" tabindex="0">
+              <div class="fuel-row-top">
+                <div class="fuel-name">
+                  <span class="etys-hex-swatch" style="background:#2dd4bf"></span>
+                  <span>← Upstream Hub: ${escapeHtml(directEtysHub.name)} (${escapeHtml(directEtysHub.id)})</span>
+                </div>
+                <div class="fuel-metrics">
+                  <span class="fuel-pct">${directEtysHub.max_kv || 132} kV</span>
                 </div>
               </div>
             </div>

@@ -383,7 +383,9 @@ export function createSchematicController(containerEl, callbacks = {}) {
     showStations: true,
 
     layoutBuilt: false,
+    stationsBuilt: false,
     distBuilt: false,
+    occupiedHalfGrid: new Set(),
     hierWorldW: 2400,
     hierWorldH: 1540,
     lastBuiltAspect: 0,
@@ -877,68 +879,11 @@ export function createSchematicController(containerEl, callbacks = {}) {
     }
 
     // 3. Conflict-free half-grid satellite placement for Power Stations (never collides with busbars!)
-    const HALF_G = GEO_GRID / 2; // 12-unit half-grid
-    const occupiedHalfGrid = new Set();
+    st.occupiedHalfGrid = new Set();
     for (const s of st.siteList) {
-      occupiedHalfGrid.add(`${s.gcol * 2},${s.grow * 2}`);
+      st.occupiedHalfGrid.add(`${s.gcol * 2},${s.grow * 2}`);
     }
-
-    st.stationNodes = [];
-    st.stationsById = new Map();
-    const spurTargetByStation = new Map();
-    for (const f of spursGeoJson?.features || []) {
-      const p = f?.properties;
-      if (p?.station_id && p?.target_id) {
-        spurTargetByStation.set(p.station_id, p);
-      }
-    }
-    const fmStationBus = flowModel?.station_bus || {};
-    const fmBuses = flowModel?.buses || [];
-    const stationsMap = staticStations?.stations || {};
-
-    for (const [sid, sRec] of Object.entries(stationsMap)) {
-      let hostSiteId = null;
-      const sp = spurTargetByStation.get(sid);
-      if (sp?.target_id) {
-        if (st.sitesById.has(sp.target_id)) hostSiteId = sp.target_id;
-        else if (st.gspToSiteId.has(sp.target_id)) hostSiteId = st.gspToSiteId.get(sp.target_id);
-      }
-      if (!hostSiteId && fmStationBus[sid] != null) {
-        const b = fmBuses[fmStationBus[sid]];
-        if (b && b[4] && st.sitesById.has(b[4])) hostSiteId = b[4];
-      }
-      if (!hostSiteId) continue;
-      const host = st.sitesById.get(hostSiteId);
-      if (!host) continue;
-
-      // Prefer the half-grid neighbor pointing toward the station's true geographic bearing
-      const [trueX, trueY] = projectGeoLonLat(Number(sRec.lon), Number(sRec.lat));
-      const ddx = trueX - host.anchorX;
-      const ddy = trueY - host.anchorY;
-      const stepC = Math.abs(ddx) > 4 ? Math.sign(ddx) : 1;
-      const stepR = Math.abs(ddy) > 4 ? Math.sign(ddy) : -1;
-      const [hc, hr] = claimNearestGridCell(
-        occupiedHalfGrid,
-        host.gcol * 2 + stepC,
-        host.grow * 2 + stepR
-      );
-
-      const sNode = {
-        id: sid,
-        name: sRec.name || sid,
-        fuel: String(sRec.fuel || "OTHER").toUpperCase(),
-        capacity_mw: Number(sRec.capacity_mw || 0),
-        hostSiteId,
-        host,
-        gx: hc * HALF_G,
-        gy: hr * HALF_G,
-        hx: host.hx,
-        hy: 155,
-      };
-      host.stations.push(sNode);
-      st.stationNodes.push(sNode);
-      st.stationsById.set(sid, sNode);
-    }
+    buildStationNodes(staticStations, spursGeoJson, flowModel);
 
     // 4. All 10 Interconnectors resolved directly from flow_model.json `ic_bus` (fallback to hint)
     st.icNodes = [];
@@ -980,6 +925,81 @@ export function createSchematicController(containerEl, callbacks = {}) {
       buildHierarchyCoordinates();
     }
     fitWholeNetwork(false);
+  }
+
+  function buildStationNodes(staticStations, spursGeoJson, flowModel) {
+    const stationsMap = staticStations?.stations || {};
+    const stationEntries = Object.entries(stationsMap);
+    if (!stationEntries.length) {
+      st.stationNodes = [];
+      st.stationsById = new Map();
+      st.stationsBuilt = false;
+      return;
+    }
+
+    const HALF_G = GEO_GRID / 2;
+    const occupiedHalfGrid = new Set();
+    for (const s of st.siteList) {
+      s.stations = [];
+      occupiedHalfGrid.add(`${s.gcol * 2},${s.grow * 2}`);
+    }
+    st.occupiedHalfGrid = occupiedHalfGrid;
+
+    st.stationNodes = [];
+    st.stationsById = new Map();
+    const spurTargetByStation = new Map();
+    for (const f of spursGeoJson?.features || []) {
+      const p = f?.properties;
+      if (p?.station_id && p?.target_id) {
+        spurTargetByStation.set(p.station_id, p);
+      }
+    }
+    const fmStationBus = flowModel?.station_bus || {};
+    const fmBuses = flowModel?.buses || [];
+
+    for (const [sid, sRec] of stationEntries) {
+      let hostSiteId = null;
+      const sp = spurTargetByStation.get(sid);
+      if (sp?.target_id) {
+        if (st.sitesById.has(sp.target_id)) hostSiteId = sp.target_id;
+        else if (st.gspToSiteId.has(sp.target_id)) hostSiteId = st.gspToSiteId.get(sp.target_id);
+      }
+      if (!hostSiteId && fmStationBus[sid] != null) {
+        const b = fmBuses[fmStationBus[sid]];
+        if (b && b[4] && st.sitesById.has(b[4])) hostSiteId = b[4];
+      }
+      if (!hostSiteId) continue;
+      const host = st.sitesById.get(hostSiteId);
+      if (!host) continue;
+
+      const [trueX, trueY] = projectGeoLonLat(Number(sRec.lon), Number(sRec.lat));
+      const ddx = trueX - host.anchorX;
+      const ddy = trueY - host.anchorY;
+      const stepC = Math.abs(ddx) > 4 ? Math.sign(ddx) : 1;
+      const stepR = Math.abs(ddy) > 4 ? Math.sign(ddy) : -1;
+      const [hc, hr] = claimNearestGridCell(
+        occupiedHalfGrid,
+        host.gcol * 2 + stepC,
+        host.grow * 2 + stepR
+      );
+
+      const sNode = {
+        id: sid,
+        name: sRec.name || sid,
+        fuel: String(sRec.fuel || "OTHER").toUpperCase(),
+        capacity_mw: Number(sRec.capacity_mw || 0),
+        hostSiteId,
+        host,
+        gx: hc * HALF_G,
+        gy: hr * HALF_G,
+        hx: host.hx,
+        hy: 155,
+      };
+      host.stations.push(sNode);
+      st.stationNodes.push(sNode);
+      st.stationsById.set(sid, sNode);
+    }
+    st.stationsBuilt = st.stationNodes.length > 0;
   }
 
   function fitWholeNetwork(animate = true) {
@@ -1059,7 +1079,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
     st.animatingCamera = true;
   }
 
-  function resize() {
+  function resize(allowRefit = true) {
     const rect = containerEl.getBoundingClientRect();
     st.width = Math.max(300, rect.width || window.innerWidth);
     st.height = Math.max(300, rect.height || window.innerHeight);
@@ -1068,7 +1088,8 @@ export function createSchematicController(containerEl, callbacks = {}) {
     canvas.height = Math.round(st.height * st.dpr);
     canvas.style.width = `${st.width}px`;
     canvas.style.height = `${st.height}px`;
-    if (st.layoutBuilt && st.layoutMode === "hierarchy") {
+    const searchFocused = searchInput && document.activeElement === searchInput;
+    if (allowRefit && st.layoutBuilt && st.layoutMode === "hierarchy" && !st.selection && !searchFocused) {
       fitWholeNetwork(false);
     }
   }
@@ -1275,7 +1296,10 @@ export function createSchematicController(containerEl, callbacks = {}) {
   }
 
   function drawFrame() {
-    if (!st.visible) return;
+    if (!st.visible || document.hidden) {
+      st.rafId = null;
+      return;
+    }
     if (st.animatingCamera) {
       st.camX += (st.targetCamX - st.camX) * 0.16;
       st.camY += (st.targetCamY - st.camY) * 0.16;
@@ -1292,7 +1316,10 @@ export function createSchematicController(containerEl, callbacks = {}) {
       }
     }
 
-    st.pulsePhase = (st.pulsePhase + 0.45) % 10000;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!reducedMotion) {
+      st.pulsePhase = (st.pulsePhase + 0.45) % 10000;
+    }
     const pal = getThemePalette();
     const w = st.width;
     const h = st.height;
@@ -1865,7 +1892,7 @@ export function createSchematicController(containerEl, callbacks = {}) {
   }
 
   function startLoop() {
-    if (st.rafId != null) return;
+    if (st.rafId != null || !st.visible || document.hidden) return;
     st.rafId = requestAnimationFrame(drawFrame);
   }
 
@@ -1875,6 +1902,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
       st.rafId = null;
     }
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopLoop();
+    } else if (st.visible) {
+      startLoop();
+    }
+  });
 
   function hitTestDsoHeader(sx, sy) {
     if (st.layoutMode !== "hierarchy") return null;
@@ -1906,10 +1941,22 @@ export function createSchematicController(containerEl, callbacks = {}) {
     }
     if (bestSite) return { kind: "site", node: bestSite };
 
-    if (st.showStations && (st.layoutMode === "hierarchy" || st.zoom >= 0.62 || st.selection?.siteId)) {
+    const isHier = st.layoutMode === "hierarchy";
+    const selSiteId = st.selection?.siteId || null;
+    const selStationId = st.selection?.kind === "station" ? st.selection.id : null;
+    const selDistId = st.selection?.kind === "primary" ? Number(st.selection.id) : null;
+    const selDistNode = selDistId != null ? st.distById.get(selDistId) || null : null;
+    const selDnoId = st.selectedDnoId;
+
+    if (st.showStations) {
       let bestSt = null;
       let bestStD = (10 * touchMul) / st.zoom;
       for (const sNode of st.stationNodes) {
+        const isHostSel =
+          (selSiteId && sNode.hostSiteId === selSiteId) ||
+          (selDnoId != null && sNode.host.dno_id === selDnoId);
+        const isMeSel = selStationId && sNode.id === selStationId;
+        if (!isHier && st.zoom < 0.62 && !isHostSel && !isMeSel) continue;
         const [nx, ny] = getNodeXY(sNode);
         const d = Math.hypot(wx - nx, wy - ny);
         if (d < bestStD) {
@@ -1921,10 +1968,36 @@ export function createSchematicController(containerEl, callbacks = {}) {
     }
 
     if (st.showDist && st.distNodes.length) {
+      const highlightedDistIds = new Set();
+      if (selDnoId != null) {
+        for (const dn of st.distNodes) {
+          if (dn.dno_id === selDnoId) highlightedDistIds.add(dn.id);
+        }
+      } else if (selDistNode) {
+        highlightedDistIds.add(selDistNode.id);
+        if (selDistNode.parentBspId != null) highlightedDistIds.add(selDistNode.parentBspId);
+        if (selDistNode.tier === "bsp") {
+          for (const ch of st.primariesByBspId.get(selDistNode.id) || []) {
+            highlightedDistIds.add(ch.id);
+          }
+        }
+      } else if (selSiteId) {
+        for (const bsp of st.bspsBySiteId.get(selSiteId) || []) {
+          highlightedDistIds.add(bsp.id);
+          for (const ch of st.primariesByBspId.get(bsp.id) || []) {
+            highlightedDistIds.add(ch.id);
+          }
+        }
+        for (const ch of st.primariesBySiteId.get(selSiteId) || []) {
+          highlightedDistIds.add(ch.id);
+        }
+      }
+
       let bestDist = null;
       let bestDistD = (9 * touchMul) / st.zoom;
       for (const dn of st.distNodes) {
-        if (st.layoutMode !== "hierarchy" && st.zoom < (dn.tier === "bsp" ? 0.9 : 1.65)) continue;
+        const isHi = highlightedDistIds.has(dn.id);
+        if (!isHier && !isHi && st.zoom < (dn.tier === "bsp" ? 0.9 : 1.65)) continue;
         const [nx, ny] = getNodeXY(dn);
         const d = Math.hypot(wx - nx, wy - ny);
         if (d < bestDistD) {
@@ -2044,7 +2117,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
     "wheel",
     (e) => {
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
+      if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       const [wxBefore, wyBefore] = screenToWorld(sx, sy);
@@ -2085,6 +2165,13 @@ export function createSchematicController(containerEl, callbacks = {}) {
       if (tooltipEl) tooltipEl.hidden = true;
       return;
     }
+    if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -2105,7 +2192,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
     st.dragging = false;
     canvas.style.cursor = "grab";
     if (!st.dragMoved && st.visible) {
-      const rect = canvas.getBoundingClientRect();
+      if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
       handleSelectAtPoint(e.clientX - rect.left, e.clientY - rect.top, false);
     }
   });
@@ -2131,7 +2225,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
       if (!st.visible) return;
       if (tooltipEl) tooltipEl.hidden = true;
       st.animatingCamera = false;
-      const rect = canvas.getBoundingClientRect();
+      if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
       if (e.touches.length === 1) {
         e.preventDefault();
         const t = e.touches[0];
@@ -2162,7 +2263,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
     (e) => {
       if (!st.visible || !touchMode) return;
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
+      if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
       if (touchMode === "pan" && e.touches.length === 1) {
         const t = e.touches[0];
         const dx = t.clientX - touchStartX;
@@ -2197,7 +2305,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
     if (e.touches.length === 0) {
       if (touchMode === "pan" && !touchMoved && e.changedTouches.length) {
         const t = e.changedTouches[0];
-        const rect = canvas.getBoundingClientRect();
+        if (e.target !== canvas) {
+      st.hoveredDnoId = null;
+      st.hoveredNode = null;
+      st.hoveredEdge = null;
+      if (tooltipEl) tooltipEl.hidden = true;
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
         const sx = t.clientX - rect.left;
         const sy = t.clientY - rect.top;
         const now = Date.now();
@@ -2297,6 +2412,14 @@ export function createSchematicController(containerEl, callbacks = {}) {
         searchResultsEl.hidden = true;
         if (searchInput) searchInput.value = "";
         st.selectedDnoId = null;
+        if (m.kind === "station" && !st.showStations) {
+          st.showStations = true;
+          toggleStationsBtn?.classList.add("active");
+        } else if (m.kind === "dist" && !st.showDist) {
+          st.showDist = true;
+          toggleDistBtn?.classList.add("active");
+          if (st.layoutMode === "hierarchy") buildHierarchyCoordinates();
+        }
         const [wx, wy] = getNodeXY(m.node);
         focusWorldPoint(wx, wy, m.kind === "dist" ? 1.85 : 1.45);
         if (m.kind === "gsp") callbacks.onSelectGsp?.(m.id);
@@ -2310,6 +2433,11 @@ export function createSchematicController(containerEl, callbacks = {}) {
   function focusCurrentSelection() {
     if (!st.selection || !st.layoutBuilt) return;
     if (st.selection.kind === "primary") {
+      if (!st.showDist) {
+        st.showDist = true;
+        toggleDistBtn?.classList.add("active");
+        if (st.layoutMode === "hierarchy") buildHierarchyCoordinates();
+      }
       const dn = st.distById.get(Number(st.selection.id));
       if (dn) {
         const [wx, wy] = getNodeXY(dn);
@@ -2318,6 +2446,10 @@ export function createSchematicController(containerEl, callbacks = {}) {
       }
     }
     if (st.selection.kind === "station") {
+      if (!st.showStations) {
+        st.showStations = true;
+        toggleStationsBtn?.classList.add("active");
+      }
       const sNode = st.stationsById.get(st.selection.id);
       if (sNode) {
         const [wx, wy] = getNodeXY(sNode);
@@ -2350,10 +2482,11 @@ export function createSchematicController(containerEl, callbacks = {}) {
   }
 
   searchInput?.addEventListener("input", (e) => renderSearchResults(e.target.value));
-  searchInput?.addEventListener("blur", () => {
-    setTimeout(() => {
-      if (searchResultsEl) searchResultsEl.hidden = true;
-    }, 180);
+  const searchWrapEl = containerEl.querySelector(".schematic-search-wrap");
+  document.addEventListener("pointerdown", (e) => {
+    if (!searchResultsEl || searchResultsEl.hidden) return;
+    if (searchWrapEl && searchWrapEl.contains(e.target)) return;
+    searchResultsEl.hidden = true;
   });
 
   modeGeoBtn?.addEventListener("click", () => setLayoutMode("geo"));
@@ -2413,8 +2546,19 @@ export function createSchematicController(containerEl, callbacks = {}) {
     setData({ etysSites, flowModel, gspsList, staticStations, spursGeoJson, primarySubsData, liveData }) {
       if (!st.layoutBuilt && etysSites?.length) {
         buildLayout(etysSites, flowModel, gspsList, staticStations, spursGeoJson, primarySubsData);
-      } else if (st.layoutBuilt && !st.distBuilt && primarySubsData) {
-        buildDistributionNodes(primarySubsData);
+      } else if (st.layoutBuilt) {
+        let needsHier = false;
+        if (!st.stationsBuilt && staticStations?.stations) {
+          buildStationNodes(staticStations, spursGeoJson, flowModel);
+          needsHier = true;
+        }
+        if (!st.distBuilt && primarySubsData) {
+          buildDistributionNodes(primarySubsData);
+          needsHier = true;
+        }
+        if (needsHier) {
+          buildHierarchyCoordinates();
+        }
       }
       if (liveData) {
         st.corridorFlows = liveData.corridor_flows || {};

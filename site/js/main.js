@@ -3,10 +3,12 @@
  */
 
 import {
+  dismissMapHoverPopup,
   getBoundaryFocusPoint,
   getBoundaryMetadata,
   getDnoRegionMetadata,
   getInterconnectorMidpoint,
+  getPrimaryIdsByUpstreamHub,
   getPrimaryUpstreamHub,
   getStationSpurMetadata,
   getStationSpursForTarget,
@@ -240,16 +242,32 @@ const schematic = createSchematicController(schematicViewEl, {
   onExitSchematic: () => setCanvasMode("map"),
 });
 
+function isGbMapVisible() {
+  return state.viewMode === "gb" && !schematic.isVisible();
+}
+
 function setCanvasMode(mode) {
   const showSchematic = mode === "schematic";
   if (showSchematic && state.viewMode !== "gb") {
     setViewMode("gb");
   }
   document.body.classList.toggle("schematic-active", showSchematic);
-  if (showSchematic && window.matchMedia("(max-width: 780px)").matches) {
-    setPanelCollapsed(true);
+  if (showSchematic) {
+    dismissMapHoverPopup();
+    if (window.matchMedia("(max-width: 780px)").matches) {
+      setPanelCollapsed(true);
+    }
   }
   schematic.setVisible(showSchematic);
+  if (state.mapLoaded) {
+    const gbVis = isGbMapVisible();
+    setGridLayerVisibility(map, { ...state.gridLayers, gbActive: gbVis });
+    setWeatherOverlayState(map, {
+      mode: state.gridLayers.weatherMode,
+      gbActive: gbVis,
+      animate: state.gridLayers.animateFlows,
+    });
+  }
   canvasMapBtn?.classList.toggle("active", !showSchematic);
   canvasMapBtn?.setAttribute("aria-pressed", String(!showSchematic));
   canvasSchematicBtn?.classList.toggle("active", showSchematic);
@@ -456,7 +474,7 @@ function toggleNodeSpotlight() {
   }
 }
 
-function selectStation(stationId) {
+function selectStation(stationId, { fromRefresh = false } = {}) {
   state.selectedStationId = stationId;
   state.selectedDsoRegionId = null;
   state.selectedGspId = null;
@@ -493,7 +511,7 @@ function selectStation(stationId) {
           ? `⚡ ${station.name} (${Math.round(Number(station.mw || 0))} MW) → ${hostSite.name} (${hostSite.max_kv} kV)`
           : `⚡ ${station.name}`,
       },
-      schematic.isVisible()
+      !fromRefresh && schematic.isVisible()
     );
   } else {
     schematic.setSelection(null, false);
@@ -521,7 +539,7 @@ function selectStation(stationId) {
   });
 }
 
-function selectPrimarySub(subId) {
+function selectPrimarySub(subId, { fromRefresh = false } = {}) {
   state.selectedPrimarySubId = subId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -536,21 +554,33 @@ function selectPrimarySub(subId) {
 
   const sub = subId != null ? state.primarySubsById.get(Number(subId)) || null : null;
   const resolvedHub = sub?.tier === "primary" ? getPrimaryUpstreamHub(sub.id) : null;
-  const parentBsp =
-    resolvedHub?.kind === "bsp" && state.primarySubsById.has(Number(resolvedHub.id))
-      ? state.primarySubsById.get(Number(resolvedHub.id))
-      : sub?.parent_bsp_id != null
-        ? state.primarySubsById.get(Number(sub.parent_bsp_id)) || null
-        : null;
+  let parentBsp = null;
+  let directEtysHub = null;
+  if (sub?.tier === "primary") {
+    if (resolvedHub?.kind === "bsp") {
+      parentBsp = state.primarySubsById.get(Number(resolvedHub.id)) || null;
+    } else if (resolvedHub?.kind === "etys") {
+      directEtysHub = state.etysSubsById.get(resolvedHub.id) || null;
+    } else if (!resolvedHub && sub.parent_bsp_id != null) {
+      parentBsp = state.primarySubsById.get(Number(sub.parent_bsp_id)) || null;
+    }
+    // When resolvedHub.kind === "gsp", parentBsp stays null (fed directly from the GSP).
+  }
   const resolvedGspId =
     resolvedHub?.kind === "gsp"
       ? resolvedHub.gspId || resolvedHub.id
-      : parentBsp?.gsp_id || sub?.gsp_id || null;
+      : resolvedHub?.kind === "etys"
+        ? null
+        : parentBsp?.gsp_id || sub?.gsp_id || null;
   const parentGsp = resolvedGspId ? state.gspsById.get(resolvedGspId) || null : null;
+  if (!directEtysHub && resolvedHub?.isIslandHub && !parentGsp && resolvedHub.gspId) {
+    directEtysHub = state.etysSubsById.get(resolvedHub.gspId) || null;
+  }
   setSelectedPrimarySubOnMap(map, sub, null);
 
   if (!sub) {
     setNodeFlowIsolation(map, null);
+    schematic.setSelection(null, false);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -560,41 +590,118 @@ function selectPrimarySub(subId) {
     ? state.liveData?.dno_carbon?.[String(sub.dno_id)] || null
     : null;
   const corridorFlows = state.liveData?.corridor_flows || {};
-  const parentEtysSite = parentGsp?.etys_site_id
-    ? state.etysSubsById.get(parentGsp.etys_site_id) || null
-    : null;
+  const parentEtysSite =
+    directEtysHub ||
+    (parentGsp?.etys_site_id ? state.etysSubsById.get(parentGsp.etys_site_id) || null : null);
   const parentGspTopFeeders = getUpstreamFeedersForSite(parentEtysSite, corridorFlows).slice(0, 3);
-  const childPrimaries =
-    sub.tier === "bsp" ? state.primarySubsByBsp.get(sub.id) || [] : [];
+
+  let childPrimaries = [];
+  if (sub.tier === "bsp") {
+    const resolvedIds = getPrimaryIdsByUpstreamHub("bsp", sub.id);
+    const seenChildIds = new Set();
+    for (const cid of resolvedIds) {
+      const c = state.primarySubsById.get(Number(cid));
+      if (c && !seenChildIds.has(c.id)) {
+        seenChildIds.add(c.id);
+        childPrimaries.push(c);
+      }
+    }
+    for (const c of state.primarySubsByBsp.get(sub.id) || []) {
+      const chHub = getPrimaryUpstreamHub(c.id);
+      if (
+        !seenChildIds.has(c.id) &&
+        (!chHub || (chHub.kind === "bsp" && Number(chHub.id) === Number(sub.id)))
+      ) {
+        seenChildIds.add(c.id);
+        childPrimaries.push(c);
+      }
+    }
+  }
 
   // Build live map flow isolation chain: Upstream (Green) -> Selected -> Downstream (Amber)
   const isoLinks = [];
+  const tapPoint = resolvedHub?.tap ? [resolvedHub.tap.lon, resolvedHub.tap.lat] : null;
+
   if (parentBsp) {
     isoLinks.push({
       dir: "in",
-      kv: Number(sub.kv || 132),
+      kv: Number(sub.kv || 33),
       from: [parentBsp.lon, parentBsp.lat],
       to: [sub.lon, sub.lat],
+      tapPoint,
+      straightFeeder: !tapPoint,
       mw: 40,
       label: `⬅ ${sub.kv} kV`,
       title: `${parentBsp.name} (132 kV BSP) → ${sub.name}`,
       mw_label: `${parentBsp.v_label || "132 kV"} → ${sub.v_label}`,
       sub: "Upstream 132 kV Bulk Supply Point",
     });
-  }
-  if (parentGsp) {
-    const gspTarget = parentBsp || sub;
+  } else if (resolvedHub?.isIslandHub) {
     isoLinks.push({
       dir: "in",
-      kv: 132,
+      kv: Number(sub.kv || 33),
+      from: [resolvedHub.lon, resolvedHub.lat],
+      to: [sub.lon, sub.lat],
+      straightFeeder: true,
+      mw: 15,
+      label: `⬅ ${sub.kv} kV`,
+      title: `${resolvedHub.name} → ${sub.name}`,
+      mw_label: sub.v_label || `${sub.kv} kV`,
+      sub: "Island 33 kV subsea landing hub",
+    });
+    if (Array.isArray(resolvedHub.cable) && resolvedHub.cable.length >= 2) {
+      isoLinks.push({
+        dir: "in",
+        coords: resolvedHub.cable,
+        mw: 25,
+        label: "⬅ 33 kV Subsea",
+        title: `${resolvedHub.fromName || "Mainland GSP"} → ${resolvedHub.name}`,
+        mw_label: "33 kV Subsea Cable",
+        sub: "SSEN Island subsea distribution link",
+      });
+    }
+  } else if (directEtysHub) {
+    isoLinks.push({
+      dir: "in",
+      kv: Number(sub.kv || 33),
+      from: [directEtysHub.lon, directEtysHub.lat],
+      to: [sub.lon, sub.lat],
+      tapPoint,
+      straightFeeder: !tapPoint && !sub.traced,
+      mw: 40,
+      label: `⬅ ${sub.kv} kV`,
+      title: `${directEtysHub.name} (${directEtysHub.max_kv || 132} kV ETYS) → ${sub.name}`,
+      mw_label: `${directEtysHub.max_kv || 132} kV → ${sub.v_label}`,
+      sub: "Direct upstream 132 kV transmission substation",
+    });
+  }
+
+  if (parentGsp && !resolvedHub?.isIslandHub) {
+    const gspTarget = parentBsp || sub;
+    const isDirectPrimary = !parentBsp && sub.tier === "primary";
+    isoLinks.push({
+      dir: "in",
+      kv: isDirectPrimary ? Number(sub.kv || 33) : 132,
       from: [parentGsp.lon, parentGsp.lat],
       to: [gspTarget.lon, gspTarget.lat],
+      tapPoint: isDirectPrimary ? tapPoint : null,
+      straightFeeder: isDirectPrimary && !tapPoint && !sub.traced,
       mw: Math.max(50, Number(parentGspDemand || 50)),
-      label: `⬅ ~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP`,
+      label: isDirectPrimary
+        ? `⬅ ${sub.kv} kV (~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP)`
+        : `⬅ ~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP`,
       title: `${parentGsp.name} GSP → ${gspTarget.name}`,
       mw_label: `~${Math.round(parentGspDemand).toLocaleString("en-GB")} MW GSP load`,
-      sub: sub.traced ? "Wire-traced 132 kV feeder from GSP" : "Nearest upstream Grid Supply Point",
+      sub: isDirectPrimary
+        ? `Direct ${sub.v_label || `${sub.kv} kV`} feeder from Grid Supply Point`
+        : sub.traced
+          ? "Wire-traced 132 kV feeder from GSP"
+          : "Nearest upstream Grid Supply Point",
     });
+  }
+
+  const supergridHubNode = parentGsp || directEtysHub;
+  if (supergridHubNode) {
     for (const feeder of parentGspTopFeeders.slice(0, 2)) {
       const peer = state.etysSubsById.get(feeder.peer_site_id);
       if (peer) {
@@ -604,22 +711,27 @@ function selectPrimarySub(subId) {
           edge_id: Number(feeder.edge_id),
           raw_flow_mw: Number(corridorFlows[String(feeder.edge_id)] ?? 0),
           from: [peer.lon, peer.lat],
-          to: [parentGsp.lon, parentGsp.lat],
+          to: [supergridHubNode.lon, supergridHubNode.lat],
           mw: feeder.absMw,
           label: `⬅ +${Math.round(feeder.absMw).toLocaleString("en-GB")} MW`,
-          title: `${peer.name} → ${parentGsp.name} GSP`,
+          title: `${peer.name} → ${supergridHubNode.name}${parentGsp ? " GSP" : ""}`,
           mw_label: `+${Math.round(feeder.absMw).toLocaleString("en-GB")} MW`,
           sub: `${feeder.kv} kV upstream Supergrid feeder`,
         });
       }
     }
   }
-  for (const child of childPrimaries.slice(0, 14)) {
+
+  for (const child of childPrimaries.slice(0, 24)) {
+    const childHub = getPrimaryUpstreamHub(child.id);
+    const childTap = childHub?.tap ? [childHub.tap.lon, childHub.tap.lat] : null;
     isoLinks.push({
       dir: "out",
       kv: Number(child.kv || 33),
       from: [sub.lon, sub.lat],
       to: [child.lon, child.lat],
+      tapPoint: childTap,
+      straightFeeder: !childTap,
       mw: 20,
       title: `${sub.name} → ${child.name}`,
       mw_label: child.v_label || `${child.kv} kV`,
@@ -636,23 +748,24 @@ function selectPrimarySub(subId) {
     {
       kind: "primary",
       id: sub.id,
-      siteId: parentGsp?.etys_site_id || null,
+      siteId: parentEtysSite?.id || null,
       label: sub.name,
       chainText: [
         sub.name,
         parentBsp ? `← ${parentBsp.name} (132 kV BSP)` : null,
-        parentGsp ? `← ${parentGsp.name} GSP` : null,
-        parentEtysSite ? `(${parentEtysSite.max_kv} kV Supergrid)` : null,
+        parentGsp ? `← ${parentGsp.name} GSP` : directEtysHub ? `← ${directEtysHub.name} (${directEtysHub.max_kv || 132} kV)` : null,
+        parentEtysSite && parentGsp ? `(${parentEtysSite.max_kv} kV Supergrid)` : null,
       ]
         .filter(Boolean)
         .join(" "),
     },
-    schematic.isVisible()
+    !fromRefresh && schematic.isVisible()
   );
 
   renderPrimarySubDrawer(drawerEl, drawerContentEl, sub, parentGsp, parentGspDemand, dsoData, {
     onClose: () => selectPrimarySub(null),
     parentBsp,
+    directEtysHub,
     parentGspTopFeeders,
     childPrimaries,
     connectedStations,
@@ -701,7 +814,7 @@ function flyToAndSelectEtysSite(siteId) {
   }
 }
 
-function selectEtysSub(siteId) {
+function selectEtysSub(siteId, { fromRefresh = false } = {}) {
   state.selectedEtysSubId = siteId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -719,6 +832,7 @@ function selectEtysSub(siteId) {
 
   if (!site) {
     setNodeFlowIsolation(map, null);
+    schematic.setSelection(null, false);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -734,6 +848,25 @@ function selectEtysSub(siteId) {
     site.name
   );
   isoLinks.push(...stationLinks);
+  const etysPrimaryIds = getPrimaryIdsByUpstreamHub("etys", site.id);
+  for (const pid of etysPrimaryIds.slice(0, 24)) {
+    const child = state.primarySubsById.get(Number(pid));
+    if (!child) continue;
+    const childHub = getPrimaryUpstreamHub(child.id);
+    const childTap = childHub?.tap ? [childHub.tap.lon, childHub.tap.lat] : null;
+    isoLinks.push({
+      dir: "out",
+      kv: Number(child.kv || 33),
+      from: [site.lon, site.lat],
+      to: [child.lon, child.lat],
+      tapPoint: childTap,
+      straightFeeder: !childTap && !child.traced,
+      mw: 20,
+      title: `${site.name} → ${child.name}`,
+      mw_label: child.v_label || `${child.kv} kV`,
+      sub: "Downstream 66/33 kV Primary Substation",
+    });
+  }
   setNodeFlowIsolation(map, { dimBackground: state.spotlightDim, links: isoLinks });
   schematic.setSelection(
     {
@@ -743,7 +876,7 @@ function selectEtysSub(siteId) {
       label: site.name,
       chainText: `⬡ ${site.name} (${site.max_kv} kV ETYS · ${site.circuits?.length || 0} circuits${connectedStations.length ? ` · ${connectedStations.length} plants` : ""})`,
     },
-    schematic.isVisible()
+    !fromRefresh && schematic.isVisible()
   );
 
   renderEtysSubDrawer(drawerEl, drawerContentEl, site, siteFlow, corridorFlows, dsoMeta, {
@@ -758,7 +891,7 @@ function selectEtysSub(siteId) {
   });
 }
 
-function selectGsp(gspId) {
+function selectGsp(gspId, { fromRefresh = false } = {}) {
   state.selectedGspId = gspId;
   state.selectedStationId = null;
   state.selectedDsoRegionId = null;
@@ -775,6 +908,7 @@ function selectGsp(gspId) {
 
   if (!gsp) {
     setNodeFlowIsolation(map, null);
+    schematic.setSelection(null, false);
     closeStationDrawer(drawerEl);
     return;
   }
@@ -790,19 +924,21 @@ function selectGsp(gspId) {
   const corridorFlows = state.liveData?.corridor_flows || {};
 
   // Isolate real OSM ETYS transmission lines (green in / amber out) + real wire-traced 132 kV
-  // feeders from this GSP, plus nearby unwired downstream BSPs (within 6 km).
+  // feeders from this GSP, plus downstream buried BSPs and directly-fed 66/33 kV primaries.
   const isoLinks = buildEtysIsolationLinks(etysSite, corridorFlows);
   const { links: stationLinks, stations: connectedStations } = buildConnectedStationSpurs(
     [gsp.id, gsp.etys_site_id],
     `${gsp.name} GSP`
   );
   isoLinks.push(...stationLinks);
-  const sortedDownstream = [...childSubs]
+
+  const downstreamBsps = [...childSubs]
     .filter((c) => !c.traced && c.tier === "bsp")
-    .slice(0, 8);
-  for (const child of sortedDownstream) {
+    .slice(0, 12);
+  for (const child of downstreamBsps) {
     isoLinks.push({
       dir: "out",
+      kv: 132,
       from: [gsp.lon, gsp.lat],
       to: [child.lon, child.lat],
       mw: 45,
@@ -811,6 +947,65 @@ function selectGsp(gspId) {
       sub: "Downstream 132 kV BSP (buried feeder)",
     });
   }
+
+  // Include 66/33 kV primaries fed directly by this GSP (matching the map's feeder cones)
+  const directPrimaries = [];
+  const seenDirectIds = new Set();
+  for (const pid of getPrimaryIdsByUpstreamHub("gsp", gsp.id)) {
+    const p = state.primarySubsById.get(Number(pid));
+    if (p && !seenDirectIds.has(p.id)) {
+      seenDirectIds.add(p.id);
+      directPrimaries.push(p);
+    }
+  }
+  for (const c of childSubs) {
+    if (c.tier !== "primary" || c.parent_bsp_id != null || seenDirectIds.has(c.id)) continue;
+    const chHub = getPrimaryUpstreamHub(c.id);
+    if (!chHub || (chHub.kind === "gsp" && (chHub.gspId === gsp.id || chHub.id === gsp.id))) {
+      seenDirectIds.add(c.id);
+      directPrimaries.push(c);
+    }
+  }
+  const addedIslandHubs = new Set();
+  for (const child of directPrimaries.slice(0, 28)) {
+    const childHub = getPrimaryUpstreamHub(child.id);
+    const childTap = childHub?.tap ? [childHub.tap.lon, childHub.tap.lat] : null;
+    const isIslandChild = Boolean(childHub?.isIslandHub);
+    if (isIslandChild && !addedIslandHubs.has(childHub.id) && Array.isArray(childHub.cable) && childHub.cable.length >= 2) {
+      addedIslandHubs.add(childHub.id);
+      isoLinks.push({
+        dir: "out",
+        coords: childHub.cable,
+        mw: 25,
+        title: `${gsp.name} GSP → ${childHub.name}`,
+        mw_label: "33 kV Subsea Cable",
+        sub: "SSEN Island subsea distribution link",
+      });
+    }
+    isoLinks.push({
+      dir: "out",
+      kv: Number(child.kv || 33),
+      from: isIslandChild ? [childHub.lon, childHub.lat] : [gsp.lon, gsp.lat],
+      to: [child.lon, child.lat],
+      tapPoint: isIslandChild ? null : childTap,
+      straightFeeder: isIslandChild || (!childTap && !child.traced),
+      mw: 25,
+      title: `${gsp.name} GSP → ${child.name}`,
+      mw_label: child.v_label || `${child.kv} kV`,
+      sub: "Downstream 66/33 kV Primary Substation (direct GSP feeder)",
+    });
+  }
+
+  // Merge any dynamically cone-linked direct primaries into the drawer list too
+  const drawerChildSubs = [...childSubs];
+  const drawerChildIds = new Set(drawerChildSubs.map((c) => c.id));
+  for (const dp of directPrimaries) {
+    if (!drawerChildIds.has(dp.id)) {
+      drawerChildIds.add(dp.id);
+      drawerChildSubs.push(dp);
+    }
+  }
+
   setNodeFlowIsolation(map, {
     dimBackground: state.spotlightDim,
     links: isoLinks,
@@ -825,13 +1020,13 @@ function selectGsp(gspId) {
       label: `${gsp.name} GSP`,
       chainText: `◆ ${gsp.name} GSP (~${Math.round(Number(demandMw || 0))} MW demand${etysSite ? ` · ${etysSite.max_kv} kV` : ""})`,
     },
-    schematic.isVisible()
+    !fromRefresh && schematic.isVisible()
   );
 
   renderGspDrawer(drawerEl, drawerContentEl, gsp, demandMw, dsoData, {
     onClose: () => selectGsp(null),
     onSelectDsoRegion: (rid) => selectDsoRegion(rid),
-    childSubs,
+    childSubs: drawerChildSubs,
     etysSite,
     etysSiteFlow,
     corridorFlows,
@@ -870,6 +1065,7 @@ function selectDsoRegion(regionId) {
   setSelectedBoundaryOnMap(null);
   setNodeFlowIsolation(map, null);
   setSelectedDsoRegionOnMap(map, regionId);
+  schematic.setSelection(null, false);
   schematic.setSelectedDno(regionId);
 
   if (regionId == null || !state.liveData) {
@@ -914,6 +1110,8 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(boundaryId);
   setNodeFlowIsolation(map, null);
+  schematic.setSelection(null, false);
+  schematic.setSelectedDno(null);
 
   if (!boundaryId) {
     closeStationDrawer(drawerEl);
@@ -1026,6 +1224,8 @@ function setViewMode(mode) {
   setNodeFlowIsolation(map, null);
   setSelectedEuropeZoneOnMap(map, null);
   setSelectedEuropeStationOnMap(map, null);
+  schematic.setSelection(null, false);
+  schematic.setSelectedDno(null);
   closeStationDrawer(drawerEl);
 
   modeGbBtn?.classList.toggle("active", mode === "gb");
@@ -1234,10 +1434,11 @@ function syncMapData() {
   }
 
   const isGb = state.viewMode === "gb";
-  setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
+  const gbMapVis = isGbMapVisible();
+  setGridLayerVisibility(map, { ...state.gridLayers, gbActive: gbMapVis });
   setWeatherOverlayState(map, {
     mode: state.gridLayers.weatherMode,
-    gbActive: isGb,
+    gbActive: gbMapVis,
     animate: state.gridLayers.animateFlows,
   });
   setEuropeLayerState(map, { ...state.euLayers, active: !isGb });
@@ -1293,6 +1494,9 @@ function syncUI({ refreshMap = true } = {}) {
       },
       onToggleEuStations: (checked) => {
         state.euLayers.showStations = checked;
+        if (!checked && state.selectedEuropeStationId) {
+          selectEuropeStation(null);
+        }
         if (state.mapLoaded) {
           setEuropeLayerState(map, { ...state.euLayers, active: true });
         }
@@ -1340,6 +1544,19 @@ function syncUI({ refreshMap = true } = {}) {
 
   renderStatusStrip(statusStripContentEl, state.liveData);
 
+  const clearFilteredSelectedStation = () => {
+    if (!state.selectedStationId) return;
+    const st = state.stationsById.get(state.selectedStationId);
+    if (!st) return;
+    const hiddenByFuel = Boolean(state.activeFuel && st.fuel !== state.activeFuel);
+    const hiddenByCurtail = state.specialFilter === "curtailed" && !(Number(st.curtailed_mw || 0) > 0.5);
+    const hiddenByOutage = state.specialFilter === "outages" && !(Number(st.outage_mw || 0) > 0.5);
+    const hiddenByOffline = !state.specialFilter && !state.showOffline && st.status === "offline";
+    if (hiddenByFuel || hiddenByCurtail || hiddenByOutage || hiddenByOffline) {
+      selectStation(null);
+    }
+  };
+
   renderLeftPanel(panelBodyEl, state.liveData, {
     historyData: state.historyData,
     activeFuel: state.activeFuel,
@@ -1356,6 +1573,7 @@ function syncUI({ refreshMap = true } = {}) {
         specialFilter: state.specialFilter,
         showOffline: state.showOffline,
       });
+      clearFilteredSelectedStation();
       syncUI({ refreshMap: false });
     },
     onToggleSpecialFilter: (mode) => {
@@ -1368,6 +1586,7 @@ function syncUI({ refreshMap = true } = {}) {
         specialFilter: state.specialFilter,
         showOffline: state.showOffline,
       });
+      clearFilteredSelectedStation();
       syncUI({ refreshMap: false });
     },
     onToggleOffline: (checked) => {
@@ -1377,6 +1596,7 @@ function syncUI({ refreshMap = true } = {}) {
         specialFilter: state.specialFilter,
         showOffline: state.showOffline,
       });
+      clearFilteredSelectedStation();
     },
     onToggleGridLayer: (key, checked) => {
       if (key in state.gridLayers) {
@@ -1387,11 +1607,12 @@ function syncUI({ refreshMap = true } = {}) {
           else if (key === "primarySubs" && state.selectedPrimarySubId != null) selectPrimarySub(null);
           else if (key === "boundaries" && state.selectedBoundaryId) selectBoundary(null);
         }
-        setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
+        const gbMapVis = isGbMapVisible();
+        setGridLayerVisibility(map, { ...state.gridLayers, gbActive: gbMapVis });
         if (key === "animateFlows") {
           setWeatherOverlayState(map, {
             mode: state.gridLayers.weatherMode,
-            gbActive: state.viewMode === "gb",
+            gbActive: gbMapVis,
             animate: state.gridLayers.animateFlows,
           });
         }
@@ -1402,14 +1623,14 @@ function syncUI({ refreshMap = true } = {}) {
       if (mode === "off" && state.selectedDsoRegionId != null) {
         selectDsoRegion(null);
       }
-      setGridLayerVisibility(map, { ...state.gridLayers, gbActive: state.viewMode === "gb" });
+      setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGbMapVisible() });
       syncUI({ refreshMap: false });
     },
     onChangeWeatherMode: (mode) => {
       state.gridLayers.weatherMode = mode || "off";
       setWeatherOverlayState(map, {
         mode: state.gridLayers.weatherMode,
-        gbActive: state.viewMode === "gb",
+        gbActive: isGbMapVisible(),
         animate: state.gridLayers.animateFlows,
       });
       syncUI({ refreshMap: false });
@@ -1448,10 +1669,11 @@ function syncUI({ refreshMap = true } = {}) {
     updateEtysSubsLayer(map, state.liveData.etys_site_flows || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
     update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
-    setGridLayerVisibility(map, { ...state.gridLayers, gbActive: true });
+    const gbMapVis = isGbMapVisible();
+    setGridLayerVisibility(map, { ...state.gridLayers, gbActive: gbMapVis });
     setWeatherOverlayState(map, {
       mode: state.gridLayers.weatherMode,
-      gbActive: true,
+      gbActive: gbMapVis,
       animate: state.gridLayers.animateFlows,
     });
     setEuropeLayerState(map, { ...state.euLayers, active: false });
@@ -1465,19 +1687,25 @@ function syncUI({ refreshMap = true } = {}) {
     setSelectedGspOnMap(map, state.selectedGspId);
     setSelectedEtysSubOnMap(map, state.selectedEtysSubId);
   }
+  syncSchematicData();
 
+  const prevDrawerScrollTop = drawerContentEl?.querySelector(".drawer-body")?.scrollTop ?? 0;
   if (state.selectedStationId) {
-    selectStation(state.selectedStationId);
+    selectStation(state.selectedStationId, { fromRefresh: true });
   } else if (state.selectedGspId) {
-    selectGsp(state.selectedGspId);
+    selectGsp(state.selectedGspId, { fromRefresh: true });
   } else if (state.selectedEtysSubId) {
-    selectEtysSub(state.selectedEtysSubId);
+    selectEtysSub(state.selectedEtysSubId, { fromRefresh: true });
   } else if (state.selectedPrimarySubId != null) {
-    selectPrimarySub(state.selectedPrimarySubId);
+    selectPrimarySub(state.selectedPrimarySubId, { fromRefresh: true });
   } else if (state.selectedDsoRegionId != null) {
     selectDsoRegion(state.selectedDsoRegionId);
   } else if (state.selectedBoundaryId) {
     selectBoundary(state.selectedBoundaryId);
+  }
+  const nextDrawerBody = drawerContentEl?.querySelector(".drawer-body");
+  if (nextDrawerBody && prevDrawerScrollTop > 0) {
+    nextDrawerBody.scrollTop = prevDrawerScrollTop;
   }
 }
 
@@ -1607,6 +1835,7 @@ async function loadStaticAssets() {
   syncMapData();
 }
 
+let staticAssetsPromise = null;
 let staticStationsPromise = null;
 let liveOverlayInFlight = false;
 
@@ -1618,6 +1847,7 @@ function ensureStaticStations() {
       .then((val) => {
         if (val) {
           state.staticStationsData = val;
+          syncSchematicData();
         } else {
           staticStationsPromise = null;
         }
@@ -1640,7 +1870,12 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
   liveOverlayInFlight = true;
   refreshBtn.classList.add("spinning");
   try {
-    const stationsReg = await ensureStaticStations();
+    // Ensure static network models (gsps.json, flow_model.json, stations.json) have loaded
+    // before running the browser DC power flow solver & Model Cross-Check validation.
+    const [stationsReg] = await Promise.all([
+      ensureStaticStations(),
+      staticAssetsPromise || Promise.resolve(),
+    ]);
     const upgraded = await fetchBrowserLiveOverlay(state.liveData, stationsReg, {
       gspsData: state.gspsData,
       flowModelData: state.flowModelData,
@@ -1777,7 +2012,13 @@ map.on("load", () => {
         selectBoundary(null);
       },
     });
-    initWeatherLayers(map);
+    initWeatherLayers(map, {
+      onWeatherLoaded: () => {
+        if (state.selectedStationId) {
+          selectStation(state.selectedStationId, { fromRefresh: true });
+        }
+      },
+    });
     initEuropeLayers(map, {
       onSelectZone: (zoneId) => selectEuropeZone(zoneId),
       onSelectStation: (stationId) => selectEuropeStation(stationId),
@@ -1881,7 +2122,7 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-loadStaticAssets();
+staticAssetsPromise = loadStaticAssets();
 ensureStaticStations();
 loadLiveData(false);
 setInterval(() => {

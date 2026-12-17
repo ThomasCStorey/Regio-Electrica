@@ -515,15 +515,22 @@ def build_gb_europe_entry(gb_live: dict[str, Any] | None) -> dict[str, Any] | No
     gen_rows = fm.get("generation") or []
 
     buckets: dict[str, float] = {}
+    pumping_mw = 0.0
     for row in gen_rows:
         ft = str(row.get("fuel_type") or "").upper()
         mw = float(row.get("mw") or 0.0)
-        if mw <= 0:
+        if mw < 0:
+            if ft in ("PS", "BESS", "BATTERY"):
+                pumping_mw += abs(mw)
+            continue
+        if mw == 0:
             continue
         if ft in ("CCGT", "OCGT"):
             b = "GAS"
         elif ft == "NPSHYD":
             b = "HYDRO"
+        elif ft in ("PS", "BESS", "BATTERY"):
+            b = "STORAGE"
         elif ft in ("WIND", "SOLAR", "NUCLEAR", "BIOMASS", "COAL", "OIL"):
             b = ft
         else:
@@ -548,7 +555,7 @@ def build_gb_europe_entry(gb_live: dict[str, Any] | None) -> dict[str, Any] | No
             float(sys_data.get("gb_demand_mw") or summary.get("total_supply_mw") or total_gen), 1
         ),
         "net_balance_mw": round(-net_ic, 1),
-        "pumping_mw": 0.0,
+        "pumping_mw": round(pumping_mw, 1),
         "renewable_mw": round(float(summary.get("renewable_mw") or 0.0), 1),
         "renewable_pct": float(summary.get("renewable_pct") or 0.0),
         "low_carbon_mw": round(float(summary.get("low_carbon_mw") or 0.0), 1),
@@ -609,29 +616,35 @@ def main(argv: list[str] | None = None) -> int:
     countries: dict[str, dict[str, Any]] = {}
     cbpf_by_cc: dict[str, dict[str, float]] = {}
     rl_lock = threading.Lock()
-    rate_limit_hits = 0
-    rate_limited = False
+    consecutive_failures = 0
+    circuit_open = False
+    deadline_mono = time.monotonic() + 90.0
 
     def _safe_ec_fetch(url: str) -> Any | None:
-        nonlocal rate_limit_hits, rate_limited
+        nonlocal consecutive_failures, circuit_open
         with rl_lock:
-            if rate_limited:
+            if circuit_open or time.monotonic() >= deadline_mono:
+                circuit_open = True
                 return None
         # Polite pacing prevents Energy-Charts burst 429s across threads.
         time.sleep(0.18)
         try:
             data = fetch_json(url)
             with rl_lock:
-                rate_limit_hits = 0
+                consecutive_failures = 0
             return data
         except urllib.error.HTTPError as exc:
-            if exc.code == 429:
+            if exc.code == 429 or exc.code >= 500:
                 with rl_lock:
-                    rate_limit_hits += 1
-                    if rate_limit_hits >= 6:
-                        rate_limited = True
+                    consecutive_failures += 1
+                    if consecutive_failures >= 6:
+                        circuit_open = True
             return None
         except Exception:
+            with rl_lock:
+                consecutive_failures += 1
+                if consecutive_failures >= 6:
+                    circuit_open = True
             return None
 
     def _fetch_price(bzn: str) -> tuple[str, float | None, str | None]:
@@ -653,12 +666,26 @@ def main(argv: list[str] | None = None) -> int:
             return cc, {}
         return cc, parse_ec_cbpf_payload(cc, data, now_ts)
 
-    # Submit cross-border physical flows (`cbpf`) FIRST (only ~21 fast calls powering
-    # all 57 animated European borders) so Energy-Charts burst limits never starve borders
-    # like ES-PT or IT-MT, then submit oldest/missing prices and country generation mixes.
+    # Rotate CBPF hub countries by border staleness / missing coverage so Eastern & Baltic
+    # hubs aren't permanently starved behind Western hubs when Energy-Charts rate-limits.
+    prev_borders = prev_eu.get("borders") or {}
+    cc_missing_borders: dict[str, int] = {}
+    for feat in borders_geo.get("features", []):
+        props = feat.get("properties") or {}
+        bid = props.get("border_id")
+        if not bid:
+            continue
+        has_val = bid in prev_borders and prev_borders[bid].get("mw") is not None
+        if not has_val:
+            for side in (props.get("from_zone"), props.get("to_zone")):
+                cc_key = str(side or "").split("-")[0].lower()
+                if cc_key:
+                    cc_missing_borders[cc_key] = cc_missing_borders.get(cc_key, 0) + 1
+    rot_offset = (now_ts // 900) % max(1, len(CBPF_HUB_COUNTRIES))
+    rotated_cbpf = CBPF_HUB_COUNTRIES[rot_offset:] + CBPF_HUB_COUNTRIES[:rot_offset]
     ordered_cbpf_ccs = sorted(
-        CBPF_HUB_COUNTRIES,
-        key=lambda cc: 0 if cc in ("es", "pt", "it", "fr", "de") else 1,
+        rotated_cbpf,
+        key=lambda cc: (-cc_missing_borders.get(cc, 0), rotated_cbpf.index(cc)),
     )
     with ThreadPoolExecutor(max_workers=2) as pool:
         cbpf_futs = [pool.submit(_fetch_cbpf, cc) for cc in ordered_cbpf_ccs]

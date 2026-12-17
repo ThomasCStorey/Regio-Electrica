@@ -789,8 +789,11 @@ function startLoop() {
   rafId = requestAnimationFrame(tick);
 }
 
-export function initWeatherLayers(map) {
+let onWeatherLoadedCallback = null;
+
+export function initWeatherLayers(map, { onWeatherLoaded = null } = {}) {
   mapRef = map;
+  onWeatherLoadedCallback = onWeatherLoaded;
   solarLayer = createSolarCloudLayer();
   windLayer = createWindStreamlineLayer();
 
@@ -831,9 +834,10 @@ export function setWeatherOverlayState(map, { mode, gbActive, animate }) {
 
   const needsData = currentGbActive && currentMode !== "off";
   if (needsData) {
-    ensureWeatherField(false).then(() => {
+    ensureWeatherField(false).then((grid) => {
       if (shouldRunAnimation()) startLoop();
       if (mapRef) mapRef.triggerRepaint();
+      if (grid) onWeatherLoadedCallback?.(grid);
     });
   }
 

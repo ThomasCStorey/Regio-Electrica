@@ -1732,8 +1732,8 @@
       "id": "fellside",
       "name": "Fellside",
       "fuel": "CCGT",
-      "lat": 50.83037,
-      "lon": -1.35143,
+      "lat": 54.4218,
+      "lon": -3.497,
       "capacity_mw": 140.0,
       "bmus": [
         "E_FELL-1"
@@ -1741,7 +1741,7 @@
       "ngc_bmus": [
         "FELL-1"
       ],
-      "dno_region_id": 12
+      "dno_region_id": 3
     },
     "ferrybridge-c": {
       "id": "ferrybridge-c",
@@ -1792,15 +1792,15 @@
     "fibropower": {
       "id": "fibropower",
       "name": "Fibropower",
-      "fuel": "OTHER",
-      "lat": 51.52395,
-      "lon": -0.62627,
-      "capacity_mw": null,
+      "fuel": "BIOMASS",
+      "lat": 52.3372,
+      "lon": 1.1601,
+      "capacity_mw": 14.0,
       "bmus": [
         "E_FIBRE"
       ],
       "ngc_bmus": [],
-      "dno_region_id": 12
+      "dno_region_id": 10
     },
     "fiddlers-ferry": {
       "id": "fiddlers-ferry",
@@ -1876,8 +1876,8 @@
       "id": "fort-dunlop",
       "name": "Fort Dunlop",
       "fuel": "OCGT",
-      "lat": 50.83037,
-      "lon": -1.35143,
+      "lat": 52.5096,
+      "lon": -1.8057,
       "capacity_mw": 99.0,
       "bmus": [
         "E_FDUN-1"
@@ -1885,7 +1885,7 @@
       "ngc_bmus": [
         "FDUNT-1"
       ],
-      "dno_region_id": 12
+      "dno_region_id": 8
     },
     "foyers-g": {
       "id": "foyers-g",
@@ -2332,8 +2332,8 @@
       "id": "heysham",
       "name": "Heysham",
       "fuel": "NUCLEAR",
-      "lat": 53.88284,
-      "lon": -2.98767,
+      "lat": 54.02952,
+      "lon": -2.8911,
       "capacity_mw": 2531.2,
       "bmus": [
         "T_HEYM11",
@@ -2472,8 +2472,8 @@
       "id": "hunterston-generator",
       "name": "Hunterston Generator",
       "fuel": "NUCLEAR",
-      "lat": 55.72273,
-      "lon": -4.88649,
+      "lat": 55.7401,
+      "lon": -4.86721,
       "capacity_mw": 1020.0,
       "bmus": [
         "T_HUNB-7",
@@ -3288,8 +3288,8 @@
       "id": "peterhead",
       "name": "Peterhead",
       "fuel": "CCGT",
-      "lat": 57.50529,
-      "lon": -1.80564,
+      "lat": 57.48092,
+      "lon": -1.80321,
       "capacity_mw": 1200.0,
       "bmus": [
         "T_PEHE-1",
@@ -3511,8 +3511,8 @@
       "id": "rothes-bio-plant-chp",
       "name": "Rothes Bio-Plant CHP",
       "fuel": "BIOMASS",
-      "lat": 57.4804,
-      "lon": -3.60352,
+      "lat": 56.1972,
+      "lon": -3.1476,
       "capacity_mw": 86.1,
       "bmus": [
         "E_MARK-1",
@@ -3522,7 +3522,7 @@
         "MARK-1",
         "MARK-2"
       ],
-      "dno_region_id": 1
+      "dno_region_id": 2
     },
     "rothes-cairn-uish-wind-farm": {
       "id": "rothes-cairn-uish-wind-farm",

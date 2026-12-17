@@ -1171,6 +1171,11 @@ def build_132kv_traced_and_inferred(
         prim_payload["count"] = len(prim_items)
         prim_payload["bsp_count"] = sum(1 for r in prim_items if r[2] == "bsp")
         prim_payload["primary_count"] = sum(1 for r in prim_items if r[2] == "primary")
+        prim_payload["counts"] = {
+            "total": prim_payload["count"],
+            "bsp": prim_payload["bsp_count"],
+            "primary": prim_payload["primary_count"],
+        }
         prim_payload["fields"] = [
             "id",
             "name",
@@ -2488,18 +2493,24 @@ def build_etys_assets() -> dict[str, Any]:
         minor_flop = flop_counter.most_common(1)[0][0] if flop_counter else ""
 
         matched_gsps = [m for m in members if m in gsp_by_id]
-        # Also detect any GSP physically co-located within 120 m (prevents stacked GSP+ETYS icons)
-        if not matched_gsps:
-            for g in gsps_list:
-                if (
-                    abs(lat_avg - float(g["lat"])) < 0.002
-                    and abs(lon_avg - float(g["lon"])) < 0.0035
-                    and haversine_km(lat_avg, lon_avg, float(g["lat"]), float(g["lon"]))
-                    <= 0.12
-                ):
-                    matched_gsps.append(g["id"])
-                    if not g.get("etys_site_id"):
-                        g["etys_site_id"] = site_id
+        # Also detect any GSP physically co-located within 120 m (prevents stacked GSP+ETYS icons
+        # and ensures co-located GSPs like GLAG_P + LYND_P both receive etys_site_id linkage).
+        for g in gsps_list:
+            if g["id"] in matched_gsps:
+                continue
+            if (
+                abs(lat_avg - float(g["lat"])) < 0.002
+                and abs(lon_avg - float(g["lon"])) < 0.0035
+                and haversine_km(lat_avg, lon_avg, float(g["lat"]), float(g["lon"]))
+                <= 0.12
+            ):
+                matched_gsps.append(g["id"])
+                if not g.get("etys_site_id"):
+                    g["etys_site_id"] = site_id
+                if not g.get("etys_bus_id"):
+                    g["etys_bus_id"] = members[0]
+                if minor_flop and not g.get("minor_flop"):
+                    g["minor_flop"] = minor_flop
         dno_id = (
             gsp_by_id[matched_gsps[0]].get("dno_region_id")
             if matched_gsps
