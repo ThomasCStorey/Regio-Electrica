@@ -1931,7 +1931,7 @@ body {
 }
 
 /* ==========================================================================
-   THEME: FTL — Faster Than Light (Kestrel Tactical Ship-Console HUD)
+   THEME: FTL — Faster Than Light (Original Kestrel Tactical Ship-Console HUD)
    ========================================================================== */
 
 :root[data-theme="ftl"] {
@@ -3377,4 +3377,537 @@ body.schematic-active .locate-me-btn {
 :root[data-theme="lcars"] .loc-action-btn.primary {
   background: var(--lcars-gold);
   color: var(--lcars-ink);
+}
+
+/* ==========================================================================
+   THEME: FTL+ (Authentic Subset Games Art Style & Bottom Perimeter Dock)
+   Layered cleanly over data-theme="ftl" via data-ftl-style="hud"
+   ========================================================================== */
+:root[data-ftl-style="hud"] {
+  --bg-base: #0b1017;
+  --panel-bg: #1d252e;
+  --panel-border: #dfe8f0;
+  --card-bg: #131921;
+  --text-primary: #eef4fa;
+  --text-secondary: #b4c5d6;
+  --text-muted: #7f93a8;
+  --accent-live: #64ff64;
+  --accent-import: #4cc9ff;
+  --accent-export: #ffb43b;
+  --accent-curtail: #ff4a4a;
+  --shadow-panel: 0 0 0 2px #070b10, 0 10px 26px rgba(0, 0, 0, 0.72);
+  --radius-lg: 0px;
+  --radius-md: 0px;
+  --ftl-frame: #dfe8f0;
+  --ftl-frame-hi: #ffffff;
+  --ftl-steel: #65788b;
+  --ftl-recess: #11171f;
+  --ftl-reactor: #64ff64;
+  --ftl-shield: #4cc9ff;
+  --ftl-warn: #ffb43b;
+  --ftl-breach: #ff4a4a;
+}
+
+:root[data-ftl-style="hud"] .status-strip,
+:root[data-ftl-style="hud"] .overlay-panel,
+:root[data-ftl-style="hud"] .station-drawer,
+:root[data-ftl-style="hud"] .attribution-footer {
+  background-color: #1d252e;
+  background-image: linear-gradient(180deg, #252f3a 0%, #182028 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 2px solid var(--ftl-frame);
+  border-radius: 0px;
+  box-shadow:
+    inset 0 0 0 2px #121820,
+    0 0 0 2px #070b10,
+    0 10px 26px rgba(0, 0, 0, 0.72);
+}
+
+:root[data-ftl-style="hud"] .overlay-panel,
+:root[data-ftl-style="hud"] .station-drawer {
+  max-height: calc(100vh - 242px);
+}
+
+:root[data-ftl-style="hud"] .panel-header,
+:root[data-ftl-style="hud"] .drawer-header {
+  background: #2b3643;
+  border-bottom: 2px solid var(--ftl-frame);
+}
+
+:root[data-ftl-style="hud"] .panel-title,
+:root[data-ftl-style="hud"] .drawer-title {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  text-shadow: 0 1px 0 #070b10;
+}
+
+:root[data-ftl-style="hud"] .panel-theme-bar {
+  background: #141b23;
+  border-bottom: 2px solid var(--ftl-steel);
+}
+
+:root[data-ftl-style="hud"] .theme-switcher,
+:root[data-ftl-style="hud"] .view-mode-switcher,
+:root[data-ftl-style="hud"] .region-switcher,
+:root[data-ftl-style="hud"] .dso-mode-pills {
+  border: 2px solid var(--ftl-steel);
+  border-radius: 0px;
+}
+
+:root[data-ftl-style="hud"] .theme-btn,
+:root[data-ftl-style="hud"] .region-btn,
+:root[data-ftl-style="hud"] .dso-pill,
+:root[data-ftl-style="hud"] .icon-btn,
+:root[data-ftl-style="hud"] .spotlight-toggle-btn,
+:root[data-ftl-style="hud"] .clear-filter-btn {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.56rem;
+  border-radius: 0px;
+  letter-spacing: 0.03em;
+}
+
+:root[data-ftl-style="hud"] .icon-btn,
+:root[data-ftl-style="hud"] .spotlight-toggle-btn {
+  background: #28333f;
+  border: 2px solid var(--ftl-frame);
+  color: #edf3f8;
+}
+
+:root[data-ftl-style="hud"] .theme-btn.active,
+:root[data-ftl-style="hud"] .region-btn.active,
+:root[data-ftl-style="hud"] .dso-pill.active {
+  background: #eaf1f7;
+  color: #121820;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+:root[data-ftl-style="hud"] .spotlight-toggle-btn.active {
+  background: var(--ftl-reactor);
+  border-color: #c8ffc8;
+  color: #0b180b;
+  text-shadow: none;
+}
+
+:root[data-ftl-style="hud"] .strip-label,
+:root[data-ftl-style="hud"] .section-header,
+:root[data-ftl-style="hud"] .kpi-label,
+:root[data-ftl-style="hud"] .alert-chip-label,
+:root[data-ftl-style="hud"] .pinch-summary {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+}
+
+.ftl-bottom-dock {
+  display: none;
+}
+
+:root[data-ftl-style="hud"] .ftl-bottom-dock {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 36px;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+:root[data-ftl-style="hud"] body.schematic-active .ftl-bottom-dock,
+:root[data-ftl-style="hud"] body.europe-active .ftl-bottom-dock {
+  display: none;
+}
+
+.ftl-dock-module {
+  pointer-events: auto;
+  background: linear-gradient(180deg, #252f3a 0%, #182028 100%);
+  border: 2px solid #dfe8f0;
+  box-shadow:
+    inset 0 0 0 2px #121820,
+    0 0 0 2px #070b10,
+    0 8px 20px rgba(0, 0, 0, 0.72);
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ftl-dock-gen {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.ftl-dock-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-right: 2px solid #4c5d6f;
+  flex-shrink: 0;
+}
+
+.ftl-dock-core-val {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64ff64;
+}
+
+.ftl-dock-core-lbl {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.56rem;
+  color: #dfe8f0;
+}
+
+.ftl-pip-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  background: #0e141b;
+  border: 1px solid #55677a;
+  padding: 2px;
+}
+
+.ftl-pip {
+  width: 22px;
+  height: 5px;
+  background: #121820;
+  border: 1px solid #354352;
+}
+
+.ftl-pip.on {
+  border-color: transparent;
+}
+
+.ftl-pip.curt {
+  background: #ff4a4a;
+  border-color: transparent;
+}
+
+.ftl-fuels-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ftl-fuel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.ftl-fuel-gw {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.ftl-fuel-btn {
+  appearance: none;
+  width: 44px;
+  padding: 3px 2px;
+  background: #161d25;
+  border: 2px solid #8a9bad;
+  color: #dfe8f0;
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.54rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-align: center;
+}
+
+.ftl-fuel-btn:hover {
+  border-color: #ffffff;
+  background: #2b3847;
+}
+
+.ftl-fuel-btn.active {
+  background: #eaf1f7;
+  border-color: #ffffff;
+  color: #121820;
+}
+
+.ftl-dock-ics {
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: 600px;
+}
+
+.ftl-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ftl-dock-title {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.56rem;
+  color: #c5d4e2;
+  letter-spacing: 0.04em;
+}
+
+.ftl-dock-sub {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.ftl-ic-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ftl-ic-slot {
+  appearance: none;
+  background: #131921;
+  border: 2px solid #7f92a6;
+  padding: 4px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  text-align: left;
+  color: #edf3f8;
+}
+
+.ftl-ic-slot:hover {
+  border-color: #ffffff;
+  background: #232e3a;
+}
+
+.ftl-ic-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.ftl-ic-code {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.54rem;
+  color: #ffffff;
+}
+
+.ftl-ic-dir {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+}
+
+.ftl-ic-bar-track {
+  width: 100%;
+  height: 6px;
+  background: #0c1117;
+  border: 1px solid #445566;
+}
+
+.ftl-ic-bar-fill {
+  height: 100%;
+}
+
+.ftl-ic-mw {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.ftl-dock-bounds {
+  width: 210px;
+  flex-shrink: 0;
+}
+
+.ftl-bound-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ftl-bound-row {
+  appearance: none;
+  width: 100%;
+  background: #121820;
+  border: 1px solid #536577;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ftl-bound-row:hover {
+  border-color: #ffffff;
+}
+
+.ftl-bound-row.over {
+  border-color: #ff4a4a;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 74, 74, 0.24),
+    rgba(255, 74, 74, 0.24) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+.ftl-bound-id {
+  font-family: "Silkscreen", "Chakra Petch", ui-monospace, monospace;
+  font-size: 0.54rem;
+  color: #ffffff;
+  width: 28px;
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.ftl-bound-track {
+  flex: 1;
+  height: 6px;
+  background: #0b1016;
+  border: 1px solid #3c4d5e;
+}
+
+.ftl-bound-fill {
+  height: 100%;
+}
+
+.ftl-bound-pct {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  width: 32px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Authentic FTL segmented Frequency bar inside top status strip (FTL+ only) */
+.ftl-freq-pips {
+  display: none;
+}
+
+:root[data-ftl-style="hud"] .ftl-freq-pips {
+  display: inline-grid;
+  grid-template-columns: repeat(12, 5px);
+  gap: 2px;
+  padding: 2px;
+  background: #0e141b;
+  border: 1px solid #55677a;
+  vertical-align: middle;
+}
+
+:root[data-ftl-style="hud"] .ftl-freq-pip {
+  width: 5px;
+  height: 9px;
+  background: #151c24;
+}
+
+:root[data-ftl-style="hud"] .ftl-freq-pip.on-ok { background: #64ff64; }
+:root[data-ftl-style="hud"] .ftl-freq-pip.on-warn { background: #ffb43b; }
+:root[data-ftl-style="hud"] .ftl-freq-pip.on-crit { background: #ff4a4a; }
+
+:root[data-ftl-style="hud"] .locate-me-btn {
+  border-radius: 0px;
+  border: 2px solid var(--ftl-frame);
+  background: #1d252e;
+  color: #edf3f8;
+  box-shadow: 0 0 0 2px #070b10;
+}
+
+:root[data-ftl-style="hud"] .locate-me-btn.active {
+  background: var(--ftl-reactor);
+  border-color: #c8ffc8;
+  color: #0b180b;
+}
+
+@media (max-width: 1120px) {
+  :root[data-ftl-style="hud"] .ftl-dock-ics {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  :root[data-ftl-style="hud"] .attribution-footer {
+    left: 8px;
+    right: 108px;
+    max-width: none;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    padding: 3px 6px;
+    font-size: 0.56rem;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  :root[data-ftl-style="hud"] .attribution-footer::-webkit-scrollbar {
+    display: none;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-bottom-dock {
+    left: 8px;
+    right: 8px;
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    gap: 6px;
+    z-index: 11;
+  }
+
+  :root[data-ftl-style="hud"] body.drawer-open .ftl-bottom-dock {
+    display: none;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-dock-bounds {
+    display: none;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-dock-gen {
+    width: 100%;
+    padding: 6px 7px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-fuels-row {
+    flex: 1;
+    justify-content: space-between;
+    gap: 3px;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-pip {
+    width: 14px;
+    height: 4px;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-fuel-gw,
+  :root[data-ftl-style="hud"] .ftl-dock-core-val {
+    font-size: 0.6rem;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-fuel-btn {
+    width: 34px;
+    font-size: 0.46rem;
+    padding: 2px 1px;
+  }
+
+  :root[data-ftl-style="hud"] .ftl-dock-core {
+    padding-right: 6px;
+  }
+
+  :root[data-ftl-style="hud"] .overlay-panel {
+    max-height: 48dvh;
+  }
+
+  :root[data-ftl-style="hud"] .station-drawer {
+    max-height: 48vh;
+  }
 }

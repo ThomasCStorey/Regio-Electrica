@@ -74,6 +74,7 @@ import {
   renderEuropeStationDrawer,
   renderEuropeStatusStrip,
   renderEuropeZoneDrawer,
+  renderFtlBottomDock,
   renderGspDrawer,
   renderLeftPanel,
   renderPrimarySubDrawer,
@@ -170,6 +171,7 @@ const state = {
 };
 
 const statusStripContentEl = document.getElementById("status-strip-content");
+const ftlBottomDockEl = document.getElementById("ftl-bottom-dock");
 const locateMeBtn = document.getElementById("locate-me-btn");
 const panelEl = document.getElementById("panel");
 const panelTitleEl = document.getElementById("panel-title");
@@ -192,11 +194,18 @@ const drawerContentEl = document.getElementById("station-drawer-content");
 
 const THEME_STORAGE_KEY = "regio-electrica-theme";
 const DEFAULT_THEME = "ftl";
-const VALID_THEMES = ["standard", "ftl", "lcars"];
+const VALID_THEMES = ["standard", "ftl", "ftl-hud", "lcars"];
+
+function getActiveThemeChoice() {
+  if (document.documentElement.dataset.ftlStyle === "hud") return "ftl-hud";
+  return document.documentElement.dataset.theme || DEFAULT_THEME;
+}
 
 function applyTheme(themeName, persist = true) {
   const next = VALID_THEMES.includes(themeName) ? themeName : DEFAULT_THEME;
-  document.documentElement.dataset.theme = next;
+  const baseTheme = next === "ftl-hud" ? "ftl" : next;
+  document.documentElement.dataset.theme = baseTheme;
+  document.documentElement.dataset.ftlStyle = next === "ftl-hud" ? "hud" : "";
   for (const btn of themeBtns) {
     const active = btn.dataset.themeChoice === next;
     btn.classList.toggle("active", active);
@@ -210,7 +219,7 @@ function applyTheme(themeName, persist = true) {
     }
   }
   try {
-    window.AndroidBridge?.onThemeChanged?.(next);
+    window.AndroidBridge?.onThemeChanged?.(baseTheme);
   } catch {
     // Ignore bridge errors outside Android WebView
   }
@@ -219,7 +228,7 @@ function applyTheme(themeName, persist = true) {
 window.__regioApplyTheme = (themeName) => applyTheme(themeName, true);
 
 function initThemeSwitcher() {
-  let initial = document.documentElement.dataset.theme || DEFAULT_THEME;
+  let initial = getActiveThemeChoice();
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (VALID_THEMES.includes(saved)) {
@@ -232,7 +241,11 @@ function initThemeSwitcher() {
 
   for (const btn of themeBtns) {
     btn.addEventListener("click", () => {
-      applyTheme(btn.dataset.themeChoice || DEFAULT_THEME, true);
+      const choice = btn.dataset.themeChoice || DEFAULT_THEME;
+      applyTheme(choice, true);
+      if (!window.matchMedia("(max-width: 780px)").matches) {
+        setPanelCollapsed(choice === "ftl-hud");
+      }
     });
   }
 }
@@ -494,6 +507,10 @@ function getMapSafePadding(drawerExpected = true) {
       const measuredW = drawerEl && drawerEl.offsetWidth > 80 ? drawerEl.offsetWidth : 370;
       const estDrawerW = Math.ceil(measuredW + rightOffset) + 16;
       right = Math.max(right, Math.min(Math.round(w * 0.52), estDrawerW));
+    }
+    const dockRect = ftlBottomDockEl ? ftlBottomDockEl.getBoundingClientRect() : null;
+    if (dockRect && dockRect.height > 20) {
+      bottom = Math.max(bottom, Math.ceil(h - dockRect.top) + 16);
     }
   }
   return { top, bottom, left, right };
@@ -1315,6 +1332,7 @@ function setViewMode(mode) {
   if (mode !== "gb" && mode !== "europe") return;
   if (state.viewMode === mode) return;
   state.viewMode = mode;
+  document.body.classList.toggle("europe-active", mode === "europe");
   if (mode === "europe" && schematic.isVisible()) {
     setCanvasMode("map");
   }
@@ -1767,6 +1785,24 @@ function syncUI({ refreshMap = true } = {}) {
           selectEtysSub(siteId, { skipEnsureVisible: true });
         }
       }
+    },
+  });
+
+  renderFtlBottomDock(ftlBottomDockEl, state.liveData, {
+    activeFuel: state.activeFuel,
+    onSelectFuel: (fuel) => {
+      state.activeFuel = state.activeFuel === fuel ? null : fuel;
+      state.specialFilter = null;
+      syncUI({ refreshMap: true });
+    },
+    onFocusInterconnector: (code) => {
+      const midpoint = getInterconnectorMidpoint(code);
+      if (midpoint) {
+        map.flyTo({ center: midpoint, zoom: Math.max(map.getZoom(), 6.3), offset: getMapSafeOffset(false), duration: 750 });
+      }
+    },
+    onFocusBoundary: (boundaryId) => {
+      selectBoundary(boundaryId, { fly: true });
     },
   });
 
@@ -2291,8 +2327,16 @@ toggleBtn.addEventListener("click", () => {
   setPanelCollapsed(!panelEl.classList.contains("collapsed"));
 });
 
-if (window.matchMedia("(max-width: 780px)").matches) {
+if (window.matchMedia("(max-width: 780px)").matches || getActiveThemeChoice() === "ftl-hud") {
   setPanelCollapsed(true);
+}
+
+// Keep body.drawer-open in sync with #station-drawer so mobile FTL bottom dock yields cleanly
+if (drawerEl && typeof MutationObserver !== "undefined") {
+  const drawerObserver = new MutationObserver(() => {
+    document.body.classList.toggle("drawer-open", drawerEl.classList.contains("open"));
+  });
+  drawerObserver.observe(drawerEl, { attributes: true, attributeFilter: ["class"] });
 }
 
 window.addEventListener("keydown", (e) => {
@@ -2332,9 +2376,13 @@ window.addEventListener("keydown", (e) => {
     !(e.target instanceof HTMLTextAreaElement) &&
     !(e.target instanceof HTMLSelectElement)
   ) {
-    const cur = document.documentElement.dataset.theme || DEFAULT_THEME;
+    const cur = getActiveThemeChoice();
     const idx = VALID_THEMES.indexOf(cur);
-    applyTheme(VALID_THEMES[(idx + 1) % VALID_THEMES.length], true);
+    const nextTheme = VALID_THEMES[(idx + 1) % VALID_THEMES.length];
+    applyTheme(nextTheme, true);
+    if (!window.matchMedia("(max-width: 780px)").matches) {
+      setPanelCollapsed(nextTheme === "ftl-hud");
+    }
     return;
   }
 

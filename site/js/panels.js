@@ -133,6 +133,12 @@ export function renderStatusStrip(containerEl, data) {
     }
   }
   const sparkSvg = buildFrequencySparklineSvg(sys.frequency_trace, freqColor);
+  const ftlFreqPipsCount =
+    hz != null ? Math.max(4, Math.min(12, Math.round(12 - Math.abs(hz - 50.0) * 32))) : 10;
+  const ftlFreqPipsHtml = `<span class="ftl-freq-pips" aria-hidden="true">${Array.from(
+    { length: 12 },
+    (_, i) => `<span class="ftl-freq-pip ${i < ftlFreqPipsCount ? `on-${freqClass}` : ""}"></span>`
+  ).join("")}</span>`;
 
   // 2. De-rated Margin
   const drmMw = sys.derated_margin_mw != null ? Number(sys.derated_margin_mw) : null;
@@ -191,6 +197,7 @@ export function renderStatusStrip(containerEl, data) {
         <span class="strip-label">Frequency</span>
         <span class="strip-value ${freqClass}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
       </div>
+      ${ftlFreqPipsHtml}
       ${sparkSvg}
     </div>
 
@@ -3305,4 +3312,189 @@ export function renderUserLocationDrawer(
 
   drawerEl.classList.add("open");
   drawerEl.setAttribute("aria-hidden", "false");
+}
+
+const FTL_IC_SHORT = {
+  INTNSL: { code: "NSL", cc: "NO", cap: 1400 },
+  INTVKL: { code: "VKL", cc: "DK", cap: 1400 },
+  INTFR: { code: "IFA", cc: "FR", cap: 2000 },
+  INTIFA2: { code: "IFA2", cc: "FR", cap: 1000 },
+  INTELEC: { code: "ELEC", cc: "FR", cap: 1000 },
+  INTNED: { code: "NED", cc: "NL", cap: 1000 },
+  INTNEM: { code: "NEMO", cc: "BE", cap: 1000 },
+  INTIRL: { code: "MOYL", cc: "NI", cap: 500 },
+  INTEW: { code: "EW", cc: "IE", cap: 500 },
+  INTGRNL: { code: "GRNL", cc: "IE", cap: 500 },
+};
+
+const FTL_FUEL_COLS = [
+  { id: "WIND", label: "WIND", maxPips: 10, gwPerPip: 2.2, color: "#64ff64" },
+  { id: "CCGT", label: "GAS", maxPips: 8, gwPerPip: 2.5, color: "#ffb43b" },
+  { id: "NUCLEAR", label: "NUCL", maxPips: 5, gwPerPip: 1.5, color: "#c084fc" },
+  { id: "BIOMASS", label: "BIO", maxPips: 4, gwPerPip: 1.2, color: "#a3e635" },
+  { id: "NPSHYD", label: "HYD", maxPips: 3, gwPerPip: 0.5, color: "#4cc9ff" },
+  { id: "SOLAR", label: "SOL", maxPips: 5, gwPerPip: 2.2, color: "#facc15" },
+  { id: "PS", label: "PUMP", maxPips: 3, gwPerPip: 0.6, color: "#3b82f6" },
+];
+
+export function renderFtlBottomDock(
+  dockEl,
+  data,
+  { activeFuel = null, onSelectFuel, onFocusInterconnector, onFocusBoundary }
+) {
+  if (!dockEl || !data) return;
+
+  const mix = data.fuel_mix || {};
+  const genArr = Array.isArray(mix.generation) ? mix.generation : [];
+  const icArr = Array.isArray(mix.interconnectors) ? mix.interconnectors : [];
+  const summary = mix.summary || {};
+  const totalGenMw =
+    summary.total_generation_mw != null
+      ? Number(summary.total_generation_mw)
+      : genArr.reduce((acc, g) => acc + Math.max(0, Number(g.mw || 0)), 0);
+  const totalGenGw = totalGenMw / 1000;
+  const totalCorePips = Math.max(1, Math.min(10, Math.round(totalGenGw / 4.2)));
+
+  const genByType = new Map(genArr.map((g) => [String(g.fuel_type || "").toUpperCase(), Number(g.mw || 0)]));
+  const curtWindGw = Number(data.curtailment_summary?.total_curtailed_mw || 0) / 1000;
+
+  const corePipsHtml = Array.from(
+    { length: 10 },
+    (_, i) =>
+      `<span class="ftl-pip ${i < totalCorePips ? "on" : ""}" style="${i < totalCorePips ? "background:#64ff64;" : ""}"></span>`
+  ).join("");
+
+  const fuelColsHtml = FTL_FUEL_COLS.map((fc) => {
+    const mw = Math.max(0, genByType.get(fc.id) || 0);
+    const gw = mw / 1000;
+    const onPips = gw > 0.04 ? Math.max(1, Math.min(fc.maxPips, Math.round(gw / fc.gwPerPip))) : 0;
+    const curtPips =
+      fc.id === "WIND" && curtWindGw > 0.2
+        ? Math.min(fc.maxPips - onPips, Math.max(1, Math.round(curtWindGw / 2.0)))
+        : 0;
+    const pipsHtml = Array.from({ length: fc.maxPips }, (_, k) => {
+      if (k < onPips) return `<span class="ftl-pip on" style="background:${fc.color};"></span>`;
+      if (k < onPips + curtPips) return `<span class="ftl-pip curt"></span>`;
+      return `<span class="ftl-pip"></span>`;
+    }).join("");
+    const valTxt = gw >= 1 ? `${gw.toFixed(1)}` : mw >= 10 ? `${Math.round(mw)}M` : "0.0";
+    const isSel = activeFuel === fc.id;
+    return `
+      <div class="ftl-fuel-col">
+        <span class="ftl-fuel-gw" style="color:${fc.color}">${valTxt}</span>
+        <div class="ftl-pip-stack">${pipsHtml}</div>
+        <button type="button" class="ftl-fuel-btn ${isSel ? "active" : ""}" data-ftl-fuel="${fc.id}" title="Filter ${fc.label} (${gw.toFixed(2)} GW)">${fc.label}</button>
+      </div>
+    `;
+  }).join("");
+
+  // Interconnectors horizontal slot bar (Top 6 by |MW|)
+  const topIcs = [...icArr]
+    .filter((ic) => Math.abs(Number(ic.mw || 0)) >= 5)
+    .sort((a, b) => Math.abs(Number(b.mw || 0)) - Math.abs(Number(a.mw || 0)))
+    .slice(0, 6);
+  const grossImp = icArr.filter((i) => Number(i.mw || 0) > 0).reduce((s, i) => s + Number(i.mw || 0), 0) / 1000;
+  const grossExp = icArr.filter((i) => Number(i.mw || 0) < 0).reduce((s, i) => s + Math.abs(Number(i.mw || 0)), 0) / 1000;
+  const netIc = Number(summary.net_interconnector_mw || 0) / 1000;
+  const netCol = netIc >= 0 ? "#4cc9ff" : "#ffb43b";
+
+  const icSlotsHtml = topIcs
+    .map((ic) => {
+      const code = String(ic.fuel_type || "");
+      const meta = FTL_IC_SHORT[code] || { code: code.replace(/^INT/, "").slice(0, 4), cc: "", cap: 1000 };
+      const mw = Number(ic.mw || 0);
+      const isImp = mw >= 0;
+      const col = isImp ? "#4cc9ff" : "#ffb43b";
+      const pct = Math.min(100, Math.round((Math.abs(mw) / meta.cap) * 100));
+      const valTxt =
+        Math.abs(mw) >= 1000
+          ? `${isImp ? "+" : "−"}${(Math.abs(mw) / 1000).toFixed(1)}G`
+          : `${isImp ? "+" : "−"}${Math.round(Math.abs(mw))}M`;
+      return `
+        <button type="button" class="ftl-ic-slot" data-ftl-ic="${escapeHtml(code)}" title="${escapeHtml(meta.code)} (${escapeHtml(meta.cc)}): ${valTxt}">
+          <div class="ftl-ic-top">
+            <span class="ftl-ic-code">${escapeHtml(meta.code)}</span>
+            <span class="ftl-ic-dir" style="color:${col}">${isImp ? "◀" : "▶"}</span>
+          </div>
+          <div class="ftl-ic-bar-track">
+            <div class="ftl-ic-bar-fill" style="width:${pct}%;background:${col};"></div>
+          </div>
+          <span class="ftl-ic-mw" style="color:${col}">${valTxt}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  // Top 3 NESO thermal constraints
+  const boundsObj = data.boundaries || {};
+  const topBounds = ["B7a", "B6", "B9", "B5", "B4", "B2"]
+    .map((id) => (boundsObj[id] ? { id, ...boundsObj[id] } : null))
+    .filter(Boolean)
+    .sort((a, b) => (b.is_over_limit ? 200 : 0) + Number(b.utilization_pct || 0) - ((a.is_over_limit ? 200 : 0) + Number(a.utilization_pct || 0)))
+    .slice(0, 3);
+  const lowCPct = summary.low_carbon_pct != null ? `${Math.round(Number(summary.low_carbon_pct))}%` : "—";
+
+  const boundsHtml = topBounds
+    .map((b) => {
+      const pct = Math.min(100, Math.max(0, Math.round(Number(b.utilization_pct || 0))));
+      const isOver = Boolean(b.is_over_limit);
+      const col = isOver || pct >= 88 ? "#ff4a4a" : pct >= 65 ? "#ffb43b" : "#64ff64";
+      return `
+        <button type="button" class="ftl-bound-row ${isOver ? "over" : ""}" data-ftl-bound="${escapeHtml(b.id)}" title="Inspect constraint ${escapeHtml(b.id)}">
+          <span class="ftl-bound-id">${escapeHtml(b.id)}</span>
+          <span class="ftl-bound-track"><span class="ftl-bound-fill" style="display:block;width:${pct}%;background:${col};"></span></span>
+          <span class="ftl-bound-pct" style="color:${col}">${isOver ? "MAX" : `${pct}%`}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  dockEl.innerHTML = `
+    <div class="ftl-dock-module ftl-dock-gen">
+      <div class="ftl-dock-core">
+        <span class="ftl-dock-core-val">${totalGenGw.toFixed(1)}G</span>
+        <div class="ftl-pip-stack">${corePipsHtml}</div>
+        <span class="ftl-dock-core-lbl">GEN</span>
+      </div>
+      <div class="ftl-fuels-row">${fuelColsHtml}</div>
+    </div>
+
+    ${
+      icSlotsHtml
+        ? `
+      <div class="ftl-dock-module ftl-dock-ics">
+        <div class="ftl-dock-head">
+          <span class="ftl-dock-title">INTERCONNECTORS</span>
+          <span class="ftl-dock-sub" style="color:${netCol}">+${grossImp.toFixed(1)}G / −${grossExp.toFixed(1)}G · NET ${netIc >= 0 ? "+" : "−"}${Math.abs(netIc).toFixed(1)}G</span>
+        </div>
+        <div class="ftl-ic-grid">${icSlotsHtml}</div>
+      </div>
+    `
+        : ""
+    }
+
+    ${
+      boundsHtml
+        ? `
+      <div class="ftl-dock-module ftl-dock-bounds">
+        <div class="ftl-dock-head">
+          <span class="ftl-dock-title">CONSTRAINTS</span>
+          <span class="ftl-dock-sub" style="color:#64ff64">0-C ${lowCPct}</span>
+        </div>
+        <div class="ftl-bound-list">${boundsHtml}</div>
+      </div>
+    `
+        : ""
+    }
+  `;
+
+  dockEl.querySelectorAll("[data-ftl-fuel]").forEach((btn) => {
+    btn.addEventListener("click", () => onSelectFuel?.(btn.dataset.ftlFuel));
+  });
+  dockEl.querySelectorAll("[data-ftl-ic]").forEach((btn) => {
+    btn.addEventListener("click", () => onFocusInterconnector?.(btn.dataset.ftlIc));
+  });
+  dockEl.querySelectorAll("[data-ftl-bound]").forEach((btn) => {
+    btn.addEventListener("click", () => onFocusBoundary?.(btn.dataset.ftlBound));
+  });
 }

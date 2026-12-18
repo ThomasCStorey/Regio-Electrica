@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Chakra+Petch:wght@500;600;700&family=Share+Tech+Mono&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Chakra+Petch:wght@500;600;700&family=Share+Tech+Mono&family=Silkscreen:wght@400;700&display=swap"
     rel="stylesheet"
   />
   <link
@@ -19,10 +19,13 @@
     (function () {
       try {
         var t = localStorage.getItem("regio-electrica-theme");
-        document.documentElement.dataset.theme =
-          t === "ftl" || t === "lcars" || t === "standard" ? t : "ftl";
+        var choice =
+          t === "ftl" || t === "ftl-hud" || t === "lcars" || t === "standard" ? t : "ftl";
+        document.documentElement.dataset.theme = choice === "ftl-hud" ? "ftl" : choice;
+        document.documentElement.dataset.ftlStyle = choice === "ftl-hud" ? "hud" : "";
       } catch (_) {
         document.documentElement.dataset.theme = "ftl";
+        document.documentElement.dataset.ftlStyle = "";
       }
     })();
   </script>
@@ -143,7 +146,8 @@
       </div>
       <div class="theme-switcher" role="group" aria-label="Select HUD theme">
         <button type="button" class="theme-btn" data-theme-choice="standard" aria-pressed="false">Std</button>
-        <button type="button" class="theme-btn active" data-theme-choice="ftl" aria-pressed="true">FTL</button>
+        <button type="button" class="theme-btn active" data-theme-choice="ftl" aria-pressed="true" title="Original FTL Tactical Console">FTL</button>
+        <button type="button" class="theme-btn" data-theme-choice="ftl-hud" aria-pressed="false" title="Authentic FTL Art Style &amp; Bottom Perimeter Dock">FTL+</button>
         <button type="button" class="theme-btn" data-theme-choice="lcars" aria-pressed="false">LCARS</button>
       </div>
     </div>
@@ -186,6 +190,13 @@
   >
     <div id="station-drawer-content"></div>
   </aside>
+
+  <!-- Authentic FTL Bottom Perimeter Dock (Generation Pips | Interconnector Slots | Constraints) -->
+  <section
+    class="ftl-bottom-dock"
+    id="ftl-bottom-dock"
+    aria-label="GB grid live generation, interconnectors, and constraints"
+  ></section>
 
   <footer class="attribution-footer" aria-label="Open data attribution">
     <span>Open data:</span>
