@@ -309,19 +309,45 @@ class GridWidgetProvider : AppWidgetProvider() {
             val spNum = computeLondonSettlementPeriod(parsedInstant)
             views.setTextViewText(R.id.widget_updated, timeLabel)
 
-            // Supply GW + GB Domestic Generation sub-readout
+            // Supply GW + De-rated Reserve Margin (avoids repeating Generation GW shown in Telemetry Wing)
             val gw = telemetry.totalSupplyMw / 1000.0
             views.setTextViewText(
                 R.id.widget_supply_gw,
                 if (gw > 0.1) String.format(Locale.UK, "%.1f GW", gw) else "— GW",
             )
+            val drmMw = telemetry.deratedMarginMw
             val genGw = (telemetry.totalGenerationMw.takeIf { it > 0.1 }
                 ?: telemetry.generation.sumOf { it.mw }) / 1000.0
-            val genPrefix = if (theme == "standard") "Gen" else "GEN"
-            views.setTextViewText(
-                R.id.widget_supply_sub,
-                if (genGw > 0.1) String.format(Locale.UK, "%s %.1f GW", genPrefix, genGw) else "$genPrefix — GW",
-            )
+            if (drmMw != null) {
+                val drmGw = drmMw / 1000.0
+                val drmPrefix = if (theme == "standard") "Margin" else "DRM"
+                views.setTextViewText(
+                    R.id.widget_supply_sub,
+                    String.format(Locale.UK, "%s %.1f GW", drmPrefix, drmGw),
+                )
+                val drmColor = when {
+                    drmMw < 1500.0 -> Color.parseColor("#EF4444")
+                    drmMw < 3000.0 -> Color.parseColor("#F59E0B")
+                    theme == "lcars" -> Color.parseColor("#B5B5FF")
+                    theme == "ftl" -> Color.parseColor("#8FA9C2")
+                    else -> Color.parseColor("#94A3B8")
+                }
+                views.setTextColor(R.id.widget_supply_sub, drmColor)
+            } else if (!showNetworkMap) {
+                val genPrefix = if (theme == "standard") "Gen" else "GEN"
+                views.setTextViewText(
+                    R.id.widget_supply_sub,
+                    if (genGw > 0.1) String.format(Locale.UK, "%s %.1f GW", genPrefix, genGw) else "$genPrefix — GW",
+                )
+            } else {
+                val icMw = telemetry.netInterconnectorMw
+                val arrow = if (icMw >= 0) "+" else "−"
+                val icLbl = if (theme == "standard") "Net IC" else "IC"
+                views.setTextViewText(
+                    R.id.widget_supply_sub,
+                    String.format(Locale.UK, "%s %s%.1f GW", icLbl, arrow, abs(icMw) / 1000.0),
+                )
+            }
 
             // Grid Frequency Hz + live signed deviation from 50.00 Hz
             val hz = telemetry.frequencyHz
@@ -403,26 +429,45 @@ class GridWidgetProvider : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.widget_renew_pct, cleanText)
 
-            // Top-3 fuel mix legend + net IC tag (proper GW units)
+            // Bottom legend: avoid duplicating the Telemetry Wing's Top-3 fuels & Net IC in expanded mode;
+            // instead display the Clean/Nuclear/Fossil macro split (+ active Pumped Storage) right under the bar.
             val totalGen = telemetry.generation.sumOf { it.mw }.coerceAtLeast(1.0)
-            val topLegend = telemetry.generation.take(3).joinToString(" · ") { slice ->
-                val pct = ((slice.mw / totalGen) * 100.0).roundToInt()
-                val name = SHORT_FUEL_NAMES[slice.fuelType] ?: slice.fuelType
-                val label = if (theme == "standard") name else name.uppercase(Locale.UK)
-                "$label $pct%"
-            }
-            val icMw = telemetry.netInterconnectorMw
-            val icTag = if (abs(icMw) >= 50.0) {
-                val dirWord = if (icMw > 0) "IMP" else "EXP"
-                val arrow = if (icMw > 0) "+" else "−"
-                " · IC ${arrow}${String.format(Locale.UK, "%.1f", abs(icMw) / 1000.0)} GW $dirWord"
+            val bottomLegend = if (showNetworkMap) {
+                val renMw = telemetry.generation
+                    .filter { it.fuelType in setOf("WIND", "SOLAR", "NPSHYD", "BIOMASS") }
+                    .sumOf { it.mw }
+                val nucMw = telemetry.generation
+                    .filter { it.fuelType == "NUCLEAR" }
+                    .sumOf { it.mw }
+                val fosMw = telemetry.generation
+                    .filter { it.fuelType in setOf("CCGT", "OCGT", "COAL", "OIL") }
+                    .sumOf { it.mw }
+                val renPct = ((renMw / totalGen) * 100.0).roundToInt()
+                val nucPct = ((nucMw / totalGen) * 100.0).roundToInt()
+                val fosPct = ((fosMw / totalGen) * 100.0).roundToInt()
+                if (theme == "standard") {
+                    "Renew $renPct% · Nuclear $nucPct% · Fossil $fosPct%"
+                } else {
+                    "REN $renPct% · NUC $nucPct% · FOS $fosPct%"
+                }
             } else {
-                ""
+                val topLegend = telemetry.generation.take(3).joinToString(" · ") { slice ->
+                    val pct = ((slice.mw / totalGen) * 100.0).roundToInt()
+                    val name = SHORT_FUEL_NAMES[slice.fuelType] ?: slice.fuelType
+                    val label = if (theme == "standard") name else name.uppercase(Locale.UK)
+                    "$label $pct%"
+                }
+                val icMw = telemetry.netInterconnectorMw
+                val icTag = if (abs(icMw) >= 50.0) {
+                    val dirWord = if (icMw > 0) "IMP" else "EXP"
+                    val arrow = if (icMw > 0) "+" else "−"
+                    " · IC ${arrow}${String.format(Locale.UK, "%.1f", abs(icMw) / 1000.0)} GW $dirWord"
+                } else {
+                    ""
+                }
+                if (topLegend.isNotEmpty()) "$topLegend$icTag" else "GB ELECTRICITY GRID"
             }
-            views.setTextViewText(
-                R.id.widget_fuel_legend,
-                if (topLegend.isNotEmpty()) "$topLegend$icTag" else "GB ELECTRICITY GRID",
-            )
+            views.setTextViewText(R.id.widget_fuel_legend, bottomLegend)
 
             // Live Boundary Constraint + Low-Carbon strip (shown in 4x3..4x5 mode)
             val parts = mutableListOf<String>()

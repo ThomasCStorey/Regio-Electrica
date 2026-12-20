@@ -44,6 +44,8 @@ data class GridTelemetry(
     val carbonGco2Kwh: Double?,
     val carbonIndex: String,
     val imbalancePriceGbpMwh: Double?,
+    val deratedMarginMw: Double? = null,
+    val pumpedStorageMw: Double? = null,
     val generation: List<FuelSlice>,
     val interconnectors: List<InterconnectorFlow> = emptyList(),
     val boundaries: Map<String, BoundaryState> = emptyMap(),
@@ -61,6 +63,8 @@ data class GridTelemetry(
         if (carbonGco2Kwh != null) obj.put("carbon_gco2_kwh", carbonGco2Kwh)
         obj.put("carbon_index", carbonIndex)
         if (imbalancePriceGbpMwh != null) obj.put("imbalance_price_gbp_mwh", imbalancePriceGbpMwh)
+        if (deratedMarginMw != null) obj.put("derated_margin_mw", deratedMarginMw)
+        if (pumpedStorageMw != null) obj.put("pumped_storage_mw", pumpedStorageMw)
 
         val genArr = JSONArray()
         for (slice in generation) {
@@ -199,6 +203,8 @@ data class GridTelemetry(
                     carbonGco2Kwh = if (obj.has("carbon_gco2_kwh") && !obj.isNull("carbon_gco2_kwh")) obj.optDouble("carbon_gco2_kwh") else null,
                     carbonIndex = obj.optString("carbon_index", ""),
                     imbalancePriceGbpMwh = if (obj.has("imbalance_price_gbp_mwh") && !obj.isNull("imbalance_price_gbp_mwh")) obj.optDouble("imbalance_price_gbp_mwh") else null,
+                    deratedMarginMw = if (obj.has("derated_margin_mw") && !obj.isNull("derated_margin_mw")) obj.optDouble("derated_margin_mw") else null,
+                    pumpedStorageMw = if (obj.has("pumped_storage_mw") && !obj.isNull("pumped_storage_mw")) obj.optDouble("pumped_storage_mw") else null,
                     generation = slices.sortedByDescending { it.mw },
                     interconnectors = ics,
                     boundaries = bounds,

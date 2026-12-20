@@ -2137,6 +2137,14 @@ function pushTelemetryToAndroid(liveData) {
       carbon_index: String(sys.national_carbon_index || ""),
       imbalance_price_gbp_mwh:
         sys.imbalance_price_gbp_mwh != null ? Number(sys.imbalance_price_gbp_mwh) : null,
+      derated_margin_mw:
+        sys.derated_margin_mw != null ? Number(sys.derated_margin_mw) : null,
+      pumped_storage_mw: (() => {
+        const psRow = (Array.isArray(fm.generation) ? fm.generation : []).find(
+          (g) => String(g?.fuel_type || "").toUpperCase() === "PS"
+        );
+        return psRow && psRow.mw != null ? Number(psRow.mw) : null;
+      })(),
       generation: gen,
       interconnectors: ics,
       boundaries: bounds,

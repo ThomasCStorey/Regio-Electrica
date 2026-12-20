@@ -90,6 +90,7 @@ object GridApiClient {
         val toIso = nowUtc.truncatedTo(ChronoUnit.SECONDS).toString()
         val frm20m = nowUtc.minus(20, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
         val frm15m = nowUtc.minus(15, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
+        val frm6h = nowUtc.minus(6, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS).toString()
 
         // 1. Elexon outturn/current + signed FUELINST/stream
         val outturnRaw = httpGet("$ELEXON_BASE/generation/outturn/current")
@@ -103,6 +104,9 @@ object GridApiClient {
         )
         val priceRaw = httpGet(
             "$ELEXON_BASE/balancing/settlement/system-prices/${enc(settlementDate)}"
+        )
+        val drmRaw = httpGet(
+            "$ELEXON_BASE/datasets/LOLPDRM?publishDateTimeFrom=${enc(frm6h)}&publishDateTimeTo=${enc(toIso)}"
         )
 
         // 3. Carbon Intensity API (national)
@@ -214,6 +218,7 @@ object GridApiClient {
         var netIcMw = 0.0
         var renewMw = 0.0
         var lowCarbonMw = 0.0
+        var pumpedStorageMw: Double? = signedOverrides["PS"]?.second
         var parsedOutturn = false
 
         if (outturnRaw != null) {
@@ -238,6 +243,9 @@ object GridApiClient {
                             else -> 0.0
                         }
                         val mw = signedOverrides[ft]?.second ?: rawMw
+                        if (ft == "PS" && pumpedStorageMw == null) {
+                            pumpedStorageMw = mw
+                        }
                         if (ft.startsWith("INT")) {
                             netIcMw += mw
                             icFlows.add(InterconnectorFlow(ft, mw))
@@ -314,6 +322,50 @@ object GridApiClient {
             }
         }
 
+        // Parse NESO/Elexon De-rated Reserve Margin (LOLPDRM)
+        var deratedMarginMw: Double? = previous?.deratedMarginMw
+        if (drmRaw != null) {
+            try {
+                val arr = parseJsonArrayFlexible(drmRaw)
+                var bestTargetKey = "9999-99-99|99"
+                var bestPub = ""
+                var chosenDrm: Double? = null
+                var fallbackPub = ""
+                var fallbackDrm: Double? = null
+                val targetKey = "$settlementDate|${settlementPeriod.toString().padStart(2, '0')}"
+                for (i in 0 until arr.length()) {
+                    val r = arr.optJSONObject(i) ?: continue
+                    if (!r.has("deratedMargin") || r.isNull("deratedMargin")) continue
+                    val drm = r.optDouble("deratedMargin", Double.NaN)
+                    if (drm.isNaN()) continue
+                    val sd = r.optString("settlementDate", "").take(10)
+                    val sp = r.optInt("settlementPeriod", -1)
+                    val pub = r.optString("publishTime", "")
+                    if (pub >= fallbackPub) {
+                        fallbackPub = pub
+                        fallbackDrm = drm
+                    }
+                    if (sd.isNotEmpty() && sp > 0) {
+                        val k = "$sd|${sp.toString().padStart(2, '0')}"
+                        if (k >= targetKey) {
+                            if (k < bestTargetKey || (k == bestTargetKey && pub >= bestPub)) {
+                                bestTargetKey = k
+                                bestPub = pub
+                                chosenDrm = drm
+                            }
+                        }
+                    }
+                }
+                if (chosenDrm != null) {
+                    deratedMarginMw = chosenDrm
+                } else if (fallbackDrm != null) {
+                    deratedMarginMw = fallbackDrm
+                }
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+
         // Parse national carbon intensity
         var carbonVal: Double? = previous?.carbonGco2Kwh
         var carbonIdx: String = previous?.carbonIndex ?: ""
@@ -359,6 +411,8 @@ object GridApiClient {
             carbonGco2Kwh = carbonVal,
             carbonIndex = carbonIdx,
             imbalancePriceGbpMwh = priceGbp,
+            deratedMarginMw = deratedMarginMw,
+            pumpedStorageMw = pumpedStorageMw ?: previous?.pumpedStorageMw,
             generation = finalSlices,
             interconnectors = finalIcs,
             boundaries = boundaries,

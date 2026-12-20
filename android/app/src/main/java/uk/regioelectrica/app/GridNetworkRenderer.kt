@@ -1043,9 +1043,19 @@ object GridNetworkRenderer {
         if (priorityBounds.isNotEmpty() && y + 38f <= contentBottom) {
             y += 4.5f * s
             canvas.drawText("CONSTRAINTS", left, y, secPaint)
-            val lowC = telemetry.lowCarbonPct
-            secValPaint.color = accentLiveCol
-            canvas.drawText(if (lowC != null) "CLEAN ${lowC.roundToInt()}%" else "NESO", right, y, secValPaint)
+            val overCount = telemetry.boundaries.values.count { it.isOverLimit }
+            val peakUtil = telemetry.boundaries.values.mapNotNull { it.utilPct }.maxOrNull()
+            val (cHeadTxt, cHeadCol) = when {
+                overCount > 0 -> "$overCount OVER" to Color.parseColor("#F43F5E")
+                peakUtil != null -> "PEAK ${peakUtil.roundToInt()}%" to when {
+                    peakUtil >= 88.0 -> Color.parseColor("#F43F5E")
+                    peakUtil >= 65.0 -> Color.parseColor("#F59E0B")
+                    else -> accentLiveCol
+                }
+                else -> "NESO" to headerCol
+            }
+            secValPaint.color = cHeadCol
+            canvas.drawText(cHeadTxt, right, y, secValPaint)
             y += 4.5f * s
             canvas.drawLine(left, y, right, y, linePaint)
             y += 11.5f * s
@@ -1158,9 +1168,20 @@ object GridNetworkRenderer {
             }
             canvas.drawText(cTxt, right, footY, valPaint)
         } else {
-            val cleanPct = telemetry.lowCarbonPct ?: telemetry.renewablePct
-            valPaint.color = accentLiveCol
-            canvas.drawText(if (cleanPct != null) "CLEAN ${cleanPct.roundToInt()}%" else "LIVE", right, footY, valPaint)
+            val psMw = telemetry.pumpedStorageMw
+            if (psMw != null && abs(psMw) >= 25.0) {
+                valPaint.color = if (psMw > 0) Color.parseColor("#60A5FA") else Color.parseColor("#38BDF8")
+                val psSign = if (psMw > 0) "+" else "−"
+                val psTxt = if (abs(psMw) >= 1000.0) {
+                    String.format(Locale.UK, "PS %s%.1f GW", psSign, abs(psMw) / 1000.0)
+                } else {
+                    "PS ${psSign}${abs(psMw).roundToInt()} MW"
+                }
+                canvas.drawText(psTxt, right, footY, valPaint)
+            } else {
+                valPaint.color = accentLiveCol
+                canvas.drawText("CURT 0 MW", right, footY, valPaint)
+            }
         }
     }
 
