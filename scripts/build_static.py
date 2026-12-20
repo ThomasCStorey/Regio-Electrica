@@ -43,6 +43,7 @@ OUTPUT_GSPS_PATH = REPO_ROOT / "site" / "static" / "gsps.json"
 OUTPUT_SUBTX_132KV_PATH = REPO_ROOT / "site" / "static" / "subtransmission_132kv.geojson"
 OUTPUT_PRIMARY_SUBS_PATH = REPO_ROOT / "site" / "static" / "primary_substations.json"
 OUTPUT_FLOW_MODEL_PATH = REPO_ROOT / "site" / "static" / "flow_model.json"
+OUTPUT_ISLANDS_PATH = REPO_ROOT / "site" / "static" / "island_grids.geojson"
 
 NESO_GSP_LOOKUP_CSV_URL = (
     "https://api.neso.energy/dataset/2810092e-d4b2-472f-b955-d8bea01f9ec0/"
@@ -2421,6 +2422,686 @@ def _atomic_write_json(payload: dict[str, Any], path: Path, compact: bool = Fals
     tmp_path.replace(path)
 
 
+OVERPASS_MIRRORS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+
+ISLAND_OWF_EXCLUDE_PATTERN = re.compile(
+    r"wind\s*farm|\bowf\b|inter.?array|array\s*cable|export\s*cable|offshore\s*wind|"
+    r"walney|duddon|ormonde|barrow\s*offshore|burbo|gwynt|rhyl\s*flats|north\s*hoyle|"
+    r"robin\s*rigg|hornsea|dogger|east\s*anglia|triton|race\s*bank|sheringham|dudgeon|"
+    r"lincs|lynn|inner\s*dowsing|london\s*array|thanet|rampion|galloper|gabbard|"
+    r"beatrice|moray|seagreen|neart|kincardine|hywind|sofia|norfolk|berwick|"
+    r"western\s*link|moyle|east.?west|greenlink|ifa|eleclink|britned|nemo|viking|"
+    r"north\s*sea|shetland\s*hvdc|caithness|kintyre.?hunterston",
+    re.IGNORECASE,
+)
+
+
+def _query_overpass_osm(query: str, label: str) -> list[dict[str, Any]]:
+    """Run an Overpass API query across public mirrors with retry."""
+    last_err: Exception | None = None
+    for endpoint in OVERPASS_MIRRORS:
+        for attempt in (1, 2):
+            try:
+                print(f"  Querying Overpass ({label}) via {endpoint} [attempt {attempt}]...")
+                resp = requests.post(
+                    endpoint,
+                    data={"data": query},
+                    headers=REQUEST_HEADERS,
+                    timeout=110,
+                )
+                resp.raise_for_status()
+                els = resp.json().get("elements", [])
+                print(f"    Received {len(els)} OSM elements")
+                return els
+            except Exception as exc:
+                last_err = exc
+                print(f"    Overpass attempt failed ({exc})", file=sys.stderr)
+                time.sleep(2 * attempt)
+    raise RuntimeError(f"Overpass OSM query failed for {label}: {last_err}")
+
+
+def _classify_island_group(lat: float, lon: float) -> tuple[str, str]:
+    """Return (island_group, default_operator) for a British Isles coordinate."""
+    if lat >= 59.45:
+        return "Shetland", "SSEN Distribution"
+    if 58.55 <= lat < 59.45 and -3.70 <= lon <= -2.20:
+        return "Orkney", "SSEN Distribution"
+    if 56.90 <= lat <= 58.60 and lon <= -6.12:
+        return "Outer Hebrides", "SSEN Distribution"
+    if 57.00 <= lat <= 57.75 and -6.65 <= lon <= -5.55:
+        return "Skye & Inner Sound", "SSEN Distribution"
+    if 56.25 <= lat <= 57.10 and -7.10 <= lon <= -5.10:
+        return "Mull, Coll & Tiree", "SSEN Distribution"
+    if 55.60 <= lat < 56.25 and -6.60 <= lon <= -5.60:
+        return "Islay, Jura & Colonsay", "SSEN Distribution"
+    if 55.40 <= lat < 56.20 and -5.60 <= lon <= -4.85:
+        return "Arran, Bute & Cumbrae", "SSEN / SP Energy Networks"
+    if 55.60 <= lat <= 55.74 and -1.90 <= lon <= -1.70:
+        return "Holy Island (Lindisfarne)", "Northern Powergrid"
+    if 53.85 <= lat <= 54.45 and -4.90 <= lon <= -3.00:
+        return "Isle of Man", "Manx Utilities"
+    if 50.65 <= lat <= 50.88 and -1.70 <= lon <= -1.00:
+        return "Isle of Wight", "SSEN Distribution"
+    if 49.80 <= lat <= 50.20 and -6.55 <= lon <= -5.50:
+        return "Isles of Scilly", "National Grid Electricity Distribution"
+    if 49.65 <= lat <= 49.76 and -2.30 <= lon <= -2.10:
+        return "Alderney", "Alderney Electricity"
+    if 49.40 <= lat <= 49.46 and -2.40 <= lon <= -2.32:
+        return "Sark", "Sark Electricity"
+    if 49.38 <= lat <= 49.55 and -2.72 <= lon <= -2.42:
+        return "Guernsey", "Guernsey Electricity"
+    if 49.10 <= lat <= 49.38 and -2.45 <= lon <= -1.40:
+        return "Jersey", "Jersey Electricity"
+    return "British Isles Islands", "Distribution Network Operator"
+
+
+def _is_on_island_33kv(lat: float, lon: float) -> bool:
+    """Keep 33 kV overhead backbones on inhabited islands while excluding mainland GB."""
+    # Isle of Man
+    if 54.03 <= lat <= 54.43 and -4.83 <= lon <= -4.29:
+        return True
+    # Shetland & Orkney
+    if lat >= 58.74 and -3.48 <= lon <= -0.70:
+        return True
+    # Outer Hebrides (Lewis, Harris, North/South Uist, Benbecula, Barra)
+    if 56.92 <= lat <= 58.55 and -7.65 <= lon <= -6.12:
+        return True
+    # Mull, Coll, Tiree, Iona (west of Sound of Mull / Firth of Lorn mainland)
+    if 56.28 <= lat <= 56.72 and -7.05 <= lon <= -5.65:
+        return True
+    # Islay, Jura, Colonsay, Gigha (west of Kintyre mainland ~ -5.66)
+    if 55.60 <= lat <= 56.15 and -6.55 <= lon <= -5.68:
+        return True
+    # Isle of Arran
+    if 55.43 <= lat <= 55.73 and -5.42 <= lon <= -5.06:
+        return True
+    # Isle of Bute & Great Cumbrae
+    if 55.72 <= lat <= 55.92 and -5.18 <= lon <= -4.90:
+        return True
+    return False
+
+
+def _normalize_fuel_tag(raw: str) -> str:
+    val = (raw or "").strip().lower()
+    if "gas" in val:
+        return "CCGT"
+    if "hydro" in val:
+        return "NPSHYD"
+    if "wind" in val:
+        return "WIND"
+    if "solar" in val:
+        return "SOLAR"
+    if "battery" in val:
+        return "BATTERY"
+    if "waste" in val or "bio" in val:
+        return "BIOMASS"
+    if "oil" in val or "diesel" in val:
+        return "OIL"
+    return "OTHER"
+
+
+def _parse_mw_tag(raw: str) -> float | None:
+    if not raw:
+        return None
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(gw|mw|kw)?", raw.strip(), re.IGNORECASE)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = (m.group(2) or "mw").lower()
+    if unit == "gw":
+        return round(val * 1000.0, 2)
+    if unit == "kw":
+        return round(val / 1000.0, 3)
+    return round(val, 2)
+
+
+def build_island_grids(cache_dir: Path | None = None) -> dict[str, Any]:
+    """Pre-bake British Isles island subsea cables, Crown Dependency grids & off-grid microgrids."""
+    print("Building site/static/island_grids.geojson from OpenStreetMap (ODbL)...")
+
+    raw_sub_path = (cache_dir / "osm_islands_raw.json") if cache_dir else None
+    raw_33kv_path = (cache_dir / "osm_island_33kv_lines.json") if cache_dir else None
+
+    if raw_sub_path and raw_sub_path.exists():
+        print(f"  Loading cached Overpass island cables & Crown Dependencies from {raw_sub_path}")
+        sub_els = json.loads(raw_sub_path.read_text(encoding="utf-8"))
+    else:
+        q_sub = """
+        [out:json][timeout:90];
+        (
+          way["power"="cable"]["location"="underwater"](55.2,-8.2,61.1,-0.5);
+          way["power"="cable"]["submarine"="yes"](55.2,-8.2,61.1,-0.5);
+          way["power"="cable"]["location"="underwater"](49.8,-6.5,50.2,-5.5);
+          way["power"="cable"]["location"="underwater"](50.68,-1.65,50.86,-1.05);
+          way["power"="cable"]["location"="underwater"](49.0,-2.8,49.8,-1.4);
+          nwr["power"~"^(substation|plant|line|cable)$"](54.03,-4.83,54.43,-4.29);
+          nwr["power"~"^(substation|plant|line|cable)$"](49.15,-2.28,49.28,-2.00);
+          nwr["power"~"^(substation|plant|line|cable)$"](49.40,-2.70,49.75,-2.12);
+          nwr["power"~"^(substation|plant|cable)$"](49.86,-6.44,50.00,-6.22);
+        );
+        out tags geom;
+        """
+        sub_els = _query_overpass_osm(q_sub, "British Isles island subsea & Crown Dependencies")
+
+    if raw_33kv_path and raw_33kv_path.exists():
+        print(f"  Loading cached Overpass 33 kV island lines from {raw_33kv_path}")
+        oh_els = json.loads(raw_33kv_path.read_text(encoding="utf-8"))
+    else:
+        q_33 = """
+        [out:json][timeout:60];
+        (
+          way["power"="minor_line"]["voltage"="33000"](54.03,-4.83,54.43,-4.29);
+          way["power"="line"]["voltage"="33000"](54.03,-4.83,54.43,-4.29);
+          way["power"="minor_line"]["voltage"="33000"](59.84,-1.85,60.86,-0.70);
+          way["power"="line"]["voltage"="33000"](59.84,-1.85,60.86,-0.70);
+          way["power"="minor_line"]["voltage"="33000"](58.72,-3.48,59.40,-2.35);
+          way["power"="line"]["voltage"="33000"](58.72,-3.48,59.40,-2.35);
+          way["power"="minor_line"]["voltage"="33000"](56.92,-7.65,58.55,-6.10);
+          way["power"="line"]["voltage"="33000"](56.92,-7.65,58.55,-6.10);
+          way["power"="minor_line"]["voltage"="33000"](56.28,-7.05,56.72,-5.63);
+          way["power"="line"]["voltage"="33000"](56.28,-7.05,56.72,-5.63);
+          way["power"="minor_line"]["voltage"="33000"](55.43,-6.55,56.18,-4.92);
+          way["power"="line"]["voltage"="33000"](55.43,-6.55,56.18,-4.92);
+        );
+        out tags geom;
+        """
+        oh_els = _query_overpass_osm(q_33, "British Isles 33 kV island overhead backbones")
+
+    features: list[dict[str, Any]] = []
+    seen_way_ids: set[int] = set()
+    counts = {"subsea_cables": 0, "island_lines": 0, "island_stations": 0, "island_substations": 0, "microgrids": 0}
+
+    def _simplify_coords(geom_pts: list[dict[str, float]], tol: float = 0.00045) -> list[list[float]]:
+        coords = [(float(p["lon"]), float(p["lat"])) for p in geom_pts]
+        if len(coords) < 2:
+            return []
+        ls = LineString(coords)
+        if len(coords) > 6:
+            ls = ls.simplify(tol, preserve_topology=False)
+        return [[round(x, 5), round(y, 5)] for x, y in ls.coords]
+
+    # 1. Subsea island cables + Crown Dependency internal 33/90 kV cables
+    for e in sub_els:
+        if e.get("type") != "way":
+            continue
+        wid = int(e.get("id", 0))
+        if wid in seen_way_ids:
+            continue
+        tags = e.get("tags", {})
+        if tags.get("power") != "cable":
+            continue
+        geom = e.get("geometry") or []
+        if len(geom) < 2:
+            continue
+
+        loc = tags.get("location", "").lower()
+        is_subsea = loc == "underwater" or tags.get("submarine") == "yes" or tags.get("cable:type") == "submarine"
+        name = tags.get("name", "").strip()
+        op = tags.get("operator", "").strip()
+        if ISLAND_OWF_EXCLUDE_PATTERN.search(name) or ISLAND_OWF_EXCLUDE_PATTERN.search(op):
+            continue
+
+        vs = [int(m) for m in re.findall(r"\d+", tags.get("voltage", ""))]
+        max_v = max(vs) if vs else 0
+        kv = max_v // 1000 if max_v >= 1000 else 0
+
+        mid = geom[len(geom) // 2]
+        mlat, mlon = float(mid["lat"]), float(mid["lon"])
+
+        if is_subsea:
+            if max_v > 140000:
+                continue
+            # Skip already-represented 90 kV subsea interconnectors (Isle of Man, Normandie, GJ1 are in grid_lines.geojson)
+            if kv == 90 and any(k in name.lower() for k in ("iom/uk", "normandie", "guernsey-jersey")):
+                continue
+            # Exclude North Sea OWF zones east of Orkney/Caithness
+            if 56.2 <= mlat <= 58.6 and mlon > -3.3:
+                continue
+            # Skip short mainland river crossings away from islands (e.g. Beauly Firth)
+            if 57.4 <= mlat <= 57.8 and -4.5 <= mlon <= -3.8:
+                continue
+            coords = _simplify_coords(geom, tol=0.0005)
+            if len(coords) < 2:
+                continue
+            group, default_op = _classify_island_group(mlat, mlon)
+            # Infer default voltage for untagged Scottish inter-island subsea links
+            if kv == 0:
+                kv = 33 if mlat >= 60.3 else 11
+            seen_way_ids.add(wid)
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": coords},
+                    "properties": {
+                        "id": f"isl-cable-{wid}",
+                        "kind": "island_cable",
+                        "subsea": True,
+                        "line_type": "subsea",
+                        "voltage_kv": kv,
+                        "island_group": group,
+                        "name": name or f"{group} {kv} kV Subsea Cable",
+                        "operator": op or default_op,
+                        "note": (
+                            f"{kv} kV AC submarine power cable serving {group} "
+                            f"(OpenStreetMap ODbL)."
+                        ),
+                    },
+                }
+            )
+            counts["subsea_cables"] += 1
+        else:
+            # Internal Crown Dependency underground 33 kV / 90 kV cables (IoM & Jersey/Guernsey)
+            if kv not in (33, 66, 90):
+                continue
+            if any(k in name.lower() for k in ("normandie", "guernsey-jersey", "iom/uk")):
+                continue
+            coords = _simplify_coords(geom, tol=0.0003)
+            if len(coords) < 2:
+                continue
+            group, default_op = _classify_island_group(mlat, mlon)
+            seen_way_ids.add(wid)
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": coords},
+                    "properties": {
+                        "id": f"isl-ug-{wid}",
+                        "kind": "island_cable",
+                        "subsea": False,
+                        "line_type": "underground",
+                        "voltage_kv": kv,
+                        "island_group": group,
+                        "name": name or f"{group} {kv} kV Cable",
+                        "operator": op or default_op,
+                        "note": f"{kv} kV AC underground distribution circuit on {group} (OpenStreetMap ODbL).",
+                    },
+                }
+            )
+            counts["island_lines"] += 1
+
+    # 2. 33 kV island overhead backbones (Shetland, Orkney, Outer Hebrides, Mull, Islay, Jura, Arran, Bute, IoM)
+    for e in oh_els:
+        if e.get("type") != "way":
+            continue
+        wid = int(e.get("id", 0))
+        if wid in seen_way_ids:
+            continue
+        geom = e.get("geometry") or []
+        if len(geom) < 2:
+            continue
+        mid = geom[len(geom) // 2]
+        mlat, mlon = float(mid["lat"]), float(mid["lon"])
+        if not _is_on_island_33kv(mlat, mlon):
+            continue
+        tags = e.get("tags", {})
+        name = tags.get("name", "").strip()
+        op = tags.get("operator", "").strip()
+        if ISLAND_OWF_EXCLUDE_PATTERN.search(name):
+            continue
+        coords = _simplify_coords(geom, tol=0.0005)
+        if len(coords) < 2:
+            continue
+        group, default_op = _classify_island_group(mlat, mlon)
+        seen_way_ids.add(wid)
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": coords},
+                "properties": {
+                    "id": f"isl-oh-{wid}",
+                    "kind": "island_cable",
+                    "subsea": False,
+                    "line_type": "overhead",
+                    "voltage_kv": 33,
+                    "island_group": group,
+                    "name": name or f"{group} 33 kV Island Backbone",
+                    "operator": op or default_op,
+                    "note": f"33 kV overhead distribution backbone on {group} (OpenStreetMap ODbL).",
+                },
+            }
+        )
+        counts["island_lines"] += 1
+
+    # 3. Curated supplemental island links absent from Overpass voltage tags (Holy Island causeway 20 kV, Guernsey 90 kV Vale-Barker's Quarry)
+    supplemental_links = [
+        {
+            "id": "isl-lindisfarne-20kv",
+            "name": "Holy Island (Lindisfarne) 20 kV Causeway Feeder",
+            "island_group": "Holy Island (Lindisfarne)",
+            "operator": "Northern Powergrid",
+            "voltage_kv": 20,
+            "subsea": True,
+            "line_type": "subsea",
+            "coords": [[-1.8550, 55.6635], [-1.8330, 55.6765], [-1.8165, 55.6808], [-1.7975, 55.6710]],
+            "note": "20 kV buried/tidal causeway feeder supplying Holy Island (Lindisfarne) from Northumberland.",
+        },
+        {
+            "id": "isl-guernsey-vale-barkers",
+            "name": "Guernsey 90 kV Link (Vale – Barker's Quarry)",
+            "island_group": "Guernsey",
+            "operator": "Guernsey Electricity",
+            "voltage_kv": 90,
+            "subsea": False,
+            "line_type": "underground",
+            "coords": [[-2.5172, 49.4846], [-2.5260, 49.4795], [-2.5329, 49.4732]],
+            "note": "90 kV underground link connecting GJ1 landing / Vale Power Station to Barker's Quarry substation.",
+        },
+    ]
+    for sl in supplemental_links:
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": sl["coords"]},
+                "properties": {
+                    "id": sl["id"],
+                    "kind": "island_cable",
+                    "subsea": sl["subsea"],
+                    "line_type": sl["line_type"],
+                    "voltage_kv": sl["voltage_kv"],
+                    "island_group": sl["island_group"],
+                    "name": sl["name"],
+                    "operator": sl["operator"],
+                    "note": sl["note"],
+                },
+            }
+        )
+        counts["subsea_cables" if sl["subsea"] else "island_lines"] += 1
+
+    # 4. Crown Dependency & Isles of Scilly Power Stations & Substations from OSM
+    for e in sub_els:
+        tags = e.get("tags", {})
+        ptype = tags.get("power")
+        if ptype not in ("plant", "substation"):
+            continue
+        geom = e.get("geometry")
+        if geom:
+            lat = sum(float(p["lat"]) for p in geom) / len(geom)
+            lon = sum(float(p["lon"]) for p in geom) / len(geom)
+        elif "lat" in e and "lon" in e:
+            lat, lon = float(e["lat"]), float(e["lon"])
+        elif "bounds" in e:
+            b = e["bounds"]
+            lat = (float(b["minlat"]) + float(b["maxlat"])) / 2.0
+            lon = (float(b["minlon"]) + float(b["maxlon"])) / 2.0
+        else:
+            continue
+
+        name = tags.get("name", "").strip()
+        op = tags.get("operator", "").strip()
+        group, default_op = _classify_island_group(lat, lon)
+
+        if ptype == "plant":
+            if not name:
+                continue
+            # Pulrose, La Collette, and Vale already have dedicated dynamic Crown Dependency station markers in main.js
+            if name.lower() in (
+                "pulrose power station",
+                "la collette power station",
+                "vale power station",
+            ):
+                continue
+            src = tags.get("plant:source") or tags.get("generator:source") or ""
+            fuel = _normalize_fuel_tag(src)
+            cap_mw = _parse_mw_tag(tags.get("plant:output:electricity") or "")
+            is_offgrid = group in ("Alderney", "Sark")
+            status = "Off-grid island generation" if is_offgrid else "Island generation (outside Elexon BM)"
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
+                    "properties": {
+                        "id": f"isl-plant-{e.get('id')}",
+                        "kind": "island_node",
+                        "node_role": "microgrid" if is_offgrid else "island_station",
+                        "name": name,
+                        "island_group": group,
+                        "fuel": fuel,
+                        "capacity_mw": cap_mw,
+                        "voltage_kv": 90 if group in ("Jersey", "Guernsey", "Isle of Man") else 33 if group == "Isles of Scilly" else 11,
+                        "operator": op or default_op,
+                        "connection_type": "Off-Grid Island Grid" if is_offgrid else "Subsea Interconnected Island",
+                        "note": (
+                            f"{name} ({cap_mw:g} MW {src or fuel.lower()}) on {group}. {status}."
+                            if cap_mw is not None
+                            else f"{name} on {group}. {status}."
+                        ),
+                    },
+                }
+            )
+            counts["microgrids" if is_offgrid else "island_stations"] += 1
+        elif ptype == "substation":
+            vraw = tags.get("voltage", "")
+            vs = [int(m) for m in re.findall(r"\d+", vraw)]
+            max_v = max(vs) if vs else 0
+            kv = max_v // 1000 if max_v >= 1000 else 0
+            keep_sub = kv >= 33 or any(
+                k in name.lower()
+                for k in ("primary", "bar point", "pentle bay", "archirondel", "rue des pres", "barker")
+            )
+            if not keep_sub:
+                continue
+            sub_label = name
+            if not sub_label:
+                if group == "Isle of Man" and kv == 90:
+                    sub_label = "Pulrose 90/33 kV Substation"
+                elif group == "Isle of Man" and abs(lat - 54.228) < 0.02:
+                    sub_label = "Laxey 33 kV Substation"
+                elif group == "Isle of Man" and abs(lat - 54.200) < 0.02:
+                    sub_label = "Peel 33 kV Substation"
+                elif group == "Isle of Man" and abs(lat - 54.081) < 0.02:
+                    sub_label = "Castletown 33 kV Substation"
+                else:
+                    sub_label = f"{group} {kv or 33} kV Substation"
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
+                    "properties": {
+                        "id": f"isl-sub-{e.get('id')}",
+                        "kind": "island_node",
+                        "node_role": "island_substation",
+                        "name": sub_label,
+                        "island_group": group,
+                        "voltage_kv": kv or 11,
+                        "operator": op or default_op,
+                        "connection_type": "Subsea Interconnected Island",
+                        "note": f"{kv or 11} kV island substation on {group} (OpenStreetMap ODbL).",
+                    },
+                }
+            )
+            counts["island_substations"] += 1
+
+    # 5. Iconic British Isles Off-Grid Renewable Microgrids & Key Scottish Island Standby Hubs
+    curated_nodes = [
+        {
+            "id": "isl-microgrid-eigg",
+            "node_role": "microgrid",
+            "name": "Isle of Eigg Community Microgrid",
+            "island_group": "Small Isles (Eigg)",
+            "fuel": "WIND",
+            "capacity_mw": 0.274,
+            "voltage_kv": 11,
+            "operator": "Eigg Electric",
+            "connection_type": "Off-Grid 100% Renewable Microgrid",
+            "lat": 56.9005,
+            "lon": -6.1475,
+            "note": "World-famous community-owned off-grid microgrid: 100 kW Laig Hydro + 150 kW solar + 24 kW wind + battery bank, supplying ~95% renewable power year-round.",
+        },
+        {
+            "id": "isl-microgrid-fair-isle",
+            "node_role": "microgrid",
+            "name": "Fair Isle Wind & Battery Microgrid",
+            "island_group": "Fair Isle",
+            "fuel": "WIND",
+            "capacity_mw": 0.34,
+            "voltage_kv": 3.3,
+            "operator": "Fair Isle Electricity Company",
+            "connection_type": "Off-Grid Community Microgrid",
+            "lat": 59.5326,
+            "lon": -1.6290,
+            "note": "Europe's pioneering commercial wind microgrid (est. 1982, upgraded 2018): 3×60 kW wind turbines, 126 kW battery storage, district heating dump-load, and 160 kW backup diesel.",
+        },
+        {
+            "id": "isl-microgrid-foula",
+            "node_role": "microgrid",
+            "name": "Foula Island Microgrid",
+            "island_group": "Foula",
+            "fuel": "NPSHYD",
+            "capacity_mw": 0.08,
+            "voltage_kv": 0.4,
+            "operator": "Foula Electricity Trust",
+            "connection_type": "Off-Grid Community Microgrid",
+            "lat": 60.1325,
+            "lon": -2.0635,
+            "note": "Britain's most remote permanently inhabited island microgrid: micro-hydro, wind, solar PV, battery storage, and backup diesel.",
+        },
+        {
+            "id": "isl-microgrid-rum",
+            "node_role": "microgrid",
+            "name": "Isle of Rùm Hydro Microgrid",
+            "island_group": "Small Isles (Rùm)",
+            "fuel": "NPSHYD",
+            "capacity_mw": 0.10,
+            "voltage_kv": 11,
+            "operator": "NatureScot / Isle of Rùm Community Trust",
+            "connection_type": "Off-Grid Microgrid",
+            "lat": 57.0110,
+            "lon": -6.2755,
+            "note": "Isolated community microgrid at Kinloch powered primarily by micro-hydro with backup diesel generation.",
+        },
+        {
+            "id": "isl-microgrid-canna",
+            "node_role": "microgrid",
+            "name": "Isle of Canna Renewable Microgrid",
+            "island_group": "Small Isles (Canna)",
+            "fuel": "WIND",
+            "capacity_mw": 0.06,
+            "voltage_kv": 0.4,
+            "operator": "National Trust for Scotland",
+            "connection_type": "Off-Grid Renewable Microgrid",
+            "lat": 57.0575,
+            "lon": -6.5060,
+            "note": "Off-grid island microgrid powered by wind turbines, solar PV, and battery storage.",
+        },
+        {
+            "id": "isl-microgrid-muck",
+            "node_role": "microgrid",
+            "name": "Isle of Muck Community Microgrid",
+            "island_group": "Small Isles (Muck)",
+            "fuel": "WIND",
+            "capacity_mw": 0.06,
+            "voltage_kv": 0.4,
+            "operator": "Isle of Muck Community",
+            "connection_type": "Off-Grid Renewable Microgrid",
+            "lat": 56.8350,
+            "lon": -6.2400,
+            "note": "Off-grid island microgrid combining wind, solar PV, battery bank, and backup diesel.",
+        },
+        {
+            "id": "isl-microgrid-lundy",
+            "node_role": "microgrid",
+            "name": "Lundy Island Microgrid",
+            "island_group": "Lundy",
+            "fuel": "OIL",
+            "capacity_mw": 0.15,
+            "voltage_kv": 0.4,
+            "operator": "Landmark Trust",
+            "connection_type": "Off-Grid Island Microgrid",
+            "lat": 51.1688,
+            "lon": -4.6635,
+            "note": "Isolated Bristol Channel island microgrid supplying Lundy village and lighthouse via diesel generators and solar/battery storage.",
+        },
+        {
+            "id": "isl-node-lindisfarne",
+            "node_role": "island_substation",
+            "name": "Holy Island (Lindisfarne) 20 kV Terminal",
+            "island_group": "Holy Island (Lindisfarne)",
+            "fuel": "OTHER",
+            "capacity_mw": None,
+            "voltage_kv": 20,
+            "operator": "Northern Powergrid",
+            "connection_type": "Mainland-Linked Island (20 kV Causeway)",
+            "lat": 55.6710,
+            "lon": -1.7975,
+            "note": "Tidal island supplied from Northumberland mainland via a 20 kV feeder running along the Lindisfarne causeway.",
+        },
+        {
+            "id": "isl-station-kirkwall",
+            "node_role": "island_station",
+            "name": "Kirkwall Power Station & Orkney ANM Hub",
+            "island_group": "Orkney",
+            "fuel": "OIL",
+            "capacity_mw": 16.0,
+            "voltage_kv": 33,
+            "operator": "SSEN Distribution",
+            "connection_type": "Mainland-Linked Island (2×33 kV Subsea)",
+            "lat": 58.9852,
+            "lon": -2.9612,
+            "note": "Orkney's 16 MW standby generation & Active Network Management hub balancing >50 MW of island wind/marine generation across two 33 kV Pentland Firth subsea cables (220 kV link under construction).",
+        },
+        {
+            "id": "isl-station-battery-point",
+            "node_role": "island_station",
+            "name": "Battery Point Power Station (Stornoway)",
+            "island_group": "Outer Hebrides",
+            "fuel": "OIL",
+            "capacity_mw": 24.0,
+            "voltage_kv": 33,
+            "operator": "SSEN Distribution",
+            "connection_type": "Mainland-Linked Island (33 kV Subsea)",
+            "lat": 58.2036,
+            "lon": -6.3748,
+            "note": "24 MW standby diesel station supporting Lewis, Harris, and the Outer Hebrides 33 kV network alongside the Skye–Harris subsea cable (Western Isles HVDC link planned).",
+        },
+    ]
+
+    for cn in curated_nodes:
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [cn["lon"], cn["lat"]]},
+                "properties": {
+                    "id": cn["id"],
+                    "kind": "island_node",
+                    "node_role": cn["node_role"],
+                    "name": cn["name"],
+                    "island_group": cn["island_group"],
+                    "fuel": cn["fuel"],
+                    "capacity_mw": cn["capacity_mw"],
+                    "voltage_kv": cn["voltage_kv"],
+                    "operator": cn["operator"],
+                    "connection_type": cn["connection_type"],
+                    "note": cn["note"],
+                },
+            }
+        )
+        if cn["node_role"] == "microgrid":
+            counts["microgrids"] += 1
+        elif cn["node_role"] == "island_station":
+            counts["island_stations"] += 1
+        else:
+            counts["island_substations"] += 1
+
+    print(
+        f"  Built island grids: {counts['subsea_cables']} subsea cables, "
+        f"{counts['island_lines']} island backbone circuits, "
+        f"{counts['island_stations']} island stations, "
+        f"{counts['island_substations']} island substations, "
+        f"{counts['microgrids']} off-grid microgrids"
+    )
+    return {
+        "type": "FeatureCollection",
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source": "OpenStreetMap (ODbL) via Overpass API + curated off-grid British Isles microgrids",
+        "counts": counts,
+        "features": features,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Pre-bake static GB power station registry, OSM grid lines, and NESO boundaries"
@@ -2461,6 +3142,15 @@ def main() -> int:
         help="Build only site/static/flow_model.json",
     )
     parser.add_argument(
+        "--only-islands",
+        action="store_true",
+        help="Build only site/static/island_grids.geojson",
+    )
+    parser.add_argument(
+        "--island-cache-dir",
+        help="Optional directory with cached Overpass JSON dumps (osm_islands_raw.json, osm_island_33kv_lines.json)",
+    )
+    parser.add_argument(
         "--repd-csv",
         help="Optional local path to DESNZ REPD CSV instead of downloading from GOV.UK",
     )
@@ -2485,6 +3175,7 @@ def main() -> int:
         or args.only_132kv
         or args.only_primary
         or args.only_flow_model
+        or args.only_islands
     )
     do_boundaries = args.only_boundaries or not any_only
     do_stations = args.only_stations or not any_only
@@ -2493,6 +3184,7 @@ def main() -> int:
     do_132kv = args.only_132kv or not any_only
     do_primary = args.only_primary or not any_only
     do_flow_model = args.only_flow_model or not any_only
+    do_islands = args.only_islands or not any_only
 
     if do_boundaries:
         boundaries_payload = build_boundaries()
@@ -2565,6 +3257,16 @@ def main() -> int:
                 f"Wrote {OUTPUT_FLOW_MODEL_PATH.relative_to(REPO_ROOT)} "
                 f"({len(flow_payload['buses'])} buses, {len(flow_payload['edges'])} corridors, {size_kb:.1f} KB)"
             )
+
+    if do_islands:
+        cache_dir = Path(args.island_cache_dir) if args.island_cache_dir else None
+        islands_payload = build_island_grids(cache_dir=cache_dir)
+        _atomic_write_json(islands_payload, OUTPUT_ISLANDS_PATH, compact=True)
+        size_kb = OUTPUT_ISLANDS_PATH.stat().st_size / 1024
+        print(
+            f"Wrote {OUTPUT_ISLANDS_PATH.relative_to(REPO_ROOT)} "
+            f"({len(islands_payload['features'])} features, {size_kb:.1f} KB)"
+        )
 
     return 0
 

@@ -20,6 +20,7 @@ import {
   setSelectedDsoRegionOnMap,
   setSelectedEtysSubOnMap,
   setSelectedGspOnMap,
+  setSelectedIslandFeatureOnMap,
   setSelectedPrimarySubOnMap,
   setSelectedStationOnMap,
   setStatic132kvLines,
@@ -28,6 +29,7 @@ import {
   setStaticFlowModel,
   setStaticGridLines,
   setStaticGsps,
+  setStaticIslandGrids,
   setStaticPrimarySubs,
   setStaticStationSpurs,
   setStaticSubtxInferred,
@@ -76,6 +78,7 @@ import {
   renderEuropeZoneDrawer,
   renderFtlBottomDock,
   renderGspDrawer,
+  renderIslandDrawer,
   renderLeftPanel,
   renderPrimarySubDrawer,
   renderStationDrawer,
@@ -96,6 +99,7 @@ const GSPS_URL = "./static/gsps.json";
 const ETYS_SUBS_URL = "./static/etys_substations.json";
 const PRIMARY_SUBS_URL = "./static/primary_substations.json";
 const FLOW_MODEL_URL = "./static/flow_model.json";
+const ISLAND_GRIDS_URL = "./static/island_grids.geojson";
 const EU_ZONES_URL = "./static/europe_zones.geojson";
 const EU_BORDERS_URL = "./static/europe_borders.geojson";
 const EU_GRID_URL = "./static/europe_grid.geojson";
@@ -163,6 +167,7 @@ const state = {
   selectedEtysSubId: null,
   selectedPrimarySubId: null,
   selectedBoundaryId: null,
+  selectedIslandFeatureId: null,
   selectedEuropeZoneId: null,
   selectedEuropeStationId: null,
   userLocation: null,
@@ -600,6 +605,7 @@ function selectStation(stationId, { fromRefresh = false, skipEnsureVisible = fal
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
   setNodeFlowIsolation(map, null);
   state.selectedEtysSubId = null;
   const station = stationId ? state.stationsById.get(stationId) || null : null;
@@ -669,6 +675,7 @@ function selectPrimarySub(subId, { fromRefresh = false, skipEnsureVisible = fals
   setSelectedGspOnMap(map, null);
   setSelectedEtysSubOnMap(map, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
 
   const sub = subId != null ? state.primarySubsById.get(Number(subId)) || null : null;
   const resolvedHub = sub?.tier === "primary" ? getPrimaryUpstreamHub(sub.id) : null;
@@ -948,6 +955,7 @@ function selectEtysSub(siteId, { fromRefresh = false, skipEnsureVisible = false 
   setSelectedGspOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
 
   const site = siteId ? state.etysSubsById.get(siteId) || null : null;
   setSelectedEtysSubOnMap(map, site ? site.id : null);
@@ -1028,6 +1036,7 @@ function selectGsp(gspId, { fromRefresh = false, skipEnsureVisible = false } = {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
   const gsp = gspId ? state.gspsById.get(gspId) || null : null;
   setSelectedGspOnMap(map, gsp ? gsp.id : null);
 
@@ -1192,6 +1201,7 @@ function selectDsoRegion(regionId) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
   setNodeFlowIsolation(map, null);
   setSelectedDsoRegionOnMap(map, regionId);
   schematic.setSelection(null, false);
@@ -1238,6 +1248,7 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(boundaryId);
+  setSelectedIslandFeatureOnMap(map, null);
   setNodeFlowIsolation(map, null);
   schematic.setSelection(null, false);
   schematic.setSelectedDno(null);
@@ -1258,7 +1269,7 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
 
   const focusPt = getBoundaryFocusPoint(boundaryId);
   if (fly && focusPt) {
-    map.flyTo({ center: focusPt, zoom: Math.max(map.getZoom(), 6.4), offset: getMapSafeOffset(true), duration: 700 });
+    map.flyTo({ center: focusPt, zoom: Math.max(map.getZoom(), 6.6), offset: getMapSafeOffset(true), duration: 700 });
   }
 
   renderBoundaryDrawer(drawerEl, drawerContentEl, merged, {
@@ -1266,6 +1277,43 @@ function selectBoundary(boundaryId, { fly = false } = {}) {
   });
   if (!fly && focusPt) {
     ensureTargetVisibleOnMap(focusPt[0], focusPt[1]);
+  }
+}
+
+function selectIslandFeature(featureId) {
+  state.selectedIslandFeatureId = featureId || null;
+  state.selectedStationId = null;
+  state.selectedDsoRegionId = null;
+  state.selectedGspId = null;
+  state.selectedEtysSubId = null;
+  state.selectedPrimarySubId = null;
+  state.selectedBoundaryId = null;
+  state.userLocationDrawerOpen = false;
+  setSelectedStationOnMap(map, null);
+  setSelectedDsoRegionOnMap(map, null);
+  setSelectedGspOnMap(map, null);
+  setSelectedEtysSubOnMap(map, null);
+  setSelectedPrimarySubOnMap(map, null, null);
+  setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, featureId || null);
+  setNodeFlowIsolation(map, null);
+  schematic.setSelection(null, false);
+  schematic.setSelectedDno(null);
+
+  if (!featureId) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+  const item = state.islandFeaturesById?.get(featureId) || null;
+  if (!item) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+  renderIslandDrawer(drawerEl, drawerContentEl, item, {
+    onClose: () => selectIslandFeature(null),
+  });
+  if (typeof item.lon === "number" && typeof item.lat === "number") {
+    ensureTargetVisibleOnMap(item.lon, item.lat);
   }
 }
 
@@ -1352,6 +1400,7 @@ function setViewMode(mode) {
   setSelectedEtysSubOnMap(map, null);
   setSelectedPrimarySubOnMap(map, null, null);
   setSelectedBoundaryOnMap(null);
+  setSelectedIslandFeatureOnMap(map, null);
   setNodeFlowIsolation(map, null);
   setSelectedEuropeZoneOnMap(map, null);
   setSelectedEuropeStationOnMap(map, null);
@@ -1523,6 +1572,9 @@ function syncMapData() {
   }
   if (state.boundariesGeoJson) {
     setStaticBoundaries(map, state.boundariesGeoJson);
+  }
+  if (state.islandGridsGeoJson) {
+    setStaticIslandGrids(map, state.islandGridsGeoJson);
   }
   if (state.gspsData) {
     setStaticGsps(state.gspsData);
@@ -1887,6 +1939,7 @@ async function loadStaticAssets() {
     euGridRes,
     euStationsRes,
     spursRes,
+    islandsRes,
   ] = await Promise.allSettled([
     fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
@@ -1901,6 +1954,7 @@ async function loadStaticAssets() {
     fetch(EU_GRID_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(EU_STATIONS_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(STATION_SPURS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(ISLAND_GRIDS_URL).then((r) => (r.ok ? r.json() : null)),
   ]);
 
   if (gridRes.status === "fulfilled" && gridRes.value) {
@@ -1980,6 +2034,24 @@ async function loadStaticAssets() {
   }
   if (spursRes.status === "fulfilled" && spursRes.value) {
     state.stationSpursGeoJson = spursRes.value;
+  }
+  if (islandsRes.status === "fulfilled" && islandsRes.value) {
+    state.islandGridsGeoJson = islandsRes.value;
+    const byId = new Map();
+    for (const feat of islandsRes.value.features || []) {
+      const p = feat?.properties || {};
+      if (!p.id) continue;
+      let lat = null;
+      let lon = null;
+      if (feat.geometry?.type === "Point" && Array.isArray(feat.geometry.coordinates)) {
+        [lon, lat] = feat.geometry.coordinates;
+      } else if (feat.geometry?.type === "LineString" && feat.geometry.coordinates?.length) {
+        const mid = feat.geometry.coordinates[Math.floor(feat.geometry.coordinates.length / 2)];
+        [lon, lat] = mid;
+      }
+      byId.set(p.id, { ...p, lat, lon });
+    }
+    state.islandFeaturesById = byId;
   }
   syncMapData();
 }
@@ -2276,6 +2348,7 @@ map.on("load", () => {
       onSelectEtysSub: (siteId) => selectEtysSub(siteId),
       onSelectPrimarySub: (subId) => selectPrimarySub(subId),
       onSelectBoundary: (boundaryId) => selectBoundary(boundaryId),
+      onSelectIslandFeature: (featureId) => selectIslandFeature(featureId),
       onClearSelection: () => {
         if (state.viewMode !== "gb") return;
         selectStation(null);
@@ -2284,6 +2357,7 @@ map.on("load", () => {
         selectEtysSub(null);
         selectPrimarySub(null);
         selectBoundary(null);
+        selectIslandFeature(null);
       },
     });
     initWeatherLayers(map, {

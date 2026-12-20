@@ -3501,3 +3501,111 @@ export function renderFtlBottomDock(
     btn.addEventListener("click", () => onFocusBoundary?.(btn.dataset.ftlBound));
   });
 }
+
+export function renderIslandDrawer(
+  drawerEl,
+  drawerContentEl,
+  item,
+  { onClose }
+) {
+  if (!item) {
+    closeStationDrawer(drawerEl);
+    return;
+  }
+
+  const isMicro = item.node_role === "microgrid";
+  const isCable = item.kind === "island_cable";
+  const isStation = item.node_role === "island_station";
+  const kvVal = item.voltage_kv != null ? `${item.voltage_kv} kV` : "—";
+  const capMw =
+    item.capacity_mw != null && item.capacity_mw !== ""
+      ? Number(item.capacity_mw)
+      : null;
+  const capStr =
+    capMw != null && Number.isFinite(capMw)
+      ? capMw < 1
+        ? `${Math.round(capMw * 1000)} kW`
+        : `${capMw.toFixed(capMw >= 10 ? 0 : 1)} MW`
+      : null;
+
+  const badgeText = isMicro
+    ? "Off-Grid Microgrid"
+    : isCable
+      ? item.subsea
+        ? "Subsea AC Cable"
+        : item.line_type === "underground"
+          ? "Underground Cable"
+          : "Island Overhead"
+      : isStation
+        ? "Island Generation"
+        : "Island Substation";
+
+  const badgeCls = isMicro ? "generating" : isCable ? "charging" : "";
+  const connText =
+    item.connection_type ||
+    (isCable && item.subsea
+      ? "Submarine island crossing"
+      : isCable
+        ? "Island distribution circuit"
+        : "Island electricity grid");
+
+  const coordText =
+    typeof item.lat === "number" && typeof item.lon === "number"
+      ? `${item.lat.toFixed(4)}°N, ${Math.abs(item.lon).toFixed(4)}°${item.lon < 0 ? "W" : "E"}`
+      : "";
+
+  drawerContentEl.innerHTML = `
+    <header class="drawer-header">
+      <div class="drawer-title-group">
+        <h2 class="drawer-title">${escapeHtml(item.name || item.island_group || "Island Grid Asset")}</h2>
+        <div class="drawer-tags">
+          <span class="pill ${badgeCls}">${escapeHtml(badgeText)}</span>
+          ${item.island_group ? `<span class="pill">${escapeHtml(item.island_group)}</span>` : ""}
+          ${item.voltage_kv != null ? `<span class="pill">${escapeHtml(kvVal)}</span>` : ""}
+        </div>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close-btn" title="Close island inspector" aria-label="Close island inspector">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <div class="drawer-metrics">
+        <div class="kpi-card">
+          <span class="kpi-label">Island / Group</span>
+          <span class="kpi-value" style="font-size:0.92rem;">${escapeHtml(item.island_group || "British Isles")}</span>
+          <span class="kpi-sub">${escapeHtml(connText)}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">${capStr ? "Installed Capacity" : "Nominal Voltage"}</span>
+          <span class="kpi-value">${escapeHtml(capStr || kvVal)}</span>
+          <span class="kpi-sub">${capStr ? `Grid voltage: ${escapeHtml(kvVal)}` : isCable ? "AC island circuit" : "Distribution hub"}</span>
+        </div>
+        <div class="kpi-card" style="grid-column:1 / -1;">
+          <span class="kpi-label">Network Operator</span>
+          <span class="kpi-value" style="font-size:0.9rem;">${escapeHtml(item.operator || "Local Island Utility")}</span>
+          <span class="kpi-sub">${isMicro ? "Independent island microgrid (outside GB Balancing Mechanism)" : "Outside Elexon GB BM metering"}</span>
+        </div>
+      </div>
+
+      ${
+        item.note
+          ? `<div class="status-box">${escapeHtml(item.note)}</div>`
+          : ""
+      }
+
+      <div class="drawer-coords">
+        ${coordText ? `Location: ${coordText} · ` : ""}Source: OpenStreetMap (ODbL)
+      </div>
+    </div>
+  `;
+
+  drawerContentEl.querySelector("#drawer-close-btn")?.addEventListener("click", () => {
+    onClose?.();
+  });
+  drawerEl.classList.add("open");
+  drawerEl.setAttribute("aria-hidden", "false");
+}

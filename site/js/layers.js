@@ -56,6 +56,7 @@ const NODE_ISOLATION_LABELS_SOURCE = "node-flow-isolation-labels";
 const IC_LIVE_SOURCE = "interconnectors-live";
 const BOUNDARIES_SOURCE = "boundaries-live";
 const DNO_CARBON_SOURCE = "dno-carbon-live";
+const ISLAND_GRIDS_SOURCE = "island-grids-static";
 
 const LAYER_DNO_FILL = "dno-carbon-fill";
 const LAYER_DNO_OUTLINE = "dno-carbon-outline";
@@ -86,6 +87,16 @@ const LAYER_IC_GLOW = "grid-ic-glow";
 const LAYER_IC_LINES = "grid-ic-lines";
 const LAYER_IC_ANIM = "grid-ic-flow-anim";
 const LAYER_IC_ARROWS = "grid-ic-arrows";
+
+const LAYER_ISLAND_SUBSEA_GLOW = "island-subsea-glow";
+const LAYER_ISLAND_SUBSEA = "island-subsea-line";
+const LAYER_ISLAND_SUBSEA_ANIM = "island-subsea-anim";
+const LAYER_ISLAND_SUBSEA_LV = "island-subsea-lv";
+const LAYER_ISLAND_BACKBONE = "island-backbone-line";
+const LAYER_ISLAND_SELECTED = "island-selected-ring";
+const LAYER_ISLAND_SUBS = "island-subs-symbols";
+const LAYER_ISLAND_STATIONS = "island-stations-circles";
+const LAYER_ISLAND_MICROGRIDS = "island-microgrids-circles";
 
 const LAYER_BOUNDARIES_SECONDARY = "boundaries-secondary-line";
 const LAYER_BOUNDARIES_PRIMARY_GLOW = "boundaries-primary-glow";
@@ -189,6 +200,7 @@ let interconnectorMarkers = [];
 let boundaryMarkers = [];
 let selectedBoundaryIdOnMap = null;
 let onSelectBoundaryCallback = null;
+let activeMapRef = null;
 
 let currentHvdcVisible = true;
 let currentBoundariesVisible = true;
@@ -255,6 +267,47 @@ export function getStationSpursForTarget(targetIds) {
   return matches;
 }
 
+function updateBoundaryMarkerZoomFade(map) {
+  const m = map || activeMapRef;
+  if (!m || !boundaryMarkers.length) return;
+  const zoom = typeof m.getZoom === "function" ? m.getZoom() : 6;
+  const isCompact = typeof window !== "undefined" && window.innerWidth <= 780;
+
+  // Fade boundary labels smoothly out when zoomed out (higher threshold on narrow mobile
+  // viewports so the overview GB grid stays unobstructed).
+  const primaryStart = isCompact ? 5.45 : 4.45;
+  const primaryFull = isCompact ? 6.25 : 5.15;
+  const secondaryStart = isCompact ? 5.65 : 4.75;
+  const secondaryFull = isCompact ? 6.55 : 5.55;
+
+  for (const marker of boundaryMarkers) {
+    const el = marker.getElement();
+    if (!el) continue;
+    if (!currentGbActive || !currentBoundariesVisible) {
+      el.style.display = "none";
+      continue;
+    }
+    el.style.display = "";
+    const isActive = Boolean(
+      selectedBoundaryIdOnMap && el.dataset.boundaryId === selectedBoundaryIdOnMap
+    );
+    if (isActive) {
+      el.style.setProperty("--boundary-zoom-fade", "1");
+      el.style.pointerEvents = "auto";
+      el.style.visibility = "visible";
+      continue;
+    }
+    const isPrimary = el.classList.contains("primary");
+    const z0 = isPrimary ? primaryStart : secondaryStart;
+    const z1 = isPrimary ? primaryFull : secondaryFull;
+    const fade = Math.max(0, Math.min(1, (zoom - z0) / (z1 - z0)));
+
+    el.style.setProperty("--boundary-zoom-fade", fade.toFixed(3));
+    el.style.pointerEvents = fade >= 0.18 ? "auto" : "none";
+    el.style.visibility = fade <= 0.01 ? "hidden" : "visible";
+  }
+}
+
 export function setSelectedBoundaryOnMap(boundaryId) {
   selectedBoundaryIdOnMap = boundaryId || null;
   for (const marker of boundaryMarkers) {
@@ -263,6 +316,7 @@ export function setSelectedBoundaryOnMap(boundaryId) {
       el.classList.toggle("active", Boolean(selectedBoundaryIdOnMap && el.dataset.boundaryId === selectedBoundaryIdOnMap));
     }
   }
+  updateBoundaryMarkerZoomFade(activeMapRef);
 }
 
 function escapeHtml(text) {
@@ -599,6 +653,7 @@ function startFlowAnimationLoop(map) {
           LAYER_UG_PULSES,
           LAYER_PRIMARY_PULSES,
           LAYER_STATION_SPURS_ANIM,
+          LAYER_ISLAND_SUBSEA_ANIM,
         ]) {
           if (isVisible(lid)) {
             map.setPaintProperty(lid, "line-dasharray", dash);
@@ -631,6 +686,7 @@ export function initGridAndStationLayers(
     onSelectEtysSub,
     onSelectPrimarySub,
     onSelectBoundary,
+    onSelectIslandFeature,
     onClearSelection,
   }
 ) {
@@ -700,6 +756,10 @@ export function initGridAndStationLayers(
     data: { type: "FeatureCollection", features: [] },
   });
   map.addSource(BOUNDARIES_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
+  map.addSource(ISLAND_GRIDS_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
@@ -1359,6 +1419,151 @@ export function initGridAndStationLayers(
       "line-width": 2.8,
       "line-dasharray": [5, 4],
       "line-opacity": 0.92,
+    },
+  });
+
+  // --- British Isles Island Subsea Cables, Crown Dependency Grids & Off-Grid Microgrids ---
+
+  map.addLayer({
+    id: LAYER_ISLAND_SUBSEA_GLOW,
+    type: "line",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 4.8,
+    filter: ["all", ["==", ["get", "kind"], "island_cable"], ["==", ["get", "subsea"], true], [">=", ["get", "voltage_kv"], 20]],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#22d3ee",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 4.5, 9, 8],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 4.8, 0.10, 6.5, 0.22],
+      "line-blur": 3,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_SUBSEA,
+    type: "line",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 4.8,
+    filter: ["all", ["==", ["get", "kind"], "island_cable"], ["==", ["get", "subsea"], true], [">=", ["get", "voltage_kv"], 20]],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#22d3ee",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.4, 8, 2.3, 11, 3.0],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 4.8, 0.45, 6.2, 0.88],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_SUBSEA_ANIM,
+    type: "line",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 5.0,
+    filter: ["all", ["==", ["get", "kind"], "island_cable"], ["==", ["get", "subsea"], true], [">=", ["get", "voltage_kv"], 20]],
+    layout: { "line-join": "round", "line-cap": "butt" },
+    paint: {
+      "line-color": "#e0f2fe",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1.0, 9, 1.8],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 5.0, 0.25, 6.5, 0.72],
+      "line-dasharray": [0, 3, 2, 3],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_SUBSEA_LV,
+    type: "line",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 7.0,
+    filter: ["all", ["==", ["get", "kind"], "island_cable"], ["==", ["get", "subsea"], true], ["<", ["get", "voltage_kv"], 20]],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#38bdf8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.1, 10, 2.0],
+      "line-dasharray": [3, 2],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.2, 8.2, 0.82],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_BACKBONE,
+    type: "line",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 6.4,
+    filter: ["all", ["==", ["get", "kind"], "island_cable"], ["==", ["get", "subsea"], false]],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": ["case", [">=", ["get", "voltage_kv"], 66], "#38bdf8", "#2dd4bf"],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6.4, 1.0, 9.5, 2.0, 12, 2.6],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.4, 0.15, 7.6, 0.76],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_SELECTED,
+    type: "circle",
+    source: ISLAND_GRIDS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": 13,
+      "circle-color": "rgba(34, 211, 238, 0.18)",
+      "circle-stroke-color": "#67e8f9",
+      "circle-stroke-width": 2.2,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_SUBS,
+    type: "symbol",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 7.0,
+    filter: ["all", ["==", ["get", "kind"], "island_node"], ["==", ["get", "node_role"], "island_substation"]],
+    layout: {
+      "icon-image": "sub-primary-square",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 7.0, 0.55, 10.5, 0.92],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["interpolate", ["linear"], ["zoom"], 7.0, 0.0, 8.0, 0.92],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_STATIONS,
+    type: "circle",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 5.4,
+    filter: ["all", ["==", ["get", "kind"], "island_node"], ["==", ["get", "node_role"], "island_station"]],
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.4, 3.6, 8.5, 5.8, 11.5, 7.2],
+      "circle-color": [
+        "match",
+        ["get", "fuel"],
+        "WIND", FUEL_COLORS.WIND,
+        "SOLAR", FUEL_COLORS.SOLAR,
+        "NPSHYD", FUEL_COLORS.NPSHYD,
+        "BIOMASS", FUEL_COLORS.BIOMASS,
+        "CCGT", FUEL_COLORS.CCGT,
+        "OIL", FUEL_COLORS.OIL,
+        "#94a3b8",
+      ],
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5.4, 0.25, 6.4, 0.92],
+      "circle-stroke-color": "#22d3ee",
+      "circle-stroke-width": 1.6,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_ISLAND_MICROGRIDS,
+    type: "circle",
+    source: ISLAND_GRIDS_SOURCE,
+    minzoom: 5.0,
+    filter: ["all", ["==", ["get", "kind"], "island_node"], ["==", ["get", "node_role"], "microgrid"]],
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.0, 3.8, 8.5, 6.0, 11.5, 7.6],
+      "circle-color": "#10b981",
+      "circle-opacity": ["interpolate", ["linear"], ["zoom"], 5.0, 0.4, 6.0, 0.94],
+      "circle-stroke-color": "#a7f3d0",
+      "circle-stroke-width": 2.0,
     },
   });
 
@@ -2143,6 +2348,45 @@ export function initGridAndStationLayers(
     });
   }
 
+  const islandInteractiveLayers = [
+    LAYER_ISLAND_MICROGRIDS,
+    LAYER_ISLAND_STATIONS,
+    LAYER_ISLAND_SUBS,
+    LAYER_ISLAND_SUBSEA,
+    LAYER_ISLAND_SUBSEA_LV,
+    LAYER_ISLAND_BACKBONE,
+  ];
+  for (let idx = 0; idx < islandInteractiveLayers.length; idx += 1) {
+    const islLayerId = islandInteractiveLayers[idx];
+    const higherIsl = islandInteractiveLayers.slice(0, idx);
+    map.on("mousemove", islLayerId, (e) => {
+      if (!currentGbActive) return;
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...higherIsl],
+      });
+      if (higherHits.length) return;
+      map.getCanvas().style.cursor = "pointer";
+      const feat = e.features && e.features[0];
+      if (feat) showIslandHoverPopup(map, e.lngLat, feat);
+    });
+    map.on("mouseleave", islLayerId, () => {
+      map.getCanvas().style.cursor = "";
+      if (hoverPopup) hoverPopup.remove();
+    });
+    map.on("click", islLayerId, (e) => {
+      if (!currentGbActive) return;
+      const higherHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...higherIsl],
+      });
+      if (higherHits.length) return;
+      const feat = e.features && e.features[0];
+      if (!feat || !feat.properties?.id) return;
+      e.originalEvent.stopPropagation();
+      if (hoverPopup) hoverPopup.remove();
+      onSelectIslandFeature?.(feat.properties.id);
+    });
+  }
+
   map.on("click", (e) => {
     const pointHits = map.queryRenderedFeatures(e.point, {
       layers: [
@@ -2153,6 +2397,7 @@ export function initGridAndStationLayers(
         LAYER_PRIMARY_SUBS,
         LAYER_BOUNDARIES_PRIMARY,
         LAYER_BOUNDARIES_SECONDARY,
+        ...islandInteractiveLayers,
       ],
     });
     if (pointHits.length) return;
@@ -2169,8 +2414,53 @@ export function initGridAndStationLayers(
     onClearSelection?.();
   });
 
+  activeMapRef = map;
+  map.on("zoom", () => updateBoundaryMarkerZoomFade(map));
+  if (typeof window !== "undefined") {
+    window.addEventListener("resize", () => updateBoundaryMarkerZoomFade(map), { passive: true });
+  }
+
   layersInitialized = true;
   startFlowAnimationLoop(map);
+}
+
+function showIslandHoverPopup(map, lngLat, feature) {
+  const props = feature.properties || {};
+  const isMicro = props.node_role === "microgrid";
+  const isCable = props.kind === "island_cable";
+  const accent = isMicro ? "#34d399" : isCable ? "#22d3ee" : "#38bdf8";
+  const kvTag = props.voltage_kv != null ? `${props.voltage_kv} kV` : "";
+  const capMw = props.capacity_mw != null && props.capacity_mw !== "" ? Number(props.capacity_mw) : null;
+  const capText =
+    capMw != null && Number.isFinite(capMw)
+      ? capMw < 1
+        ? `${Math.round(capMw * 1000)} kW`
+        : `${capMw.toFixed(capMw >= 10 ? 0 : 1)} MW`
+      : "";
+  const subtitle = isMicro
+    ? `${props.connection_type || "Off-Grid Microgrid"}${capText ? ` · ${capText}` : ""}`
+    : isCable
+      ? `${kvTag} ${props.subsea ? "Subsea Cable" : props.line_type === "underground" ? "Underground Cable" : "Island Backbone"}`
+      : `${props.island_group || "Island"}${capText ? ` · ${capText}` : kvTag ? ` · ${kvTag}` : ""}`;
+
+  const html = `
+    <div class="popup-name">${escapeHtml(props.name || props.island_group || "Island Asset")}</div>
+    <div class="popup-meta">
+      <span style="color:${accent};font-weight:700">${escapeHtml(subtitle)}</span>
+    </div>
+    <div class="popup-meta" style="margin-top:2px;font-size:0.72rem;color:#94a3b8">
+      ${escapeHtml(props.operator || props.island_group || "")} · Click to inspect
+    </div>
+  `;
+  if (!hoverPopup) {
+    hoverPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+      className: "station-hover-popup",
+    });
+  }
+  hoverPopup.setLngLat(lngLat).setHTML(html).addTo(map);
 }
 
 function showStationHoverPopup(map, feature) {
@@ -4311,6 +4601,19 @@ export function setSelectedGspOnMap(map, gspId) {
   map.setFilter(LAYER_GSPS_SELECTED, ["==", ["get", "id"], gspId || ""]);
 }
 
+export function setStaticIslandGrids(map, geojson) {
+  if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  const src = map.getSource(ISLAND_GRIDS_SOURCE);
+  if (src) {
+    src.setData(geojson);
+  }
+}
+
+export function setSelectedIslandFeatureOnMap(map, featureId) {
+  if (!layersInitialized || !map.getLayer(LAYER_ISLAND_SELECTED)) return;
+  map.setFilter(LAYER_ISLAND_SELECTED, ["==", ["get", "id"], featureId || ""]);
+}
+
 export function setStaticBoundaries(map, geojson) {
   if (!geojson || !Array.isArray(geojson.features)) return;
   rawBoundaryFeatures = geojson.features.filter(
@@ -4475,6 +4778,7 @@ export function updateBoundaryFlows(map, liveBoundaries) {
   if (src) {
     src.setData({ type: "FeatureCollection", features: enriched });
   }
+  updateBoundaryMarkerZoomFade(map);
 }
 
 export function updateInterconnectorFlows(map, liveInterconnectors, liveContext = {}) {
@@ -4801,12 +5105,23 @@ export function setGridLayerVisibility(
   setVis(LAYER_BOUNDARIES_PRIMARY, boundaries);
   setVis(LAYER_BOUNDARIES_SECONDARY, boundaries);
 
+  setVis(LAYER_ISLAND_SUBSEA_GLOW, hvdc);
+  setVis(LAYER_ISLAND_SUBSEA, hvdc);
+  setVis(LAYER_ISLAND_SUBSEA_ANIM, hvdc && effectiveAnim);
+  setVis(LAYER_ISLAND_SUBSEA_LV, hvdc || primarySubs);
+  setVis(LAYER_ISLAND_BACKBONE, primarySubs || kv132);
+  setVis(LAYER_ISLAND_SUBS, primarySubs);
+  setVis(LAYER_ISLAND_STATIONS, true);
+  setVis(LAYER_ISLAND_MICROGRIDS, true);
+  setVis(LAYER_ISLAND_SELECTED, true);
+
   for (const marker of interconnectorMarkers) {
     marker.getElement().style.display = gbActive && hvdc ? "" : "none";
   }
   for (const marker of boundaryMarkers) {
     marker.getElement().style.display = gbActive && boundaries ? "" : "none";
   }
+  updateBoundaryMarkerZoomFade(map);
 
   if (gbActive && effectiveAnim) {
     startFlowAnimationLoop(map);
