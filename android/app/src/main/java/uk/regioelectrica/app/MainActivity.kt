@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
@@ -38,6 +39,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingNativeLocationRequest = false
     private var activeLocationCancel: CancellationSignal? = null
+    private var lastStatusBarTopDp: Float = 0f
+    private var lastNavBarBottomDp: Float = 0f
 
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -63,19 +66,28 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.parseColor("#0B0F17")
-        window.navigationBarColor = Color.parseColor("#0B0F17")
+        // True edge-to-edge: map canvas flows seamlessly behind transparent status & navigation bars
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         setContentView(R.layout.activity_main)
         webView = findViewById(R.id.web_view)
         webView.setBackgroundColor(Color.parseColor("#0B0F17"))
 
-        // Apply system bar padding cleanly so status strip & schematic toolbar stay unobscured
+        // Pass exact system bar insets to CSS (--app-sat / --app-sab) without clipping the map
         val root = findViewById<android.view.View>(R.id.root_container)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(0, 0, 0, 0)
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            lastStatusBarTopDp = bars.top / density
+            lastNavBarBottomDp = bars.bottom / density
+            pushSystemInsetsToWeb()
             insets
         }
 
@@ -107,6 +119,11 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest,
             ): WebResourceResponse? {
                 return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pushSystemInsetsToWeb()
             }
 
             override fun shouldOverrideUrlLoading(
@@ -214,6 +231,18 @@ class MainActivity : AppCompatActivity() {
         webView.removeJavascriptInterface("AndroidBridge")
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun pushSystemInsetsToWeb() {
+        if (!::webView.isInitialized) return
+        val topPx = lastStatusBarTopDp.toInt().coerceIn(0, 80)
+        val botPx = lastNavBarBottomDp.toInt().coerceIn(0, 80)
+        val js =
+            "document.documentElement.style.setProperty('--app-sat','${topPx}px');" +
+                "document.documentElement.style.setProperty('--app-sab','${botPx}px');"
+        webView.post {
+            webView.evaluateJavascript(js, null)
+        }
     }
 
     private fun hasLocationPermission(): Boolean {

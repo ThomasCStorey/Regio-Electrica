@@ -36,7 +36,7 @@ import kotlin.math.sqrt
  */
 object GridNetworkRenderer {
 
-    const val ANIM_FRAME_COUNT = 6
+    const val ANIM_FRAME_COUNT = 10
 
     private data class LinePoly(
         val layer: String,
@@ -281,12 +281,18 @@ object GridNetworkRenderer {
         context: Context,
         telemetry: GridTelemetry?,
         theme: String,
-        widthPx: Int = 520,
-        heightPx: Int = 400,
+        widthPx: Int = 760,
+        heightPx: Int = 580,
         frameCount: Int = ANIM_FRAME_COUNT,
     ): List<Bitmap> {
-        val w = widthPx.coerceIn(360, 580)
-        val h = heightPx.coerceIn(135, 480)
+        val physW = widthPx.coerceIn(360, 860)
+        val physH = heightPx.coerceIn(160, 740)
+        // Logical coordinate space stays ~520..560 wide while rasterizing at native high-DPI sharpness
+        val aspect = physW.toFloat() / physH.toFloat()
+        val logicalW = if (aspect >= 1.85f) 560f else 520f
+        val dpiScale = physW.toFloat() / logicalW
+        val w = logicalW.roundToInt()
+        val h = (physH.toFloat() / dpiScale).roundToInt().coerceAtLeast(135)
         val count = frameCount.coerceIn(1, ANIM_FRAME_COUNT)
         val geom = getStaticGeom(context)
 
@@ -363,13 +369,14 @@ object GridNetworkRenderer {
             else -> Color.parseColor("#34D399")
         }
 
-        val baseBmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val baseBmp = Bitmap.createBitmap(physW, physH, Bitmap.Config.RGB_565)
         val canvas = Canvas(baseBmp)
+        canvas.scale(dpiScale, dpiScale)
         canvas.drawColor(outerBgColor)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
         val radius = when (theme) {
-            "ftl" -> 4f
+            "ftl" -> 6f
             "lcars" -> 14f
             else -> 12f
         }
@@ -377,14 +384,13 @@ object GridNetworkRenderer {
         val frameClip = Path().apply { addRoundRect(frameRect, radius, radius, Path.Direction.CW) }
 
         // Adaptive horizontal layout:
-        // - wideBannerMode (4x3, aspect >= 1.95): 3-column [GB Map 29% | Generation 35% | ICs & Constraints 36%]
-        // - splitMode (4x4 / 4x5, aspect >= 0.88): 2-column [GB Map 53.5% | Full Telemetry Wing 46.5%]
-        val aspect = w.toFloat() / h.toFloat()
+        // - wideBannerMode (4x3, aspect >= 1.95): 3-column [GB Map 28% | Generation 36% | ICs & Constraints 36%]
+        // - splitMode (4x4 / 4x5, aspect >= 0.84): 2-column [GB Map 51% | Full Telemetry Wing 49%]
         val wideBannerMode = w >= 460 && aspect >= 1.95f
-        val splitMode = !wideBannerMode && w >= 400 && aspect >= 0.88f
+        val splitMode = !wideBannerMode && w >= 400 && aspect >= 0.84f
         val mapPaneW = when {
-            wideBannerMode -> (w * 0.295f)
-            splitMode -> (w * 0.535f)
+            wideBannerMode -> (w * 0.28f)
+            splitMode -> (w * 0.51f)
             else -> w.toFloat()
         }
 
@@ -728,6 +734,7 @@ object GridNetworkRenderer {
         for (f in 0 until count) {
             val frameBmp = if (f == count - 1) baseBmp else baseBmp.copy(Bitmap.Config.RGB_565, true)
             val fc = Canvas(frameBmp)
+            fc.scale(dpiScale, dpiScale)
             val phase = f.toFloat() / count.toFloat() // 0.0 .. <1.0
             val breath = (0.5 + 0.5 * sin(phase * 2.0 * PI)).toFloat() // smooth 0..1 sine wave
 
@@ -839,28 +846,28 @@ object GridNetworkRenderer {
         val isMono = theme == "ftl"
         val isLcars = theme == "lcars"
 
-        val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val secPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             textSize = 10.5f
             typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
             isFakeBoldText = true
             color = headerCol
             textAlign = Paint.Align.LEFT
         }
-        val secValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val secValPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             textSize = 10.5f
             typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
             isFakeBoldText = true
             color = primaryTextCol
             textAlign = Paint.Align.RIGHT
         }
-        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             textSize = 11f
             typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
             isFakeBoldText = true
             color = primaryTextCol
             textAlign = Paint.Align.LEFT
         }
-        val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val valPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             textSize = 10.5f
             typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
             isFakeBoldText = true
@@ -951,14 +958,14 @@ object GridNetworkRenderer {
 
             val pct = ((slice.mw / totalGenMw) * 100.0).roundToInt()
             val gwStr = if (slice.mw >= 1000.0) {
-                String.format(Locale.UK, "%.1fG", slice.mw / 1000.0)
+                String.format(Locale.UK, "%.1f GW", slice.mw / 1000.0)
             } else {
-                "${slice.mw.roundToInt()}M"
+                "${slice.mw.roundToInt()} MW"
             }
-            valPaint.textSize = 9.8f
+            valPaint.textSize = 9.5f
             valPaint.color = fCol
             canvas.drawText(gwStr, right, y - 1f, valPaint)
-            canvas.drawText("$pct%", right - 38f, y - 1f, mutedPaint)
+            canvas.drawText("$pct%", right - 49f, y - 1f, mutedPaint)
 
             drawBar(left, y + 2f, paneW, 4.4f, (slice.mw / maxFuelMw).toFloat(), fCol)
             y += fuelRowStep
@@ -976,7 +983,7 @@ object GridNetworkRenderer {
                 else -> headerCol
             }
             canvas.drawText(
-                String.format(Locale.UK, "%s%.1fG", netSign, abs(netIc) / 1000.0),
+                String.format(Locale.UK, "%s%.1f GW", netSign, abs(netIc) / 1000.0),
                 right,
                 y,
                 secValPaint,
@@ -995,7 +1002,7 @@ object GridNetworkRenderer {
                 canvas.drawText("All links near 0 MW", left, y, labelPaint)
                 y += 13f * s
             } else {
-                val colGap = 8f
+                val colGap = 12f
                 val colW = (paneW - colGap) * 0.5f
                 val icRowH = 13.5f * s
                 for (idx in activeIcs.indices) {
@@ -1009,16 +1016,16 @@ object GridNetworkRenderer {
                     val icCol = if (ic.mw >= 0) Color.parseColor("#38BDF8") else Color.parseColor("#FB923C")
                     val sign = if (ic.mw >= 0) "+" else "−"
                     val valTxt = if (abs(ic.mw) >= 1000.0) {
-                        String.format(Locale.UK, "%s%.1fG", sign, abs(ic.mw) / 1000.0)
+                        String.format(Locale.UK, "%s%.1f GW", sign, abs(ic.mw) / 1000.0)
                     } else {
-                        "${sign}${abs(ic.mw).roundToInt()}M"
+                        "${sign}${abs(ic.mw).roundToInt()} MW"
                     }
                     fillPaint.color = icCol
-                    canvas.drawCircle(cx + 2.8f, ry - 3.6f, 2.5f, fillPaint)
-                    labelPaint.textSize = 9.5f
+                    canvas.drawCircle(cx + 2.4f, ry - 3.4f, 2.2f, fillPaint)
+                    labelPaint.textSize = 8.6f
                     labelPaint.color = primaryTextCol
-                    canvas.drawText(short, cx + 8f, ry, labelPaint)
-                    valPaint.textSize = 9.5f
+                    canvas.drawText(short, cx + 7f, ry, labelPaint)
+                    valPaint.textSize = 8.6f
                     valPaint.color = icCol
                     canvas.drawText(valTxt, cx + colW, ry, valPaint)
                 }
@@ -1038,7 +1045,7 @@ object GridNetworkRenderer {
             canvas.drawText("CONSTRAINTS", left, y, secPaint)
             val lowC = telemetry.lowCarbonPct
             secValPaint.color = accentLiveCol
-            canvas.drawText(if (lowC != null) "0-C ${lowC.roundToInt()}%" else "NESO", right, y, secValPaint)
+            canvas.drawText(if (lowC != null) "CLEAN ${lowC.roundToInt()}%" else "NESO", right, y, secValPaint)
             y += 4.5f * s
             canvas.drawLine(left, y, right, y, linePaint)
             y += 11.5f * s
@@ -1076,7 +1083,7 @@ object GridNetworkRenderer {
             y += 4.5f * s
             canvas.drawText("TOP OUTPUT", left, y, secPaint)
             secValPaint.color = headerCol
-            canvas.drawText("LIVE MW", right, y, secValPaint)
+            canvas.drawText("LIVE", right, y, secValPaint)
             y += 4.5f * s
             canvas.drawLine(left, y, right, y, linePaint)
             y += 11.5f * s
@@ -1107,53 +1114,53 @@ object GridNetworkRenderer {
                 labelPaint.color = primaryTextCol
                 canvas.drawText(shortName, left + 8.5f, y, labelPaint)
 
-                val miniBarL = left + paneW * 0.50f
-                val miniBarR = right - 38f
-                if (miniBarR > miniBarL + 18f) {
+                val miniBarL = left + paneW * 0.48f
+                val miniBarR = right - 48f
+                if (miniBarR > miniBarL + 16f) {
                     drawBar(miniBarL, y - 6.2f, miniBarR - miniBarL, 4.4f, (st.mw / maxPlantMw).toFloat(), stCol)
                 }
 
-                valPaint.textSize = 9.4f
+                valPaint.textSize = 9.2f
                 valPaint.color = stCol
                 val mwTxt = if (st.mw >= 1000.0) {
-                    String.format(Locale.UK, "%.2fG", st.mw / 1000.0)
+                    String.format(Locale.UK, "%.2f GW", st.mw / 1000.0)
                 } else {
-                    "${st.mw.roundToInt()}M"
+                    "${st.mw.roundToInt()} MW"
                 }
                 canvas.drawText(mwTxt, right, y, valPaint)
                 y += plantRowH
             }
         }
 
-        // --- PINNED BOTTOM TELEMETRY FOOTER (gross Import / Export + Curtailment / Renewables) ---
+        // --- PINNED BOTTOM TELEMETRY FOOTER (gross Import / Export + Curtailment / Clean % incl. Nuclear) ---
         val footerTop = bottom - 14f
         canvas.drawLine(left, footerTop, right, footerTop, linePaint)
         val grossImp = telemetry.interconnectors.filter { it.mw > 0.0 }.sumOf { it.mw } / 1000.0
         val grossExp = telemetry.interconnectors.filter { it.mw < 0.0 }.sumOf { abs(it.mw) } / 1000.0
         val footY = bottom - 2.5f
-        labelPaint.textSize = 9f
+        labelPaint.textSize = 8.6f
         labelPaint.color = Color.parseColor("#38BDF8")
-        val impStr = String.format(Locale.UK, "IMP +%.1fG", grossImp)
+        val impStr = String.format(Locale.UK, "IMP +%.1f GW", grossImp)
         canvas.drawText(impStr, left, footY, labelPaint)
 
         labelPaint.color = Color.parseColor("#FB923C")
-        val expOffset = labelPaint.measureText(impStr) + 8f
-        canvas.drawText(String.format(Locale.UK, "EXP −%.1fG", grossExp), left + expOffset, footY, labelPaint)
+        val expOffset = labelPaint.measureText(impStr) + 7f
+        canvas.drawText(String.format(Locale.UK, "EXP −%.1f GW", grossExp), left + expOffset, footY, labelPaint)
 
         val totalCurtMw = telemetry.topStations.sumOf { it.curtailedMw }
-        valPaint.textSize = 9f
+        valPaint.textSize = 8.6f
         if (totalCurtMw >= 10.0) {
             valPaint.color = Color.parseColor("#F43F5E")
             val cTxt = if (totalCurtMw >= 1000.0) {
-                String.format(Locale.UK, "CURT %.1fG", totalCurtMw / 1000.0)
+                String.format(Locale.UK, "CURT %.1f GW", totalCurtMw / 1000.0)
             } else {
-                "CURT ${totalCurtMw.roundToInt()}M"
+                "CURT ${totalCurtMw.roundToInt()} MW"
             }
             canvas.drawText(cTxt, right, footY, valPaint)
         } else {
-            val ren = telemetry.renewablePct
+            val cleanPct = telemetry.lowCarbonPct ?: telemetry.renewablePct
             valPaint.color = accentLiveCol
-            canvas.drawText(if (ren != null) "REN ${ren.roundToInt()}%" else "LIVE", right, footY, valPaint)
+            canvas.drawText(if (cleanPct != null) "CLEAN ${cleanPct.roundToInt()}%" else "LIVE", right, footY, valPaint)
         }
     }
 
@@ -1268,7 +1275,7 @@ object GridNetworkRenderer {
             canvas.drawRect(col1Left, y1 - 8f, col1Left + 5f, y1 - 1f, fillPaint)
             labelPaint.color = primaryTextCol
             canvas.drawText(name, col1Left + 9f, y1 - 1f, labelPaint)
-            val gwStr = if (slice.mw >= 1000.0) String.format(Locale.UK, "%.1fG", slice.mw / 1000.0) else "${slice.mw.roundToInt()}M"
+            val gwStr = if (slice.mw >= 1000.0) String.format(Locale.UK, "%.1f GW", slice.mw / 1000.0) else "${slice.mw.roundToInt()} MW"
             valPaint.color = fCol
             canvas.drawText(gwStr, col1Right, y1 - 1f, valPaint)
             drawBar(col1Left, y1 + 3.5f, col1W, 6f, (slice.mw / maxFuelMw).toFloat(), fCol)
@@ -1281,7 +1288,7 @@ object GridNetworkRenderer {
         val netSign = if (netIc >= 0) "+" else "−"
         canvas.drawText("LINKS", col2Left, y2, secPaint)
         secValPaint.color = if (netIc >= 0) Color.parseColor("#38BDF8") else Color.parseColor("#FB923C")
-        canvas.drawText(String.format(Locale.UK, "%s%.1fG", netSign, abs(netIc) / 1000.0), col2Right, y2, secValPaint)
+        canvas.drawText(String.format(Locale.UK, "%s%.1f GW", netSign, abs(netIc) / 1000.0), col2Right, y2, secValPaint)
         y2 += 5f
         canvas.drawLine(col2Left, y2, col2Right, y2, linePaint)
         y2 += 14f
@@ -1301,13 +1308,13 @@ object GridNetworkRenderer {
             val short = IC_SHORT_LABELS[ic.fuelType] ?: ic.fuelType.removePrefix("INT").take(4)
             val icCol = if (ic.mw >= 0) Color.parseColor("#38BDF8") else Color.parseColor("#FB923C")
             val sign = if (ic.mw >= 0) "+" else "−"
-            val valTxt = if (abs(ic.mw) >= 1000.0) String.format(Locale.UK, "%s%.1fG", sign, abs(ic.mw) / 1000.0) else "${sign}${abs(ic.mw).roundToInt()}"
+            val valTxt = if (abs(ic.mw) >= 1000.0) String.format(Locale.UK, "%s%.1f GW", sign, abs(ic.mw) / 1000.0) else "${sign}${abs(ic.mw).roundToInt()} MW"
             fillPaint.color = icCol
-            canvas.drawCircle(cx + 3f, ry - 4f, 2.8f, fillPaint)
-            labelPaint.textSize = 9.8f
+            canvas.drawCircle(cx + 2.6f, ry - 4f, 2.5f, fillPaint)
+            labelPaint.textSize = 9.0f
             labelPaint.color = primaryTextCol
-            canvas.drawText(short, cx + 8f, ry, labelPaint)
-            valPaint.textSize = 9.8f
+            canvas.drawText(short, cx + 7.5f, ry, labelPaint)
+            valPaint.textSize = 9.0f
             valPaint.color = icCol
             canvas.drawText(valTxt, cx + halfW, ry, valPaint)
         }

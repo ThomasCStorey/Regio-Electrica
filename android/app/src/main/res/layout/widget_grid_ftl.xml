@@ -5,14 +5,16 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_ftl"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="13dp">
 
     <!-- Tactical Header Row -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="2dp">
 
         <TextView
             android:id="@+id/widget_status_dot"
@@ -245,49 +247,18 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:autoStart="true"
-            android:flipInterval="380">
+            android:flipInterval="220">
 
-            <ImageView
-                android:id="@+id/widget_network_frame_0"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/widget_network_frame_1"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/widget_network_frame_2"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/widget_network_frame_3"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/widget_network_frame_4"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
-
-            <ImageView
-                android:id="@+id/widget_network_frame_5"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Live GB Supergrid map"
-                android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_0" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_1" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_2" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_3" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_4" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_5" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_6" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_7" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_8" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
+            <ImageView android:id="@+id/widget_network_frame_9" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="Live GB Supergrid map" android:scaleType="fitXY" />
         </ViewFlipper>
 
         <TextView
@@ -316,13 +287,14 @@
         android:contentDescription="Generation mix bar"
         android:scaleType="fitXY" />
 
-    <!-- Bottom Legend + Renewable % -->
+    <!-- Bottom Legend + Clean Energy % -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
 
         <TextView
             android:id="@+id/widget_fuel_legend"

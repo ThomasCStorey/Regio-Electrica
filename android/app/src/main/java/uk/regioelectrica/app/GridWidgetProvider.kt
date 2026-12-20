@@ -233,25 +233,37 @@ class GridWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPending)
 
-            // Expanded 4x3..4x5 Live Supergrid + Telemetry Wing (with subtle 6-frame pulse animation)
+            // Expanded 4x3..4x5 Live Supergrid + Telemetry Wing (high-DPI retina 10-frame animation)
             if (showNetworkMap) {
                 views.setViewVisibility(R.id.widget_network_container, View.VISIBLE)
-                // Constraints + Zero-Carbon are rendered directly inside the telemetry canvas
                 views.setViewVisibility(R.id.widget_boundary_strip, View.GONE)
-                val horizPadDp = if (theme == "lcars") 34f else if (theme == "standard") 24f else 20f
-                val chromeDp = if (theme == "lcars") 144f else if (theme == "standard") 152f else 148f
+                val horizPadDp = if (theme == "lcars") 40f else 28f
+                val chromeDp = if (theme == "lcars") 152f else 156f
                 val innerWdp = (widgetWdp - horizPadDp).coerceIn(220f, 480f)
                 val innerHdp = ((effectiveHeightDp.takeIf { it > 0 } ?: 380).toFloat() - chromeDp).coerceIn(72f, 440f)
                 val aspect = innerWdp / innerHdp
-                val mapW = if (aspect >= 1.85f) 560 else 520
-                val mapH = (mapW / aspect).roundToInt().coerceIn(145, 460)
+
+                // Size dynamically for crisp retina text while staying well within Android's AppWidget bitmap budget
+                val dm = context.resources.displayMetrics
+                val maxBudgetBytes = (dm.widthPixels.toLong() * dm.heightPixels.toLong() * 3L).coerceIn(5_500_000L, 10_500_000L)
+                val frameCount = GridNetworkRenderer.ANIM_FRAME_COUNT
+                val maxPixelsPerFrame = (maxBudgetBytes / (frameCount * 2L)).toDouble()
+                val desiredW = (innerWdp * dm.density * 0.86f).roundToInt().coerceIn(580, 820)
+                var mapW = desiredW
+                var mapH = (mapW / aspect).roundToInt().coerceIn(190, 680)
+                if (mapW.toDouble() * mapH.toDouble() > maxPixelsPerFrame) {
+                    val shrink = kotlin.math.sqrt(maxPixelsPerFrame / (mapW.toDouble() * mapH.toDouble()))
+                    mapW = (mapW * shrink).roundToInt().coerceAtLeast(480)
+                    mapH = (mapH * shrink).roundToInt().coerceAtLeast(180)
+                }
+
                 val frames = GridNetworkRenderer.renderNetworkAnimationFrames(
                     context = context,
                     telemetry = telemetry,
                     theme = theme,
                     widthPx = mapW,
                     heightPx = mapH,
-                    frameCount = GridNetworkRenderer.ANIM_FRAME_COUNT,
+                    frameCount = frameCount,
                 )
                 val frameViewIds = intArrayOf(
                     R.id.widget_network_frame_0,
@@ -260,6 +272,10 @@ class GridWidgetProvider : AppWidgetProvider() {
                     R.id.widget_network_frame_3,
                     R.id.widget_network_frame_4,
                     R.id.widget_network_frame_5,
+                    R.id.widget_network_frame_6,
+                    R.id.widget_network_frame_7,
+                    R.id.widget_network_frame_8,
+                    R.id.widget_network_frame_9,
                 )
                 for (i in frameViewIds.indices) {
                     val bmp = frames.getOrElse(i) { frames.last() }
@@ -326,6 +342,7 @@ class GridWidgetProvider : AppWidgetProvider() {
                     R.id.widget_freq_sub,
                     String.format(Locale.UK, "%s%.2f Hz", devSign, dev),
                 )
+                views.setTextColor(R.id.widget_freq_sub, freqColor)
             } else {
                 views.setTextViewText(R.id.widget_freq_hz, "— Hz")
                 views.setTextViewText(R.id.widget_freq_sub, "50.00 NOM")
@@ -360,7 +377,7 @@ class GridWidgetProvider : AppWidgetProvider() {
                 } else {
                     shortIdx
                 }
-                views.setTextViewText(R.id.widget_carbon_sub, "$formattedIdx · /kWh")
+                views.setTextViewText(R.id.widget_carbon_sub, "$formattedIdx · g/kWh")
             } else {
                 views.setTextViewText(R.id.widget_carbon, "— g")
                 views.setTextViewText(R.id.widget_carbon_sub, "gCO₂/kWh")
@@ -374,19 +391,19 @@ class GridWidgetProvider : AppWidgetProvider() {
             } else {
                 views.setTextViewText(R.id.widget_price, "£—")
             }
-            views.setTextViewText(R.id.widget_price_sub, "SP$spNum · /MWh")
+            views.setTextViewText(R.id.widget_price_sub, "SP$spNum · £/MWh")
 
-            // Renewables %
-            val ren = telemetry.renewablePct
-            val renText = if (ren != null) {
-                val prefix = if (theme == "standard") "Ren" else "REN"
-                "$prefix ${ren.roundToInt()}%"
+            // Clean Power % (Renewables + Nuclear together!)
+            val clean = telemetry.lowCarbonPct ?: telemetry.renewablePct
+            val cleanText = if (clean != null) {
+                val prefix = if (theme == "standard") "Clean" else "CLEAN"
+                "$prefix ${clean.roundToInt()}%"
             } else {
-                if (theme == "standard") "Ren —%" else "REN —%"
+                if (theme == "standard") "Clean —%" else "CLEAN —%"
             }
-            views.setTextViewText(R.id.widget_renew_pct, renText)
+            views.setTextViewText(R.id.widget_renew_pct, cleanText)
 
-            // Top-3 fuel mix legend + net IC tag
+            // Top-3 fuel mix legend + net IC tag (proper GW units)
             val totalGen = telemetry.generation.sumOf { it.mw }.coerceAtLeast(1.0)
             val topLegend = telemetry.generation.take(3).joinToString(" · ") { slice ->
                 val pct = ((slice.mw / totalGen) * 100.0).roundToInt()
@@ -398,7 +415,7 @@ class GridWidgetProvider : AppWidgetProvider() {
             val icTag = if (abs(icMw) >= 50.0) {
                 val dirWord = if (icMw > 0) "IMP" else "EXP"
                 val arrow = if (icMw > 0) "+" else "−"
-                " · IC ${arrow}${String.format(Locale.UK, "%.1f", abs(icMw) / 1000.0)}GW $dirWord"
+                " · IC ${arrow}${String.format(Locale.UK, "%.1f", abs(icMw) / 1000.0)} GW $dirWord"
             } else {
                 ""
             }
@@ -440,16 +457,16 @@ class GridWidgetProvider : AppWidgetProvider() {
         }
 
         private fun renderFuelBarBitmap(slices: List<FuelSlice>, theme: String): Bitmap {
-            val w = 640
-            val h = 28
+            val w = 960
+            val h = 36
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
             val radius = when (theme) {
-                "ftl" -> 2f
+                "ftl" -> 3f
                 "lcars" -> h / 2f
-                else -> 8f
+                else -> 10f
             }
             paint.color = when (theme) {
                 "ftl" -> Color.parseColor("#0A131E")
@@ -459,7 +476,26 @@ class GridWidgetProvider : AppWidgetProvider() {
             val fullRect = RectF(0f, 0f, w.toFloat(), h.toFloat())
             canvas.drawRoundRect(fullRect, radius, radius, paint)
 
-            val total = slices.sumOf { it.mw }
+            // Group Clean / Zero-Carbon sources together (Renewables + Nuclear) on the left of the bar
+            val cleanOrder = mapOf(
+                "WIND" to 0,
+                "SOLAR" to 1,
+                "NPSHYD" to 2,
+                "BIOMASS" to 3,
+                "NUCLEAR" to 4,
+                "BESS" to 5,
+                "PS" to 6,
+                "OTHER" to 7,
+                "CCGT" to 8,
+                "OCGT" to 9,
+                "OIL" to 10,
+                "COAL" to 11,
+            )
+            val orderedSlices = slices.sortedWith(
+                compareBy<FuelSlice> { cleanOrder[it.fuelType.uppercase(Locale.UK)] ?: 7 }
+                    .thenByDescending { it.mw }
+            )
+            val total = orderedSlices.sumOf { it.mw }
             if (total > 0.5) {
                 val clipPath = android.graphics.Path().apply {
                     addRoundRect(fullRect, radius, radius, android.graphics.Path.Direction.CW)
@@ -468,7 +504,7 @@ class GridWidgetProvider : AppWidgetProvider() {
                 canvas.clipPath(clipPath)
 
                 var x = 0f
-                for (slice in slices) {
+                for (slice in orderedSlices) {
                     val segW = ((slice.mw / total) * w).toFloat()
                     if (segW < 1f) continue
                     val hex = if (slice.colorHex.equals("#94a3b8", ignoreCase = true) && slice.fuelType != "OTHER") {

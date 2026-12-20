@@ -1761,7 +1761,7 @@ body {
   }
 
   .maplibregl-ctrl-top-right {
-    top: calc(126px + env(safe-area-inset-top)) !important;
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 114px) !important;
   }
 
   .icon-btn {
@@ -1773,7 +1773,7 @@ body {
     top: auto;
     right: 8px;
     left: 8px;
-    bottom: max(54px, calc(44px + env(safe-area-inset-bottom)));
+    bottom: max(46px, calc(38px + var(--app-sab, env(safe-area-inset-bottom, 0px))));
     width: auto;
     max-width: none;
     max-height: 48vh;
@@ -1790,7 +1790,7 @@ body {
 
   .attribution-footer {
     left: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: max(6px, var(--app-sab, env(safe-area-inset-bottom, 0px)));
     max-width: calc(100vw - 120px);
     font-size: 0.65rem;
   }
@@ -3134,30 +3134,71 @@ button,
   }
 
   .status-strip {
-    top: max(6px, env(safe-area-inset-top));
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 2px);
     left: 8px;
     right: 8px;
-    padding: 4px 8px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .status-strip::-webkit-scrollbar {
-    display: none;
+    padding: 5px 8px;
+    overflow: visible;
   }
 
   .status-strip-inner {
-    flex-wrap: nowrap;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    width: 100%;
     white-space: nowrap;
   }
 
+  .status-strip-inner .strip-divider,
+  .status-strip-inner .ftl-freq-pips,
+  .status-strip-inner .strip-warn:not(.has-alert) {
+    display: none !important;
+  }
+
+  .status-strip-inner .strip-item {
+    min-width: 0;
+    justify-content: center;
+    padding: 0 2px;
+    border-right: 1px solid rgba(148, 163, 184, 0.16);
+  }
+
+  .status-strip-inner .strip-item:nth-of-type(4),
+  .status-strip-inner .strip-item:last-child {
+    border-right: none;
+  }
+
+  .status-strip-inner .strip-text {
+    align-items: center;
+    min-width: 0;
+  }
+
+  .status-strip-inner .strip-label {
+    font-size: 0.54rem;
+    letter-spacing: 0.03em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status-strip-inner .strip-value {
+    font-size: 0.78rem;
+  }
+
+  .status-strip-inner .strip-warn.has-alert {
+    grid-column: 1 / -1;
+    border-right: none;
+    padding-top: 2px;
+  }
+
   .overlay-panel {
-    top: calc(52px + env(safe-area-inset-top));
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 48px);
     left: 8px;
     right: 8px;
     max-height: 48dvh;
+  }
+
+  body.has-grid-alert .overlay-panel {
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 78px);
   }
 
   .overlay-panel.collapsed .panel-theme-bar {
@@ -3182,7 +3223,7 @@ button,
     left: 8px;
     right: 8px;
     transform: none;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: max(8px, var(--app-sab, env(safe-area-inset-bottom, 0px)));
     max-width: none;
     padding: 7px 9px;
     gap: 6px;
@@ -3322,7 +3363,7 @@ body.schematic-active .locate-me-btn {
 
 @media (max-width: 780px) {
   .locate-me-btn {
-    top: calc(204px + env(safe-area-inset-top));
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 190px);
     right: 10px;
     width: 30px;
     height: 30px;
@@ -3842,7 +3883,7 @@ body.schematic-active .locate-me-btn {
     left: 8px;
     right: 108px;
     max-width: none;
-    bottom: max(6px, env(safe-area-inset-bottom));
+    bottom: max(6px, var(--app-sab, env(safe-area-inset-bottom, 0px)));
     padding: 3px 6px;
     font-size: 0.56rem;
     white-space: nowrap;
@@ -3857,7 +3898,7 @@ body.schematic-active .locate-me-btn {
   :root[data-ftl-style="hud"] .ftl-bottom-dock {
     left: 8px;
     right: 8px;
-    bottom: calc(34px + env(safe-area-inset-bottom));
+    bottom: calc(34px + var(--app-sab, env(safe-area-inset-bottom, 0px)));
     gap: 6px;
     z-index: 11;
   }

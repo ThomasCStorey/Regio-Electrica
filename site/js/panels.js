@@ -233,7 +233,7 @@ export function renderStatusStrip(containerEl, data) {
 
     <div class="strip-divider" aria-hidden="true"></div>
 
-    <div class="strip-item" title="${escapeHtml(warnTitle)}">
+    <div class="strip-item strip-warn ${warnLevel > 0 ? "has-alert" : ""}" title="${escapeHtml(warnTitle)}">
       <span class="warn-pill ${warnClass}">
         <span class="warn-dot"></span>
         <span>${escapeHtml(warn.label || "Normal")}</span>
@@ -241,6 +241,9 @@ export function renderStatusStrip(containerEl, data) {
       <span class="strip-sub">${escapeHtml(spLabel)}</span>
     </div>
   `;
+  if (typeof document !== "undefined" && document.body) {
+    document.body.classList.toggle("has-grid-alert", warnLevel > 0);
+  }
 }
 
 function buildHistorySparklineHtml(historyData) {
