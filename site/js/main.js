@@ -2114,9 +2114,9 @@ function pushTelemetryToAndroid(liveData) {
       };
     }
     const topStations = (Array.isArray(liveData.stations) ? liveData.stations : [])
-      .filter((s) => typeof s?.lat === "number" && typeof s?.lon === "number" && Math.abs(Number(s.mw || 0)) >= 25)
+      .filter((s) => typeof s?.lat === "number" && typeof s?.lon === "number" && Math.abs(Number(s.mw || 0)) >= 10)
       .sort((a, b) => Math.abs(Number(b.mw || 0)) - Math.abs(Number(a.mw || 0)))
-      .slice(0, 28)
+      .slice(0, 64)
       .map((s) => ({
         name: String(s.name || ""),
         fuel: String(s.fuel || "OTHER"),

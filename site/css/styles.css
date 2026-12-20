@@ -682,6 +682,7 @@ body {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  opacity: var(--ic-zoom-fade, 1);
   pointer-events: auto;
   cursor: default;
 }
@@ -705,7 +706,7 @@ body {
 }
 
 .ic-flow-pill.idle {
-  opacity: 0.68;
+  opacity: calc(var(--ic-zoom-fade, 1) * 0.68);
   color: var(--text-secondary);
 }
 
@@ -855,7 +856,7 @@ body {
 
 .ic-flow-pill.est {
   border-style: dashed;
-  opacity: 0.86;
+  opacity: calc(var(--ic-zoom-fade, 1) * 0.86);
   font-size: 0.62rem;
   padding: 2px 6px;
 }

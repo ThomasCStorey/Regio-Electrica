@@ -613,14 +613,15 @@ object GridNetworkRenderer {
             canvas.drawText(tag, lx, ly + 4f, mapBadgePaint)
         }
 
-        // 6. Top Active Power Stations (static dots; curtailed stations also get breathing ring per frame)
+        // 6. Active Power Stations (largest drawn first so smaller nearby generators stay visible;
+        // curtailed stations also get breathing ring per frame)
         val curtailedPins = mutableListOf<CurtailedPin>()
-        val pins = telemetry?.topStations ?: emptyList()
+        val pins = (telemetry?.topStations ?: emptyList()).sortedByDescending { abs(it.mw) }
         for (st in pins) {
             val sx = projX(st.lon.toFloat())
             val sy = projY(st.lat.toFloat())
             if (sx < 5f || sx > mapPaneW - 5f || sy < 5f || sy > h - 5f) continue
-            val r = max(2.8f, min(8.2f, (2.2 + sqrt(abs(st.mw)) * 0.17).toFloat()))
+            val r = max(2.1f, min(7.0f, (1.65 + sqrt(abs(st.mw)) * 0.14).toFloat()))
             if (st.curtailedMw > 5.0) {
                 curtailedPins.add(CurtailedPin(sx, sy, r))
             }

@@ -269,7 +269,7 @@ export function getStationSpursForTarget(targetIds) {
 
 function updateBoundaryMarkerZoomFade(map) {
   const m = map || activeMapRef;
-  if (!m || !boundaryMarkers.length) return;
+  if (!m) return;
   const zoom = typeof m.getZoom === "function" ? m.getZoom() : 6;
   const isCompact = typeof window !== "undefined" && window.innerWidth <= 780;
 
@@ -303,6 +303,30 @@ function updateBoundaryMarkerZoomFade(map) {
     const fade = Math.max(0, Math.min(1, (zoom - z0) / (z1 - z0)));
 
     el.style.setProperty("--boundary-zoom-fade", fade.toFixed(3));
+    el.style.pointerEvents = fade >= 0.18 ? "auto" : "none";
+    el.style.visibility = fade <= 0.01 ? "hidden" : "visible";
+  }
+
+  // Also fade HVDC & subsea AC interconnector flow badges (including Isle of Man / Channel Islands)
+  const icStart = isCompact ? 5.45 : 4.45;
+  const icFull = isCompact ? 6.30 : 5.20;
+  const icEstStart = isCompact ? 5.65 : 4.75;
+  const icEstFull = isCompact ? 6.50 : 5.50;
+
+  for (const marker of interconnectorMarkers) {
+    const el = marker.getElement();
+    if (!el) continue;
+    if (!currentGbActive || !currentHvdcVisible) {
+      el.style.display = "none";
+      continue;
+    }
+    el.style.display = "";
+    const isEst = el.classList.contains("est");
+    const z0 = isEst ? icEstStart : icStart;
+    const z1 = isEst ? icEstFull : icFull;
+    const fade = Math.max(0, Math.min(1, (zoom - z0) / (z1 - z0)));
+
+    el.style.setProperty("--ic-zoom-fade", fade.toFixed(3));
     el.style.pointerEvents = fade >= 0.18 ? "auto" : "none";
     el.style.visibility = fade <= 0.01 ? "hidden" : "visible";
   }
@@ -524,19 +548,35 @@ function buildFuelColorMatchExpression() {
 }
 
 function buildRadiusExpression(extraPx = 0) {
-  const baseAtLowZoom = [
+  const baseAtOverviewZoom = [
     "case",
     ["==", ["get", "is_active"], 0],
-    3.0 + extraPx,
+    1.6 + extraPx * 0.55,
     [
       "interpolate",
       ["linear"],
       ["sqrt", ["max", 1, ["get", "abs_mw"]]],
-      1, 4.4 + extraPx,
-      10, 7.2 + extraPx,
-      25, 11.8 + extraPx,
-      40, 16.5 + extraPx,
-      55, 21.0 + extraPx,
+      1, 2.3 + extraPx * 0.65,
+      10, 3.9 + extraPx * 0.65,
+      25, 6.2 + extraPx * 0.65,
+      40, 8.6 + extraPx * 0.65,
+      55, 11.0 + extraPx * 0.65,
+    ],
+  ];
+
+  const baseAtLowZoom = [
+    "case",
+    ["==", ["get", "is_active"], 0],
+    2.4 + extraPx * 0.8,
+    [
+      "interpolate",
+      ["linear"],
+      ["sqrt", ["max", 1, ["get", "abs_mw"]]],
+      1, 3.5 + extraPx * 0.85,
+      10, 5.8 + extraPx * 0.85,
+      25, 9.4 + extraPx * 0.85,
+      40, 13.0 + extraPx * 0.85,
+      55, 16.5 + extraPx * 0.85,
     ],
   ];
 
@@ -560,7 +600,8 @@ function buildRadiusExpression(extraPx = 0) {
     "interpolate",
     ["linear"],
     ["zoom"],
-    5, baseAtLowZoom,
+    3.8, baseAtOverviewZoom,
+    5.6, baseAtLowZoom,
     10, baseAtHighZoom,
   ];
 }
@@ -4947,6 +4988,7 @@ export function updateInterconnectorFlows(map, liveInterconnectors, liveContext 
   if (icSrc) {
     icSrc.setData({ type: "FeatureCollection", features: liveFeatures });
   }
+  updateBoundaryMarkerZoomFade(map);
 }
 
 export function setGridLayerVisibility(
