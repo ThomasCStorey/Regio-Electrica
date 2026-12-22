@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
@@ -41,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var activeLocationCancel: CancellationSignal? = null
     private var lastStatusBarTopDp: Float = 0f
     private var lastNavBarBottomDp: Float = 0f
+    private val widgetExecutor = Executors.newSingleThreadExecutor()
 
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -365,13 +367,25 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun onThemeChanged(themeName: String) {
             GridTelemetryStore.setTheme(applicationContext, themeName)
-            GridWidgetProvider.updateAllWidgets(applicationContext)
+            widgetExecutor.execute {
+                try {
+                    GridWidgetProvider.updateAllWidgets(applicationContext)
+                } catch (_: Exception) {
+                    // ignore background widget redraw failure
+                }
+            }
         }
 
         @JavascriptInterface
         fun onLiveTelemetry(telemetryJson: String) {
             if (GridTelemetryStore.saveTelemetryJson(applicationContext, telemetryJson) != null) {
-                GridWidgetProvider.updateAllWidgets(applicationContext)
+                widgetExecutor.execute {
+                    try {
+                        GridWidgetProvider.updateAllWidgets(applicationContext)
+                    } catch (_: Exception) {
+                        // ignore background widget redraw failure
+                    }
+                }
             }
         }
 

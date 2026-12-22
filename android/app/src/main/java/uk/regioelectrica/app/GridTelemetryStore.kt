@@ -46,6 +46,7 @@ data class GridTelemetry(
     val imbalancePriceGbpMwh: Double?,
     val deratedMarginMw: Double? = null,
     val pumpedStorageMw: Double? = null,
+    val frequencyTrace: List<Double> = emptyList(),
     val generation: List<FuelSlice>,
     val interconnectors: List<InterconnectorFlow> = emptyList(),
     val boundaries: Map<String, BoundaryState> = emptyMap(),
@@ -65,6 +66,12 @@ data class GridTelemetry(
         if (imbalancePriceGbpMwh != null) obj.put("imbalance_price_gbp_mwh", imbalancePriceGbpMwh)
         if (deratedMarginMw != null) obj.put("derated_margin_mw", deratedMarginMw)
         if (pumpedStorageMw != null) obj.put("pumped_storage_mw", pumpedStorageMw)
+
+        val freqArr = JSONArray()
+        for (hz in frequencyTrace) {
+            freqArr.put(hz)
+        }
+        obj.put("frequency_trace", freqArr)
 
         val genArr = JSONArray()
         for (slice in generation) {
@@ -192,6 +199,17 @@ data class GridTelemetry(
                     }
                 }
 
+                val freqTraceArr = obj.optJSONArray("frequency_trace")
+                val freqTrace = mutableListOf<Double>()
+                if (freqTraceArr != null) {
+                    for (i in 0 until freqTraceArr.length()) {
+                        val hz = freqTraceArr.optDouble(i, Double.NaN)
+                        if (!hz.isNaN() && hz in 48.0..52.0) {
+                            freqTrace.add(hz)
+                        }
+                    }
+                }
+
                 GridTelemetry(
                     updatedUtc = obj.optString("updated_utc", ""),
                     totalSupplyMw = obj.optDouble("total_supply_mw", 0.0),
@@ -205,6 +223,7 @@ data class GridTelemetry(
                     imbalancePriceGbpMwh = if (obj.has("imbalance_price_gbp_mwh") && !obj.isNull("imbalance_price_gbp_mwh")) obj.optDouble("imbalance_price_gbp_mwh") else null,
                     deratedMarginMw = if (obj.has("derated_margin_mw") && !obj.isNull("derated_margin_mw")) obj.optDouble("derated_margin_mw") else null,
                     pumpedStorageMw = if (obj.has("pumped_storage_mw") && !obj.isNull("pumped_storage_mw")) obj.optDouble("pumped_storage_mw") else null,
+                    frequencyTrace = freqTrace,
                     generation = slices.sortedByDescending { it.mw },
                     interconnectors = ics,
                     boundaries = bounds,

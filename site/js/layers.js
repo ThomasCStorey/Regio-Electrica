@@ -56,11 +56,15 @@ const NODE_ISOLATION_LABELS_SOURCE = "node-flow-isolation-labels";
 const IC_LIVE_SOURCE = "interconnectors-live";
 const BOUNDARIES_SOURCE = "boundaries-live";
 const DNO_CARBON_SOURCE = "dno-carbon-live";
+const GSP_REGIONS_SOURCE = "gsp-regions-live";
 const ISLAND_GRIDS_SOURCE = "island-grids-static";
 
 const LAYER_DNO_FILL = "dno-carbon-fill";
 const LAYER_DNO_OUTLINE = "dno-carbon-outline";
 const LAYER_DNO_SELECTED = "dno-selected-outline";
+const LAYER_GSP_REGIONS_FILL = "gsp-regions-fill";
+const LAYER_GSP_REGIONS_OUTLINE = "gsp-regions-outline";
+const LAYER_GSP_REGIONS_SELECTED = "gsp-regions-selected-outline";
 
 const LAYER_132KV_DSO = "grid-132kv-dso";
 const LAYER_132KV_DSO_ANIM = "grid-132kv-dso-flow-anim";
@@ -185,6 +189,9 @@ let primaryUpstreamById = new Map();
 let primariesByUpstreamHub = new Map();
 let rawBoundaryFeatures = [];
 let rawDnoFeatures = [];
+let rawGspRegionFeatures = [];
+let lastGspDemandMapForRegions = null;
+let gspRegionsSourceDirty = true;
 let rawFlowSegments = [];
 let rawSubtxSegments = [];
 let rawFlowEdgesById = new Map();
@@ -273,12 +280,12 @@ function updateBoundaryMarkerZoomFade(map) {
   const zoom = typeof m.getZoom === "function" ? m.getZoom() : 6;
   const isCompact = typeof window !== "undefined" && window.innerWidth <= 780;
 
-  // Fade boundary labels smoothly out when zoomed out (higher threshold on narrow mobile
-  // viewports so the overview GB grid stays unobstructed).
-  const primaryStart = isCompact ? 5.45 : 4.45;
-  const primaryFull = isCompact ? 6.25 : 5.15;
-  const secondaryStart = isCompact ? 5.65 : 4.75;
-  const secondaryFull = isCompact ? 6.55 : 5.55;
+  // Gentle zoom-based fade: labels stay readable at normal viewing zoom and only
+  // fade smoothly out when genuinely zoomed far out.
+  const primaryStart = isCompact ? 4.30 : 3.60;
+  const primaryFull = isCompact ? 5.20 : 4.40;
+  const secondaryStart = isCompact ? 4.60 : 3.90;
+  const secondaryFull = isCompact ? 5.50 : 4.70;
 
   for (const marker of boundaryMarkers) {
     const el = marker.getElement();
@@ -307,11 +314,11 @@ function updateBoundaryMarkerZoomFade(map) {
     el.style.visibility = fade <= 0.01 ? "hidden" : "visible";
   }
 
-  // Also fade HVDC & subsea AC interconnector flow badges (including Isle of Man / Channel Islands)
-  const icStart = isCompact ? 5.45 : 4.45;
-  const icFull = isCompact ? 6.30 : 5.20;
-  const icEstStart = isCompact ? 5.65 : 4.75;
-  const icEstFull = isCompact ? 6.50 : 5.50;
+  // Gentle fade for HVDC & subsea AC interconnector flow badges (including Isle of Man / Channel Islands)
+  const icStart = isCompact ? 4.30 : 3.60;
+  const icFull = isCompact ? 5.20 : 4.40;
+  const icEstStart = isCompact ? 4.60 : 3.90;
+  const icEstFull = isCompact ? 5.50 : 4.70;
 
   for (const marker of interconnectorMarkers) {
     const el = marker.getElement();
@@ -772,6 +779,10 @@ export function initGridAndStationLayers(
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
+  map.addSource(GSP_REGIONS_SOURCE, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: [] },
+  });
   map.addSource(SUBTX_132KV_SOURCE, {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
@@ -851,6 +862,59 @@ export function initGridAndStationLayers(
     paint: {
       "fill-color": getDsoFillColorExpression("carbon"),
       "fill-opacity": 0.32,
+    },
+  });
+
+  // --- 357-Region Official NESO GSP Catchment Demand Density Choropleth ---
+
+  map.addLayer({
+    id: LAYER_GSP_REGIONS_FILL,
+    type: "fill",
+    source: GSP_REGIONS_SOURCE,
+    layout: { visibility: "none" },
+    paint: {
+      "fill-color": [
+        "case",
+        ["==", ["get", "density_mw_km2"], null],
+        "rgba(30, 41, 59, 0.35)",
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "density_mw_km2"],
+          0.005, "#0f172a",
+          0.02, "#1e3a8a",
+          0.09, "#2563eb",
+          0.3, "#0ea5e9",
+          1.2, "#a855f7",
+          4.5, "#ec4899",
+          15.0, "#f43f5e",
+        ],
+      ],
+      "fill-opacity": 0.48,
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_GSP_REGIONS_OUTLINE,
+    type: "line",
+    source: GSP_REGIONS_SOURCE,
+    layout: { visibility: "none" },
+    paint: {
+      "line-color": "rgba(148, 163, 184, 0.36)",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.45, 9, 1.15],
+    },
+  });
+
+  map.addLayer({
+    id: LAYER_GSP_REGIONS_SELECTED,
+    type: "line",
+    source: GSP_REGIONS_SOURCE,
+    filter: ["==", ["get", "id"], ""],
+    layout: { visibility: "none" },
+    paint: {
+      "line-color": "#f8fafc",
+      "line-width": 2.4,
+      "line-opacity": 0.95,
     },
   });
 
@@ -2327,6 +2391,23 @@ export function initGridAndStationLayers(
     if (hoverPopup) hoverPopup.remove();
   });
 
+  // 357-Region GSP Catchment Demand hover (when Demand mode is active)
+  map.on("mousemove", LAYER_GSP_REGIONS_FILL, (e) => {
+    if (currentDsoMode !== "demand" || !currentGbActive) return;
+    const higherHits = map.queryRenderedFeatures(e.point, {
+      layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...hoverableLineLayers],
+    });
+    if (higherHits.length) return;
+    map.getCanvas().style.cursor = "pointer";
+    const feat = e.features && e.features[0];
+    if (feat) showGspRegionHoverPopup(map, e.lngLat, feat);
+  });
+
+  map.on("mouseleave", LAYER_GSP_REGIONS_FILL, () => {
+    map.getCanvas().style.cursor = "";
+    if (hoverPopup) hoverPopup.remove();
+  });
+
   map.on("click", LAYER_CIRCLES, (e) => {
     const feat = e.features && e.features[0];
     if (!feat || !feat.properties?.id) return;
@@ -2443,6 +2524,16 @@ export function initGridAndStationLayers(
     });
     if (pointHits.length) return;
 
+    if (currentDsoMode === "demand" && rawGspRegionFeatures.length) {
+      const gspRegHits = map.queryRenderedFeatures(e.point, {
+        layers: [LAYER_GSP_REGIONS_FILL],
+      });
+      if (gspRegHits.length && gspRegHits[0].properties?.id) {
+        onSelectGsp?.(String(gspRegHits[0].properties.id));
+        return;
+      }
+    }
+
     if (currentDsoMode !== "off") {
       const dsoHits = map.queryRenderedFeatures(e.point, {
         layers: [LAYER_DNO_FILL],
@@ -2463,6 +2554,42 @@ export function initGridAndStationLayers(
 
   layersInitialized = true;
   startFlowAnimationLoop(map);
+}
+
+function showGspRegionHoverPopup(map, lngLat, feature) {
+  const props = feature.properties || {};
+  const mw = props.demand_mw != null && props.demand_mw !== "" ? Number(props.demand_mw) : null;
+  const area = props.area_km2 != null && props.area_km2 !== "" ? Number(props.area_km2) : null;
+  const dens = props.density_mw_km2 != null && props.density_mw_km2 !== "" ? Number(props.density_mw_km2) : null;
+  const mwText = mw != null && Number.isFinite(mw) ? `${Math.round(mw).toLocaleString("en-GB")} MW` : "—";
+  const densText =
+    dens != null && Number.isFinite(dens)
+      ? dens >= 10
+        ? `${dens.toFixed(1)} MW/km²`
+        : dens >= 0.1
+          ? `${dens.toFixed(2)} MW/km²`
+          : `${dens.toFixed(3)} MW/km²`
+      : "—";
+  const areaText = area != null && Number.isFinite(area) ? `${Math.round(area).toLocaleString("en-GB")} km²` : "";
+  const html = `
+    <div class="popup-name">${escapeHtml(props.name || props.id || "GSP Area")}</div>
+    <div class="popup-meta">
+      <span style="color:#38bdf8;font-weight:700">${escapeHtml(mwText)}</span>
+      <span>· ${escapeHtml(densText)}</span>
+    </div>
+    <div class="popup-meta" style="margin-top:2px;font-size:0.72rem;color:#94a3b8">
+      ${escapeHtml(props.dno_name || "GB GSP")}${areaText ? ` · ${areaText}` : ""} · Click to inspect
+    </div>
+  `;
+  if (!hoverPopup) {
+    hoverPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+      className: "station-hover-popup",
+    });
+  }
+  hoverPopup.setLngLat(lngLat).setHTML(html).addTo(map);
 }
 
 function showIslandHoverPopup(map, lngLat, feature) {
@@ -4640,6 +4767,69 @@ export function setSelectedPrimarySubOnMap(map, sub, parentGsp) {
 export function setSelectedGspOnMap(map, gspId) {
   if (!layersInitialized) return;
   map.setFilter(LAYER_GSPS_SELECTED, ["==", ["get", "id"], gspId || ""]);
+  if (map.getLayer(LAYER_GSP_REGIONS_SELECTED)) {
+    map.setFilter(LAYER_GSP_REGIONS_SELECTED, ["==", ["get", "id"], gspId || ""]);
+  }
+}
+
+export function setStaticGspRegions(map, geojson) {
+  if (!geojson || !Array.isArray(geojson.features)) return;
+  rawGspRegionFeatures = geojson.features;
+  gspRegionsSourceDirty = true;
+  if (currentDsoMode === "demand" && lastGspDemandMapForRegions) {
+    flushGspRegionsSource(map);
+  }
+}
+
+function flushGspRegionsSource(map) {
+  if (!layersInitialized || !rawGspRegionFeatures.length) return;
+  const demMap = lastGspDemandMapForRegions || {};
+  const enriched = rawGspRegionFeatures.map((feat) => {
+    const props = feat.properties || {};
+    const ids = Array.isArray(props.gsp_ids) && props.gsp_ids.length ? props.gsp_ids : [props.id];
+    let totalMw = 0;
+    let hasAny = false;
+    for (const gid of ids) {
+      const entry = demMap[gid];
+      const v =
+        typeof entry === "number"
+          ? entry
+          : entry && typeof entry === "object"
+            ? Number(entry.demand_mw ?? entry.mw ?? NaN)
+            : NaN;
+      if (Number.isFinite(v)) {
+        totalMw += Math.max(0, v);
+        hasAny = true;
+      }
+    }
+    const areaKm2 = Number(props.area_km2 || 0);
+    const demandMw = hasAny ? Math.round(totalMw * 10) / 10 : null;
+    const density =
+      demandMw != null && areaKm2 > 0
+        ? Math.round((demandMw / areaKm2) * 10000) / 10000
+        : null;
+    return {
+      ...feat,
+      properties: {
+        ...props,
+        demand_mw: demandMw,
+        density_mw_km2: density,
+      },
+    };
+  });
+  const src = map.getSource(GSP_REGIONS_SOURCE);
+  if (src) {
+    src.setData({ type: "FeatureCollection", features: enriched });
+    gspRegionsSourceDirty = false;
+  }
+}
+
+export function updateGspRegionsLayer(map, gspDemandMap) {
+  lastGspDemandMapForRegions = gspDemandMap || {};
+  gspRegionsSourceDirty = true;
+  if (currentDsoMode === "demand") {
+    flushGspRegionsSource(map);
+  }
 }
 
 export function setStaticIslandGrids(map, geojson) {
@@ -5027,10 +5217,17 @@ export function setGridLayerVisibility(
   };
 
   const dsoVisible = dsoMode !== "off";
-  setVis(LAYER_DNO_FILL, dsoVisible);
+  const gspDemandVisible = dsoMode === "demand" && rawGspRegionFeatures.length > 0;
+  if (gbActive && gspDemandVisible && gspRegionsSourceDirty) {
+    flushGspRegionsSource(map);
+  }
+  setVis(LAYER_DNO_FILL, dsoVisible && !gspDemandVisible);
   setVis(LAYER_DNO_OUTLINE, dsoVisible);
-  setVis(LAYER_DNO_SELECTED, dsoVisible);
-  if (gbActive && dsoVisible && map.getLayer(LAYER_DNO_FILL)) {
+  setVis(LAYER_DNO_SELECTED, dsoVisible && !gspDemandVisible);
+  setVis(LAYER_GSP_REGIONS_FILL, gspDemandVisible);
+  setVis(LAYER_GSP_REGIONS_OUTLINE, gspDemandVisible);
+  setVis(LAYER_GSP_REGIONS_SELECTED, gspDemandVisible);
+  if (gbActive && dsoVisible && !gspDemandVisible && map.getLayer(LAYER_DNO_FILL)) {
     map.setPaintProperty(LAYER_DNO_FILL, "fill-color", getDsoFillColorExpression(dsoMode));
   }
 

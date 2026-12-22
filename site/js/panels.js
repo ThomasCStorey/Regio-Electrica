@@ -234,13 +234,17 @@ export function renderStatusStrip(containerEl, data) {
     <div class="strip-divider" aria-hidden="true"></div>
 
     <div class="strip-item strip-warn ${warnLevel > 0 ? "has-alert" : ""}" title="${escapeHtml(warnTitle)}">
-      <span class="warn-pill ${warnClass}">
-        <span class="warn-dot"></span>
-        <span>${escapeHtml(warn.label || "Normal")}</span>
+      ${sparkSvg ? `<span class="strip-mobile-spark"><span class="strip-label">60m</span>${sparkSvg}</span>` : ""}
+      <span class="strip-warn-group">
+        <span class="warn-pill ${warnClass}">
+          <span class="warn-dot"></span>
+          <span>${escapeHtml(warn.label || "Normal")}</span>
+        </span>
+        ${spLabel ? `<span class="strip-sp-tag">${escapeHtml(spLabel)}</span>` : ""}
       </span>
-      <span class="strip-sub">${escapeHtml(spLabel)}</span>
     </div>
   `;
+  containerEl.classList.remove("europe-strip");
   if (typeof document !== "undefined" && document.body) {
     document.body.classList.toggle("has-grid-alert", warnLevel > 0);
   }
@@ -560,15 +564,15 @@ export function renderLeftPanel(
     `;
   } else if (layers.dsoMode === "demand") {
     dsoLegendHtml = `
-      <div class="carbon-legend" aria-label="DSO Estimated Demand scale">
+      <div class="carbon-legend" aria-label="GSP Catchment Load Density scale">
         <div class="demand-gradient"></div>
         <div class="carbon-legend-labels">
-          <span>0.6 GW</span>
-          <span>2.0 GW</span>
-          <span>3.5 GW</span>
-          <span>4.8+ GW</span>
+          <span>0.02</span>
+          <span>0.3</span>
+          <span>1.2</span>
+          <span>15+ MW/km²</span>
         </div>
-        <div class="dso-hint">Est. DSO demand (Elexon BM share) · Click region to inspect</div>
+        <div class="dso-hint">357 NESO GSP catchments (live MW ÷ km²) · Click any GSP to inspect</div>
       </div>
     `;
   } else if (layers.dsoMode === "balance") {
@@ -2440,6 +2444,7 @@ export function renderEuropeStatusStrip(containerEl, euData) {
     ? `<div class="strip-divider" aria-hidden="true"></div>${freqChip("IE", "Ireland")}`
     : "";
 
+  containerEl.classList.add("europe-strip");
   containerEl.innerHTML = `
     ${freqChip("CE", "Cont. EU")}
     <div class="strip-divider" aria-hidden="true"></div>

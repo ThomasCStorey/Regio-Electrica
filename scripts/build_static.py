@@ -44,6 +44,12 @@ OUTPUT_SUBTX_132KV_PATH = REPO_ROOT / "site" / "static" / "subtransmission_132kv
 OUTPUT_PRIMARY_SUBS_PATH = REPO_ROOT / "site" / "static" / "primary_substations.json"
 OUTPUT_FLOW_MODEL_PATH = REPO_ROOT / "site" / "static" / "flow_model.json"
 OUTPUT_ISLANDS_PATH = REPO_ROOT / "site" / "static" / "island_grids.geojson"
+OUTPUT_GSP_REGIONS_PATH = REPO_ROOT / "site" / "static" / "gsp_regions.geojson"
+
+NESO_GSP_REGIONS_ZIP_URL = (
+    "https://api.neso.energy/dataset/2810092e-d4b2-472f-b955-d8bea01f9ec0/"
+    "resource/5dfab3dd-f192-40ab-b97f-b365a594293c/download/gsp_regions_20260209.zip"
+)
 
 NESO_GSP_LOOKUP_CSV_URL = (
     "https://api.neso.energy/dataset/2810092e-d4b2-472f-b955-d8bea01f9ec0/"
@@ -3102,6 +3108,167 @@ def build_island_grids(cache_dir: Path | None = None) -> dict[str, Any]:
     }
 
 
+def build_gsp_regions(zip_path: Path | None = None) -> dict[str, Any]:
+    """Pre-bake ~357 official NESO GB Grid Supply Point catchment polygons with exact km² area."""
+    import io
+    import zipfile
+
+    print("Building site/static/gsp_regions.geojson from NESO Open Data (GSP Regions 2026)...")
+    if zip_path and zip_path.exists():
+        print(f"  Reading local NESO GSP Regions ZIP: {zip_path}")
+        raw_zip = zip_path.read_bytes()
+    else:
+        print(f"  Downloading {NESO_GSP_REGIONS_ZIP_URL} ...")
+        resp = requests.get(NESO_GSP_REGIONS_ZIP_URL, headers=REQUEST_HEADERS, timeout=90)
+        resp.raise_for_status()
+        raw_zip = resp.content
+
+    with zipfile.ZipFile(io.BytesIO(raw_zip)) as zf:
+        geo4326 = json.loads(zf.read("Proj_4326/GSP_regions_4326_20260209.geojson").decode("utf-8"))
+        geo27700 = json.loads(zf.read("Proj_27700/GSP_regions_27700_20260209.geojson").decode("utf-8"))
+
+    # Exact polygon area in km² from OSGB36 (EPSG:27700)
+    area_by_fid: dict[Any, float] = {}
+    for f27 in geo27700.get("features", []):
+        fid = f27.get("properties", {}).get("fid")
+        try:
+            area_by_fid[fid] = round(shape(f27["geometry"]).area / 1_000_000.0, 2)
+        except Exception:
+            continue
+
+    # Load pre-baked gsps.json for human names, DNO mapping & ID linkage
+    gsp_by_id: dict[str, dict[str, Any]] = {}
+    gsp_by_base: dict[str, list[dict[str, Any]]] = {}
+    gsp_by_stem4: dict[str, list[dict[str, Any]]] = {}
+    if OUTPUT_GSPS_PATH.exists():
+        gsps_payload = json.loads(OUTPUT_GSPS_PATH.read_text(encoding="utf-8"))
+        for g in gsps_payload.get("gsps", []):
+            gid = str(g.get("id") or "").strip()
+            if not gid:
+                continue
+            gsp_by_id[gid] = g
+            base = gid.split("_")[0]
+            gsp_by_base.setdefault(base, []).append(g)
+            if len(base) >= 4:
+                gsp_by_stem4.setdefault(base[:4], []).append(g)
+
+    def _round_coords(obj: Any) -> Any:
+        if isinstance(obj, list):
+            if obj and isinstance(obj[0], (int, float)):
+                return [round(float(obj[0]), 4), round(float(obj[1]), 4)]
+            return [_round_coords(x) for x in obj]
+        return obj
+
+    EXTRA_GSP_NAMES = {
+        "GREM_P": "Gremista (Shetland)",
+        "STOR_P": "Stornoway (Outer Hebrides)",
+        "QUOI_P": "Quoich",
+        "FERRB_M": "Ferrybridge",
+        "ISLI_1": "Islington",
+        "BARKR_C": "Barking",
+        "BARKR_A": "Barking",
+        "SAFO_1": "Saffron Walden",
+        "AXMI_H": "Axminster",
+        "AXMI_L": "Axminster",
+    }
+
+    features: list[dict[str, Any]] = []
+    matched_count = 0
+    for f in geo4326.get("features", []):
+        props = f.get("properties") or {}
+        raw_gsp_str = str(props.get("GSPs") or "").strip()
+        if not raw_gsp_str or raw_gsp_str.startswith("Off_NETS"):
+            continue
+        fid = props.get("fid")
+        gsp_group = str(props.get("GSPGroup") or "").strip()
+        dno_info = GSP_GROUP_TO_DNO.get(gsp_group, {})
+        dno_rid = dno_info.get("region_id")
+        dno_name = dno_info.get("dnoregion") or dno_info.get("shortname") or ""
+
+        # Resolve single or pipe-separated GSP codes to gsps.json IDs
+        tokens = [t.strip() for t in raw_gsp_str.replace("|", ",").split(",") if t.strip()]
+        linked_ids: list[str] = []
+        primary_gsp: dict[str, Any] | None = None
+        for tok in tokens:
+            if tok in gsp_by_id:
+                linked_ids.append(tok)
+                if primary_gsp is None:
+                    primary_gsp = gsp_by_id[tok]
+                continue
+            base = tok.split("_")[0]
+            cands = gsp_by_base.get(base) or (gsp_by_stem4.get(base[:4]) if len(base) >= 4 else None) or []
+            if dno_rid is not None:
+                same_dno = [c for c in cands if c.get("dno_region_id") == dno_rid]
+                if same_dno:
+                    cands = same_dno
+            if cands:
+                linked_ids.append(cands[0]["id"])
+                if primary_gsp is None:
+                    primary_gsp = cands[0]
+
+        linked_ids = list(dict.fromkeys(linked_ids))
+        if linked_ids:
+            matched_count += 1
+
+        # Clean geometry (prune tiny coastal rock slivers < 0.00015 deg² while keeping main island(s))
+        geom = shape(f["geometry"])
+        if geom.is_empty:
+            continue
+        if isinstance(geom, MultiPolygon):
+            parts = sorted(geom.geoms, key=lambda p: p.area, reverse=True)
+            kept = [parts[0]] + [p for p in parts[1:] if p.area >= 0.00015]
+            geom = kept[0] if len(kept) == 1 else MultiPolygon(kept)
+        simp = geom.simplify(0.0035, preserve_topology=True)
+        if simp.is_empty:
+            simp = geom
+        centroid = simp.representative_point()
+        m = mapping(simp)
+        m["coordinates"] = _round_coords(m["coordinates"])
+
+        primary_id = linked_ids[0] if linked_ids else raw_gsp_str
+        human_name = (
+            primary_gsp.get("name")
+            if primary_gsp and primary_gsp.get("name")
+            else EXTRA_GSP_NAMES.get(raw_gsp_str, raw_gsp_str)
+        )
+        if len(linked_ids) > 1:
+            names = [gsp_by_id[i]["name"] for i in linked_ids if i in gsp_by_id and gsp_by_id[i].get("name")]
+            if names:
+                human_name = " / ".join(dict.fromkeys(names))
+
+        area_km2 = area_by_fid.get(fid)
+        if area_km2 is None or area_km2 <= 0:
+            # Rough WGS84 fallback
+            area_km2 = round(max(0.5, geom.area * 7200.0), 2)
+
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": m,
+                "properties": {
+                    "id": primary_id,
+                    "neso_code": raw_gsp_str,
+                    "gsp_ids": linked_ids if linked_ids else [primary_id],
+                    "name": human_name,
+                    "gsp_group": gsp_group,
+                    "dno_region_id": dno_rid if dno_rid is not None else (primary_gsp.get("dno_region_id") if primary_gsp else None),
+                    "dno_name": dno_name or (primary_gsp.get("dno_name") if primary_gsp else ""),
+                    "area_km2": area_km2,
+                    "centroid": [round(float(centroid.x), 4), round(float(centroid.y), 4)],
+                },
+            }
+        )
+
+    print(f"  Built {len(features)} NESO GSP catchment polygons ({matched_count} linked directly to gsps.json)")
+    return {
+        "type": "FeatureCollection",
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source": "NESO Open Data — GIS Boundaries for GB Grid Supply Points (2026-02-09)",
+        "count": len(features),
+        "features": features,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Pre-bake static GB power station registry, OSM grid lines, and NESO boundaries"
@@ -3147,6 +3314,15 @@ def main() -> int:
         help="Build only site/static/island_grids.geojson",
     )
     parser.add_argument(
+        "--only-gsp-regions",
+        action="store_true",
+        help="Build only site/static/gsp_regions.geojson",
+    )
+    parser.add_argument(
+        "--gsp-regions-zip",
+        help="Optional local path to NESO gsp_regions_20260209.zip",
+    )
+    parser.add_argument(
         "--island-cache-dir",
         help="Optional directory with cached Overpass JSON dumps (osm_islands_raw.json, osm_island_33kv_lines.json)",
     )
@@ -3176,6 +3352,7 @@ def main() -> int:
         or args.only_primary
         or args.only_flow_model
         or args.only_islands
+        or args.only_gsp_regions
     )
     do_boundaries = args.only_boundaries or not any_only
     do_stations = args.only_stations or not any_only
@@ -3185,6 +3362,7 @@ def main() -> int:
     do_primary = args.only_primary or not any_only
     do_flow_model = args.only_flow_model or not any_only
     do_islands = args.only_islands or not any_only
+    do_gsp_regions = args.only_gsp_regions or not any_only
 
     if do_boundaries:
         boundaries_payload = build_boundaries()
@@ -3266,6 +3444,16 @@ def main() -> int:
         print(
             f"Wrote {OUTPUT_ISLANDS_PATH.relative_to(REPO_ROOT)} "
             f"({len(islands_payload['features'])} features, {size_kb:.1f} KB)"
+        )
+
+    if do_gsp_regions:
+        zpath = Path(args.gsp_regions_zip) if args.gsp_regions_zip else None
+        gsp_reg_payload = build_gsp_regions(zip_path=zpath)
+        _atomic_write_json(gsp_reg_payload, OUTPUT_GSP_REGIONS_PATH, compact=True)
+        size_kb = OUTPUT_GSP_REGIONS_PATH.stat().st_size / 1024
+        print(
+            f"Wrote {OUTPUT_GSP_REGIONS_PATH.relative_to(REPO_ROOT)} "
+            f"({gsp_reg_payload['count']} GSP catchments, {size_kb:.1f} KB)"
         )
 
     return 0

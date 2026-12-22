@@ -231,6 +231,17 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- 60-Minute Historic Grid Frequency Waveform -->
+    <ImageView
+        android:id="@+id/widget_freq_trace"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_card_ftl"
+        android:contentDescription="60-minute historic grid frequency"
+        android:padding="1dp"
+        android:scaleType="fitXY" />
+
     <!-- Expanded 4x3..4x5 Live GB Supergrid Tactical Network Visual -->
     <LinearLayout
         android:id="@+id/widget_network_container"

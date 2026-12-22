@@ -28,6 +28,7 @@ import {
   setStaticEtysSubs,
   setStaticFlowModel,
   setStaticGridLines,
+  setStaticGspRegions,
   setStaticGsps,
   setStaticIslandGrids,
   setStaticPrimarySubs,
@@ -40,6 +41,7 @@ import {
   updateDnoCarbonLayer,
   updateEtysSubsLayer,
   updateGspDemandLayer,
+  updateGspRegionsLayer,
   updateInterconnectorFlows,
   updateStationData,
   updateUserLocationOnMap,
@@ -100,6 +102,7 @@ const ETYS_SUBS_URL = "./static/etys_substations.json";
 const PRIMARY_SUBS_URL = "./static/primary_substations.json";
 const FLOW_MODEL_URL = "./static/flow_model.json";
 const ISLAND_GRIDS_URL = "./static/island_grids.geojson";
+const GSP_REGIONS_URL = "./static/gsp_regions.geojson";
 const EU_ZONES_URL = "./static/europe_zones.geojson";
 const EU_BORDERS_URL = "./static/europe_borders.geojson";
 const EU_GRID_URL = "./static/europe_grid.geojson";
@@ -1576,6 +1579,9 @@ function syncMapData() {
   if (state.islandGridsGeoJson) {
     setStaticIslandGrids(map, state.islandGridsGeoJson);
   }
+  if (state.gspRegionsGeoJson) {
+    setStaticGspRegions(map, state.gspRegionsGeoJson);
+  }
   if (state.gspsData) {
     setStaticGsps(state.gspsData);
   }
@@ -1608,6 +1614,7 @@ function syncMapData() {
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
+    updateGspRegionsLayer(map, state.liveData.gsp_demand || {});
     updateEtysSubsLayer(map, state.liveData.etys_site_flows || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
     update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
@@ -1867,6 +1874,7 @@ function syncUI({ refreshMap = true } = {}) {
     updateBoundaryFlows(map, state.liveData.boundaries || {});
     updateDnoCarbonLayer(map, state.liveData.dno_carbon || {});
     updateGspDemandLayer(map, state.liveData.gsp_demand || {});
+    updateGspRegionsLayer(map, state.liveData.gsp_demand || {});
     updateEtysSubsLayer(map, state.liveData.etys_site_flows || {});
     updateCorridorFlows(map, state.liveData.corridor_flows || {});
     update132kvFlows(map, state.liveData.corridor_flows || {}, state.liveData.gsp_demand || {});
@@ -1940,6 +1948,7 @@ async function loadStaticAssets() {
     euStationsRes,
     spursRes,
     islandsRes,
+    gspRegionsRes,
   ] = await Promise.allSettled([
     fetch(GRID_LINES_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(SUBTX_132KV_URL).then((r) => (r.ok ? r.json() : null)),
@@ -1955,6 +1964,7 @@ async function loadStaticAssets() {
     fetch(EU_STATIONS_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(STATION_SPURS_URL).then((r) => (r.ok ? r.json() : null)),
     fetch(ISLAND_GRIDS_URL).then((r) => (r.ok ? r.json() : null)),
+    fetch(GSP_REGIONS_URL).then((r) => (r.ok ? r.json() : null)),
   ]);
 
   if (gridRes.status === "fulfilled" && gridRes.value) {
@@ -2053,6 +2063,9 @@ async function loadStaticAssets() {
     }
     state.islandFeaturesById = byId;
   }
+  if (gspRegionsRes.status === "fulfilled" && gspRegionsRes.value) {
+    state.gspRegionsGeoJson = gspRegionsRes.value;
+  }
   syncMapData();
 }
 
@@ -2133,6 +2146,12 @@ function pushTelemetryToAndroid(liveData) {
       renewable_pct: summary.renewable_pct != null ? Number(summary.renewable_pct) : null,
       low_carbon_pct: summary.low_carbon_pct != null ? Number(summary.low_carbon_pct) : null,
       frequency_hz: sys.frequency_hz != null ? Number(sys.frequency_hz) : null,
+      frequency_trace: Array.isArray(sys.frequency_trace)
+        ? sys.frequency_trace
+            .map((p) => Number(typeof p === "number" ? p : p?.hz ?? p?.frequency))
+            .filter((v) => Number.isFinite(v) && v >= 48 && v <= 52)
+            .slice(-60)
+        : [],
       carbon_gco2_kwh: sys.national_carbon_gco2_kwh != null ? Number(sys.national_carbon_gco2_kwh) : null,
       carbon_index: String(sys.national_carbon_index || ""),
       imbalance_price_gbp_mwh:
@@ -2507,9 +2526,52 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function pointInRing(lon, lat, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect =
+      yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInPolygonCoords(lon, lat, rings) {
+  if (!Array.isArray(rings) || !rings.length || !pointInRing(lon, lat, rings[0])) return false;
+  for (let i = 1; i < rings.length; i += 1) {
+    if (pointInRing(lon, lat, rings[i])) return false;
+  }
+  return true;
+}
+
+function findOfficialGspRegionAtPoint(lat, lon) {
+  const feats = state.gspRegionsGeoJson?.features;
+  if (!Array.isArray(feats) || !feats.length) return null;
+  for (const feat of feats) {
+    const geom = feat?.geometry;
+    if (!geom) continue;
+    if (geom.type === "Polygon" && pointInPolygonCoords(lon, lat, geom.coordinates)) {
+      return feat.properties || null;
+    }
+    if (geom.type === "MultiPolygon") {
+      for (const poly of geom.coordinates || []) {
+        if (pointInPolygonCoords(lon, lat, poly)) {
+          return feat.properties || null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function resolveLocalGridSupply(lat, lon, accuracy) {
   // GB bounding check (including Scottish islands & Cornwall)
   const inGb = lat >= 49.6 && lat <= 61.2 && lon >= -8.6 && lon <= 2.4;
+  const officialGspRegion = inGb ? findOfficialGspRegionAtPoint(lat, lon) : null;
 
   let primary = null;
   let primaryDistKm = Infinity;
@@ -2562,7 +2624,21 @@ function resolveLocalGridSupply(lat, lon, accuracy) {
     }
   }
 
-  // Fallback: nearest GSP if primary didn't link one
+  // Prefer exact official NESO GSP catchment polygon when inside GB
+  if (officialGspRegion) {
+    const candIds = Array.isArray(officialGspRegion.gsp_ids)
+      ? officialGspRegion.gsp_ids
+      : [officialGspRegion.id];
+    for (const gid of candIds) {
+      if (gid && state.gspsById.has(gid)) {
+        gsp = state.gspsById.get(gid);
+        gspDistKm = haversineKm(lat, lon, gsp.lat, gsp.lon);
+        break;
+      }
+    }
+  }
+
+  // Fallback: nearest GSP if neither polygon nor primary linked one
   if (!gsp && inGb) {
     let bestD = Infinity;
     for (const g of state.gspsById.values()) {

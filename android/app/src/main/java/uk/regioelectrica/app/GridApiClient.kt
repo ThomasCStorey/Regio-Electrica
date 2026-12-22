@@ -89,7 +89,7 @@ object GridApiClient {
         val (settlementDate, settlementPeriod, localSpTs) = currentSettlement(nowUtc)
         val toIso = nowUtc.truncatedTo(ChronoUnit.SECONDS).toString()
         val frm20m = nowUtc.minus(20, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
-        val frm15m = nowUtc.minus(15, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
+        val frm60m = nowUtc.minus(60, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS).toString()
         val frm6h = nowUtc.minus(6, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS).toString()
 
         // 1. Elexon outturn/current + signed FUELINST/stream
@@ -98,9 +98,9 @@ object GridApiClient {
             "$ELEXON_BASE/datasets/FUELINST/stream?publishDateTimeFrom=${enc(frm20m)}&publishDateTimeTo=${enc(toIso)}"
         )
 
-        // 2. Elexon frequency + system price
+        // 2. Elexon frequency (60-min history) + system price + LOLPDRM
         val freqRaw = httpGet(
-            "$ELEXON_BASE/system/frequency?from=${enc(frm15m)}&to=${enc(toIso)}"
+            "$ELEXON_BASE/system/frequency?from=${enc(frm60m)}&to=${enc(toIso)}"
         )
         val priceRaw = httpGet(
             "$ELEXON_BASE/balancing/settlement/system-prices/${enc(settlementDate)}"
@@ -282,19 +282,33 @@ object GridApiClient {
             }
         }
 
-        // Parse frequency (latest reading)
+        // Parse frequency (latest reading + 60-minute chronological trace downsampled to ~60 pts)
         var freqHz: Double? = previous?.frequencyHz
+        var freqTrace: List<Double> = previous?.frequencyTrace ?: emptyList()
         if (freqRaw != null) {
             try {
                 val arr = parseJsonArrayFlexible(freqRaw)
-                var latestTs = ""
+                val pts = ArrayList<Pair<String, Double>>(arr.length())
                 for (i in 0 until arr.length()) {
                     val r = arr.optJSONObject(i) ?: continue
                     val ts = r.optString("measurementTime", "")
                     val hz = r.optDouble("frequency", Double.NaN)
-                    if (!hz.isNaN() && ts >= latestTs) {
-                        latestTs = ts
-                        freqHz = hz
+                    if (!hz.isNaN() && hz in 48.0..52.0 && ts.isNotEmpty()) {
+                        pts.add(ts to hz)
+                    }
+                }
+                if (pts.isNotEmpty()) {
+                    pts.sortBy { it.first }
+                    freqHz = pts.last().second
+                    val targetPts = 60
+                    freqTrace = if (pts.size <= targetPts) {
+                        pts.map { it.second }
+                    } else {
+                        val step = (pts.size - 1).toDouble() / (targetPts - 1).toDouble()
+                        (0 until targetPts).map { idx ->
+                            val pos = (idx * step).toInt().coerceIn(0, pts.lastIndex)
+                            pts[pos].second
+                        }
                     }
                 }
             } catch (_: Exception) {
@@ -413,6 +427,7 @@ object GridApiClient {
             imbalancePriceGbpMwh = priceGbp,
             deratedMarginMw = deratedMarginMw,
             pumpedStorageMw = pumpedStorageMw ?: previous?.pumpedStorageMw,
+            frequencyTrace = freqTrace,
             generation = finalSlices,
             interconnectors = finalIcs,
             boundaries = boundaries,

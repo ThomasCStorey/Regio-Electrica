@@ -9,8 +9,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -238,7 +241,7 @@ class GridWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_network_container, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_boundary_strip, View.GONE)
                 val horizPadDp = if (theme == "lcars") 40f else 28f
-                val chromeDp = if (theme == "lcars") 152f else 156f
+                val chromeDp = if (theme == "lcars") 186f else 190f
                 val innerWdp = (widgetWdp - horizPadDp).coerceIn(220f, 480f)
                 val innerHdp = ((effectiveHeightDp.takeIf { it > 0 } ?: 380).toFloat() - chromeDp).coerceIn(72f, 440f)
                 val aspect = innerWdp / innerHdp
@@ -288,6 +291,10 @@ class GridWidgetProvider : AppWidgetProvider() {
             if (telemetry == null) {
                 views.setTextViewText(R.id.widget_updated, "SYNCING…")
                 views.setTextViewText(R.id.widget_boundary_strip, "CONNECTING TO ELEXON & NESO…")
+                views.setImageViewBitmap(
+                    R.id.widget_freq_trace,
+                    renderFrequencyTraceBitmap(emptyList(), null, theme),
+                )
                 views.setImageViewBitmap(
                     R.id.widget_fuel_bar,
                     renderFuelBarBitmap(emptyList(), theme),
@@ -486,12 +493,203 @@ class GridWidgetProvider : AppWidgetProvider() {
                 if (parts.isNotEmpty()) parts.joinToString("  ·  ") else "LIVE GB SUPERGRID TELEMETRY",
             )
 
+            // 60-minute historic frequency sparkline bitmap
+            val showFreqTrace = effectiveHeightDp == 0 || effectiveHeightDp >= 145
+            if (showFreqTrace) {
+                views.setViewVisibility(R.id.widget_freq_trace, View.VISIBLE)
+                views.setImageViewBitmap(
+                    R.id.widget_freq_trace,
+                    renderFrequencyTraceBitmap(telemetry.frequencyTrace, telemetry.frequencyHz, theme),
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_freq_trace, View.GONE)
+            }
+
             // High-DPI theme-styled fuel mix bar bitmap
             views.setImageViewBitmap(
                 R.id.widget_fuel_bar,
                 renderFuelBarBitmap(telemetry.generation, theme),
             )
             return views
+        }
+
+        private fun renderFrequencyTraceBitmap(
+            trace: List<Double>,
+            currentHz: Double?,
+            theme: String,
+        ): Bitmap {
+            val w = 960
+            val h = 90
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val isMono = theme == "ftl"
+            val isLcars = theme == "lcars"
+
+            // Background & border come natively from @drawable/widget_card_* on the ImageView
+            // so corner radii, stroke width, and tint match the KPI cards pixel-for-pixel.
+            val dividerCol = when (theme) {
+                "lcars" -> Color.parseColor("#448FA8E8")
+                "standard" -> Color.parseColor("#2E405B")
+                else -> Color.parseColor("#496A89")
+            }
+            val mutedCol = when (theme) {
+                "lcars" -> Color.parseColor("#8FA8E8")
+                "standard" -> Color.parseColor("#94A3B8")
+                else -> Color.parseColor("#7FA3C2")
+            }
+            val textCol = when (theme) {
+                "lcars" -> Color.parseColor("#FFF4E6")
+                else -> Color.parseColor("#E2F0FF")
+            }
+
+            val series = when {
+                trace.size >= 2 -> trace
+                currentHz != null -> listOf(currentHz, currentHz)
+                else -> emptyList()
+            }
+
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                textSize = 21f
+                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
+                isFakeBoldText = true
+                color = mutedCol
+            }
+            val rangePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                textSize = 21f
+                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
+                isFakeBoldText = true
+                color = textCol
+            }
+            val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                textSize = 18f
+                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT
+                color = mutedCol
+                textAlign = Paint.Align.RIGHT
+            }
+
+            val titleText = when {
+                isLcars -> "FREQ // 60M"
+                isMono -> "FREQ 60M"
+                else -> "Freq 60m"
+            }
+            canvas.drawText(titleText, 20f, 34f, titlePaint)
+
+            if (series.isEmpty()) {
+                rangePaint.color = mutedCol
+                canvas.drawText("Syncing trace…", 20f, 68f, rangePaint)
+                return bmp
+            }
+
+            val minV = series.min()
+            val maxV = series.max()
+            val latest = series.last()
+            val dev = abs(latest - 50.0)
+            val lineCol = when {
+                dev >= 0.15 -> Color.parseColor("#F43F5E")
+                dev >= 0.08 -> Color.parseColor("#F59E0B")
+                isLcars -> Color.parseColor("#F2A65A")
+                isMono -> Color.parseColor("#58F258")
+                else -> Color.parseColor("#34D399")
+            }
+
+            rangePaint.color = lineCol
+            canvas.drawText(
+                String.format(Locale.UK, "%.2f–%.2f Hz", minV, maxV),
+                20f,
+                68f,
+                rangePaint,
+            )
+
+            // Plot bounds (right of text column, left of y-axis scale ticks)
+            val plotL = 262f
+            val plotR = w - 74f
+            val plotT = 13f
+            val plotB = h - 13f
+            val plotW = plotR - plotL
+            val plotH = plotB - plotT
+
+            val yMin = kotlin.math.min(49.88, minV - 0.025)
+            val yMax = kotlin.math.max(50.12, maxV + 0.025)
+            val span = (yMax - yMin).coerceAtLeast(0.16)
+            fun yFor(hz: Double): Float {
+                val norm = ((yMax - hz) / span).toFloat().coerceIn(0f, 1f)
+                return plotT + norm * plotH
+            }
+
+            // Subtle vertical divider between text column & chart
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.6f
+            paint.color = dividerCol
+            canvas.drawLine(246f, 14f, 246f, h - 14f, paint)
+
+            // Subtle ±0.10 Hz guide lines + dashed 50.00 Hz nominal centerline
+            val y50 = yFor(50.0)
+            val yHi = yFor(50.1)
+            val yLo = yFor(49.9)
+            paint.strokeWidth = 1.4f
+            paint.color = Color.argb(55, 148, 163, 184)
+            canvas.drawLine(plotL, yHi, plotR, yHi, paint)
+            canvas.drawLine(plotL, yLo, plotR, yLo, paint)
+
+            paint.strokeWidth = 2.0f
+            paint.color = Color.argb(135, 148, 163, 184)
+            paint.pathEffect = DashPathEffect(floatArrayOf(8f, 6f), 0f)
+            canvas.drawLine(plotL, y50, plotR, y50, paint)
+            paint.pathEffect = null
+
+            // Right-side scale ticks (50.1 / 50.0 / 49.9)
+            canvas.drawText("50.1", w - 14f, (yHi + 6f).coerceIn(22f, h - 10f), tickPaint)
+            canvas.drawText("50.0", w - 14f, (y50 + 6f).coerceIn(22f, h - 10f), tickPaint)
+            canvas.drawText("49.9", w - 14f, (yLo + 6f).coerceIn(22f, h - 10f), tickPaint)
+
+            // Waveform polyline + subtle shaded band relative to 50.00 Hz nominal
+            val linePath = Path()
+            val fillPath = Path()
+            val stepX = plotW / (series.size - 1).coerceAtLeast(1).toFloat()
+            var lastX = plotL
+            var lastY = y50
+            for (i in series.indices) {
+                val px = plotL + i * stepX
+                val py = yFor(series[i])
+                if (i == 0) {
+                    linePath.moveTo(px, py)
+                    fillPath.moveTo(px, y50)
+                    fillPath.lineTo(px, py)
+                } else {
+                    linePath.lineTo(px, py)
+                    fillPath.lineTo(px, py)
+                }
+                lastX = px
+                lastY = py
+            }
+            fillPath.lineTo(lastX, y50)
+            fillPath.close()
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(48, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
+            canvas.drawPath(fillPath, paint)
+
+            // Soft glow + crisp main trace
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeWidth = 6.5f
+            paint.color = Color.argb(65, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
+            canvas.drawPath(linePath, paint)
+
+            paint.strokeWidth = 3.2f
+            paint.color = lineCol
+            canvas.drawPath(linePath, paint)
+
+            // Live current-value dot at right endpoint
+            paint.style = Paint.Style.FILL
+            paint.color = lineCol
+            canvas.drawCircle(lastX, lastY, 6.2f, paint)
+            paint.color = Color.WHITE
+            canvas.drawCircle(lastX, lastY, 2.8f, paint)
+
+            return bmp
         }
 
         private fun computeLondonSettlementPeriod(instant: Instant): Int {
