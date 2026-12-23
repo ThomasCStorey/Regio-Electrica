@@ -1072,18 +1072,6 @@ function selectGsp(gspId, { fromRefresh = false, skipEnsureVisible = false } = {
   const downstreamBsps = [...childSubs]
     .filter((c) => !c.traced && c.tier === "bsp")
     .slice(0, 12);
-  for (const child of downstreamBsps) {
-    isoLinks.push({
-      dir: "out",
-      kv: 132,
-      from: [gsp.lon, gsp.lat],
-      to: [child.lon, child.lat],
-      mw: 45,
-      title: `${gsp.name} GSP → ${child.name}`,
-      mw_label: child.v_label || `${child.kv} kV`,
-      sub: "Downstream 132 kV BSP (buried feeder)",
-    });
-  }
 
   // Include 66/33 kV primaries fed directly by this GSP (matching the map's feeder cones)
   const directPrimaries = [];
@@ -1103,32 +1091,42 @@ function selectGsp(gspId, { fromRefresh = false, skipEnsureVisible = false } = {
       directPrimaries.push(c);
     }
   }
-  const addedIslandHubs = new Set();
+
+  // Allocate the GSP's actual live demand proportionally across downstream distribution links
+  // instead of injecting hardcoded dummy MW values.
+  const effectiveGspMw =
+    etysSite && Array.isArray(etysSite.gsp_ids) && etysSite.gsp_ids.length === 1 && Array.isArray(etysSiteFlow)
+      ? Math.max(0, Number(etysSiteFlow[1] || 0))
+      : Math.max(0, Number(demandMw || 0));
+  const totalDownstreamCount = Math.max(1, downstreamBsps.length + directPrimaries.slice(0, 28).length);
+  const estDownstreamShareMw = Math.max(1, effectiveGspMw / totalDownstreamCount);
+
+  for (const child of downstreamBsps) {
+    isoLinks.push({
+      dir: "out",
+      kv: Number(child.kv || 132),
+      from: [gsp.lon, gsp.lat],
+      to: [child.lon, child.lat],
+      mw: estDownstreamShareMw,
+      title: `${gsp.name} GSP → ${child.name}`,
+      mw_label: `Est. ~${Math.round(estDownstreamShareMw)} MW (${child.v_label || `${child.kv} kV`})`,
+      sub: "Downstream 132 kV / subsea BSP feeder",
+    });
+  }
+
   for (const child of directPrimaries.slice(0, 28)) {
     const childHub = getPrimaryUpstreamHub(child.id);
     const childTap = childHub?.tap ? [childHub.tap.lon, childHub.tap.lat] : null;
-    const isIslandChild = Boolean(childHub?.isIslandHub);
-    if (isIslandChild && !addedIslandHubs.has(childHub.id) && Array.isArray(childHub.cable) && childHub.cable.length >= 2) {
-      addedIslandHubs.add(childHub.id);
-      isoLinks.push({
-        dir: "out",
-        coords: childHub.cable,
-        mw: 25,
-        title: `${gsp.name} GSP → ${childHub.name}`,
-        mw_label: "33 kV Subsea Cable",
-        sub: "SSEN Island subsea distribution link",
-      });
-    }
     isoLinks.push({
       dir: "out",
       kv: Number(child.kv || 33),
-      from: isIslandChild ? [childHub.lon, childHub.lat] : [gsp.lon, gsp.lat],
+      from: [gsp.lon, gsp.lat],
       to: [child.lon, child.lat],
-      tapPoint: isIslandChild ? null : childTap,
-      straightFeeder: isIslandChild || (!childTap && !child.traced),
-      mw: 25,
+      tapPoint: childTap,
+      straightFeeder: !childTap && !child.traced,
+      mw: estDownstreamShareMw,
       title: `${gsp.name} GSP → ${child.name}`,
-      mw_label: child.v_label || `${child.kv} kV`,
+      mw_label: `Est. ~${Math.round(estDownstreamShareMw)} MW (${child.v_label || `${child.kv} kV`})`,
       sub: "Downstream 66/33 kV Primary Substation (direct GSP feeder)",
     });
   }
@@ -1576,9 +1574,6 @@ function syncMapData() {
   if (state.boundariesGeoJson) {
     setStaticBoundaries(map, state.boundariesGeoJson);
   }
-  if (state.islandGridsGeoJson) {
-    setStaticIslandGrids(map, state.islandGridsGeoJson);
-  }
   if (state.gspRegionsGeoJson) {
     setStaticGspRegions(map, state.gspRegionsGeoJson);
   }
@@ -1587,6 +1582,9 @@ function syncMapData() {
   }
   if (state.etysSubsData) {
     setStaticEtysSubs(state.etysSubsData);
+  }
+  if (state.islandGridsGeoJson) {
+    setStaticIslandGrids(map, state.islandGridsGeoJson);
   }
   if (state.primarySubsData) {
     setStaticPrimarySubs(map, state.primarySubsData);

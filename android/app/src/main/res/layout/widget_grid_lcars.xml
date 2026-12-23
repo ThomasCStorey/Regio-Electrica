@@ -108,187 +108,308 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 4 LCARS Readout Pills -->
+        <!-- Unified LCARS Frequency Scope (Left) + Output / Carbon / Spot Stack (Right) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="90dp"
             android:layout_marginTop="7dp"
             android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="5dp"
+                android:layout_weight="1.24"
                 android:background="@drawable/widget_card_lcars"
                 android:orientation="vertical"
-                android:paddingHorizontal="6dp"
+                android:paddingHorizontal="7dp"
                 android:paddingVertical="4dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:text="OUTPUT"
-                    android:textColor="#F7C28D"
-                    android:textSize="8.5sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/widget_supply_gw"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="— GW"
-                    android:textColor="#FFF4E6"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-condensed"
+                        android:text="FREQ // 60M"
+                        android:textColor="#8FA8E8"
+                        android:textSize="8.5sp" />
 
-                <TextView
-                    android:id="@+id/widget_supply_sub"
-                    android:layout_width="wrap_content"
+                    <TextView
+                        android:id="@+id/widget_freq_range"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-condensed"
+                        android:gravity="end"
+                        android:singleLine="true"
+                        android:text="49.90–50.10"
+                        android:textColor="#B8C8F2"
+                        android:textSize="8.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="GEN — GW"
-                    android:textColor="#B8C8F2"
-                    android:textSize="8.5sp" />
+                    android:gravity="bottom"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/widget_freq_hz"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-condensed"
+                        android:singleLine="true"
+                        android:text="50.00 Hz"
+                        android:textColor="#F2A65A"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/widget_freq_sub"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-condensed"
+                        android:gravity="end"
+                        android:singleLine="true"
+                        android:text="+0.00 Hz"
+                        android:textColor="#F2A65A"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_freq_trace"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:contentDescription="60-minute historic grid frequency waveform"
+                        android:scaleType="fitXY" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="4dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/widget_freq_y_top"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-condensed"
+                            android:includeFontPadding="false"
+                            android:text="50.1"
+                            android:textColor="#8FA8E8"
+                            android:textSize="7.5sp" />
+
+                        <TextView
+                            android:id="@+id/widget_freq_y_mid"
+                            android:layout_width="wrap_content"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-condensed"
+                            android:gravity="center_vertical|end"
+                            android:includeFontPadding="false"
+                            android:text="50.0"
+                            android:textColor="#F7C28D"
+                            android:textSize="7.5sp" />
+
+                        <TextView
+                            android:id="@+id/widget_freq_y_bot"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-condensed"
+                            android:includeFontPadding="false"
+                            android:text="49.9"
+                            android:textColor="#8FA8E8"
+                            android:textSize="7.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/widget_card_lcars"
-                android:orientation="vertical"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="4dp">
+                android:layout_height="match_parent"
+                android:layout_weight="1.0"
+                android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:text="FREQ"
-                    android:textColor="#8FA8E8"
-                    android:textSize="8.5sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_card_lcars"
+                    android:gravity="center_vertical"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="7dp"
+                    android:paddingVertical="3dp">
 
-                <TextView
-                    android:id="@+id/widget_freq_hz"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="50.00"
-                    android:textColor="#F2A65A"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/widget_freq_sub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="±0.00 Hz"
-                    android:textColor="#B8C8F2"
-                    android:textSize="8.5sp" />
-            </LinearLayout>
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-condensed"
+                            android:text="OUTPUT"
+                            android:textColor="#F7C28D"
+                            android:textSize="8.5sp" />
 
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:background="@drawable/widget_card_lcars"
-                android:orientation="vertical"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="4dp">
+                        <TextView
+                            android:id="@+id/widget_supply_sub"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-condensed"
+                            android:gravity="end"
+                            android:singleLine="true"
+                            android:text="DRM — GW"
+                            android:textColor="#B8C8F2"
+                            android:textSize="8.5sp" />
+                    </LinearLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:text="CARBON"
-                    android:textColor="#C792EA"
-                    android:textSize="8.5sp" />
+                    <TextView
+                        android:id="@+id/widget_supply_gw"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-condensed"
+                        android:singleLine="true"
+                        android:text="— GW"
+                        android:textColor="#FFF4E6"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
-                <TextView
-                    android:id="@+id/widget_carbon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="— g"
-                    android:textColor="#8FA8E8"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/widget_carbon_sub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="gCO₂/kWh"
-                    android:textColor="#B8C8F2"
-                    android:textSize="8.5sp" />
-            </LinearLayout>
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/widget_card_lcars"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="3dp">
 
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/widget_card_lcars"
-                android:orientation="vertical"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="4dp">
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:text="SPOT"
-                    android:textColor="#F7C28D"
-                    android:textSize="8.5sp" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-condensed"
+                                android:text="CO₂"
+                                android:textColor="#C792EA"
+                                android:textSize="8sp" />
 
-                <TextView
-                    android:id="@+id/widget_price"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="£—"
-                    android:textColor="#F2A65A"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/widget_carbon_sub"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="2dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:fontFamily="sans-serif-condensed"
+                                android:gravity="end"
+                                android:singleLine="true"
+                                android:text="LOW"
+                                android:textColor="#B8C8F2"
+                                android:textSize="8sp" />
+                        </LinearLayout>
 
-                <TextView
-                    android:id="@+id/widget_price_sub"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif-condensed"
-                    android:singleLine="true"
-                    android:text="/MWh"
-                    android:textColor="#B8C8F2"
-                    android:textSize="8.5sp" />
+                        <TextView
+                            android:id="@+id/widget_carbon"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-condensed"
+                            android:singleLine="true"
+                            android:text="— g"
+                            android:textColor="#8FA8E8"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/widget_card_lcars"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="3dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-condensed"
+                                android:text="SPOT"
+                                android:textColor="#F7C28D"
+                                android:textSize="8sp" />
+
+                            <TextView
+                                android:id="@+id/widget_price_sub"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="2dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:fontFamily="sans-serif-condensed"
+                                android:gravity="end"
+                                android:singleLine="true"
+                                android:text="SP—"
+                                android:textColor="#B8C8F2"
+                                android:textSize="8sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/widget_price"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-condensed"
+                            android:singleLine="true"
+                            android:text="£—"
+                            android:textColor="#F2A65A"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
-
-        <!-- 60-Minute Historic Grid Frequency Scope -->
-        <ImageView
-            android:id="@+id/widget_freq_trace"
-            android:layout_width="match_parent"
-            android:layout_height="30dp"
-            android:layout_marginTop="5dp"
-            android:background="@drawable/widget_card_lcars"
-            android:contentDescription="60-minute historic grid frequency"
-            android:padding="1dp"
-            android:scaleType="fitXY" />
 
         <!-- Expanded 4x3..4x5 Live GB Supergrid LCARS Scope -->
         <LinearLayout

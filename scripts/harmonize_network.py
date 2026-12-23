@@ -952,11 +952,29 @@ def build_station_spurs(
         chosen_d = 999.0
         method = "tx_nearest"
 
+        # 0. For offshore wind farms & explicitly verified major transmission stations (>= 300 MW),
+        #    ALWAYS honor the DC flow model's exact ETYS landfall hub (`exact_hub`) so visual cables,
+        #    Spotlight, and the DC Power Flow solver agree 100% (e.g. Dogger Bank A/B -> Creyke Beck,
+        #    Hornsea 1/2 -> Killingholme, Lincs -> Walpole, Hunterston -> HUNE4, Cruachan -> CRUA2).
+        EXACT_HUB_LOCKED_IDS = {
+            "dogger-bank-a",
+            "dogger-bank-b",
+            "hornsea",
+            "hornsea-two",
+            "lincs-offshore-wind-farm",
+            "hunterston-generator",
+            "crauchan",
+            "viking-wind-farm",
+        }
+        if exact_hub is not None and (
+            st_id in EXACT_HUB_LOCKED_IDS
+            or (is_truly_offshore and d_exact <= 220.0)
+        ):
+            chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
         # 1. If a standalone 132 kV BSP sits right beside the station (< 1.6 km, e.g. Lynemouth
         #    420 MW -> Woodhorn 132 kV BSP at 0.91 km) and closer than any tx_hub, connect there
         #    (skip for huge transmission-connected T_* plants unless literally co-located < 1.2 km).
-        bsp_near_limit = 1.15 if is_large_tx else 1.6
-        if near_bsp is not None and d_bsp <= bsp_near_limit and (near_tx is None or d_bsp + 0.3 < d_tx):
+        elif near_bsp is not None and d_bsp <= (1.15 if is_large_tx else 1.6) and (near_tx is None or d_bsp + 0.3 < d_tx):
             chosen, chosen_d, method = near_bsp, d_bsp, "bsp_local"
         # 2. Voltage sanity for small onshore generators (< 50 MW): strongly prefer a 132 kV BSP,
         #    132 kV ETYS hub, or GSP over a pure 400/275 kV Supergrid switching substation
@@ -967,10 +985,8 @@ def build_station_spurs(
             or d_dist_hub <= d_tx + 1.5
         ):
             chosen, chosen_d, method = best_dist_hub, d_dist_hub, best_dist_method
-        # 3. If exact flow-model ETYS hub is nearby (<= 6 km onshore, or <= 45 km offshore wind)
-        elif exact_hub is not None and (
-            d_exact <= 6.0 or (fuel == "WIND" and d_exact <= 45.0 and (near_tx is None or d_exact <= d_tx + 8.0))
-        ):
+        # 3. If exact flow-model ETYS hub is nearby (<= 15 km onshore, matching build_etys.py)
+        elif exact_hub is not None and d_exact <= 15.0:
             chosen, chosen_d, method = exact_hub, d_exact, "etys_exact"
         # 4. For large transmission-connected stations (>= 300 MW T_*), always prefer nearest TX hub!
         elif is_large_tx and near_tx is not None:

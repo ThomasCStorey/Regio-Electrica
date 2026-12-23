@@ -2472,8 +2472,8 @@
       "id": "hunterston-generator",
       "name": "Hunterston Generator",
       "fuel": "NUCLEAR",
-      "lat": 55.7401,
-      "lon": -4.86721,
+      "lat": 55.74011,
+      "lon": -4.86722,
       "capacity_mw": 1020.0,
       "bmus": [
         "T_HUNB-7",
@@ -3289,7 +3289,7 @@
       "name": "Peterhead",
       "fuel": "CCGT",
       "lat": 57.48092,
-      "lon": -1.80321,
+      "lon": -1.8032,
       "capacity_mw": 1200.0,
       "bmus": [
         "T_PEHE-1",

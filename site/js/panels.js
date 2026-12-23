@@ -191,10 +191,13 @@ export function renderStatusStrip(containerEl, data) {
       ? `SP ${data.settlement_period}`
       : "";
 
+  const warnShortLabel =
+    warnLevel >= 3 ? "STEP 3" : warnLevel === 2 ? "STEP 2" : warnLevel === 1 ? "STEP 1" : "NORM";
+
   containerEl.innerHTML = `
     <div class="strip-item strip-freq" title="GB transmission frequency (last 60 min)">
       <div class="strip-text">
-        <span class="strip-label">Frequency</span>
+        <span class="strip-label"><span class="lbl-full">Frequency</span><span class="lbl-short">Freq</span></span>
         <span class="strip-value ${freqClass}">${hz != null ? `${hz.toFixed(3)} Hz` : "—"}</span>
       </div>
       ${ftlFreqPipsHtml}
@@ -215,7 +218,7 @@ export function renderStatusStrip(containerEl, data) {
 
     <div class="strip-item" title="Latest GB System Imbalance Price (Elexon BMRS)">
       <div class="strip-text">
-        <span class="strip-label">System Price</span>
+        <span class="strip-label"><span class="lbl-full">System Price</span><span class="lbl-short">Price</span></span>
         <span class="strip-value ${priceClass}">${priceVal}</span>
       </div>
       <span class="strip-sub">${priceSub}</span>
@@ -225,7 +228,7 @@ export function renderStatusStrip(containerEl, data) {
 
     <div class="strip-item" title="Great Britain average carbon intensity">
       <div class="strip-text">
-        <span class="strip-label">GB Carbon</span>
+        <span class="strip-label"><span class="lbl-full">GB Carbon</span><span class="lbl-short">Carbon</span></span>
         <span class="strip-value ${carbonClass}">${natCarbon != null ? `${natCarbon} g` : "—"}</span>
       </div>
       <span class="strip-sub">${natIdx ? escapeHtml(natIdx) : "gCO₂/kWh"}</span>
@@ -238,7 +241,8 @@ export function renderStatusStrip(containerEl, data) {
       <span class="strip-warn-group">
         <span class="warn-pill ${warnClass}">
           <span class="warn-dot"></span>
-          <span>${escapeHtml(warn.label || "Normal")}</span>
+          <span class="warn-label-full">${escapeHtml(warn.label || "Normal")}</span>
+          <span class="warn-label-short">${escapeHtml(warnShortLabel)}</span>
         </span>
         ${spLabel ? `<span class="strip-sp-tag">${escapeHtml(spLabel)}</span>` : ""}
       </span>
@@ -564,6 +568,19 @@ export function renderLeftPanel(
     `;
   } else if (layers.dsoMode === "demand") {
     dsoLegendHtml = `
+      <div class="carbon-legend" aria-label="DSO Area Demand scale">
+        <div class="demand-gradient"></div>
+        <div class="carbon-legend-labels">
+          <span>0.6 GW</span>
+          <span>2.2 GW</span>
+          <span>3.5 GW</span>
+          <span>4.8+ GW</span>
+        </div>
+        <div class="dso-hint">14 DSO licence areas (est. regional load) · Click any DSO to inspect</div>
+      </div>
+    `;
+  } else if (layers.dsoMode === "gsp_demand") {
+    dsoLegendHtml = `
       <div class="carbon-legend" aria-label="GSP Catchment Load Density scale">
         <div class="demand-gradient"></div>
         <div class="carbon-legend-labels">
@@ -711,13 +728,14 @@ export function renderLeftPanel(
           <span>Offline plants</span>
         </label>
       </div>
-      <div class="dso-mode-bar" role="group" aria-label="DSO regional overlay mode">
-        <span class="dso-mode-label">DSO Regions</span>
+      <div class="dso-mode-bar" role="group" aria-label="Regional choropleth overlay mode">
+        <span class="dso-mode-label">Regions</span>
         <div class="dso-mode-pills">
-          <button type="button" class="dso-pill ${layers.dsoMode === "off" ? "active" : ""}" data-dso-mode="off">Off</button>
-          <button type="button" class="dso-pill ${layers.dsoMode === "carbon" ? "active" : ""}" data-dso-mode="carbon">Carbon</button>
-          <button type="button" class="dso-pill ${layers.dsoMode === "demand" ? "active" : ""}" data-dso-mode="demand">Demand</button>
-          <button type="button" class="dso-pill ${layers.dsoMode === "balance" ? "active" : ""}" data-dso-mode="balance">Net Flow</button>
+          <button type="button" class="dso-pill ${layers.dsoMode === "off" ? "active" : ""}" data-dso-mode="off" title="Hide regional overlays">Off</button>
+          <button type="button" class="dso-pill ${layers.dsoMode === "carbon" ? "active" : ""}" data-dso-mode="carbon" title="14 DSO licence areas by Carbon Intensity (gCO₂/kWh)">Carbon</button>
+          <button type="button" class="dso-pill ${layers.dsoMode === "demand" ? "active" : ""}" data-dso-mode="demand" title="14 DSO licence areas by Total Demand (GW)">DSO</button>
+          <button type="button" class="dso-pill ${layers.dsoMode === "gsp_demand" ? "active" : ""}" data-dso-mode="gsp_demand" title="357 NESO GSP catchments by Load Density (MW/km²)">GSP</button>
+          <button type="button" class="dso-pill ${layers.dsoMode === "balance" ? "active" : ""}" data-dso-mode="balance" title="14 DSO licence areas by Net Import/Export Balance">Net</button>
         </div>
       </div>
       ${dsoLegendHtml}
@@ -1417,7 +1435,14 @@ export function renderGspDrawer(
     return;
   }
 
-  const dem = Number(demandMw || 0);
+  const rawDem = Number(demandMw || 0);
+  const gspIdsAtSite = Array.isArray(etysSite?.gsp_ids) ? etysSite.gsp_ids : [];
+  const isSingleGspSite = gspIdsAtSite.length <= 1;
+  const solvedSiteLoad =
+    Array.isArray(etysSiteFlow) && etysSiteFlow.length >= 2 ? Math.max(0, Number(etysSiteFlow[1] || 0)) : null;
+  // On single-GSP sites, display the exact DC-reconciled GSP demand so the KPI card and
+  // Bus Throughput balance bar match to the MW (never ~13 MW vs -12 MW).
+  const dem = isSingleGspSite && solvedSiteLoad != null ? solvedSiteLoad : rawDem;
   const weightPct = (Number(gsp.weight_in_dso || 0) * 100).toFixed(1);
   const dsoDemand = dsoData ? Number(dsoData.est_total_demand_mw || 0) : 0;
   const trespLabel =
@@ -1868,11 +1893,14 @@ function buildEtysCircuitsSectionHtml(site, corridorFlowsMap, siteFlow) {
             : "Transit node";
 
   const localUseMw = localLoadMw + localExportMw;
+  const gspCountAtSite = Array.isArray(site?.gsp_ids) ? site.gsp_ids.length : 0;
+  const gspLoadTag =
+    gspCountAtSite > 1 ? `Site GSPs (${gspCountAtSite}) → DSO` : "GSP → DSO";
   const localUseLabel =
     localLoadMw >= 1 && localExportMw >= 1
-      ? `Local load/chg −${Math.round(localUseMw).toLocaleString("en-GB")} MW`
+      ? `DSO/chg −${Math.round(localUseMw).toLocaleString("en-GB")} MW`
       : localLoadMw >= 1
-        ? `GSP load −${Math.round(localLoadMw).toLocaleString("en-GB")} MW`
+        ? `${gspLoadTag} −${Math.round(localLoadMw).toLocaleString("en-GB")} MW`
         : localExportMw >= 1
           ? `Charge/exp −${Math.round(localExportMw).toLocaleString("en-GB")} MW`
           : "";

@@ -381,6 +381,14 @@ class BMUInterpolationTests(unittest.TestCase):
         gsp_dem = allocate_gsp_demand(gsps_reg, dno_regions)
         self.assertEqual(gsp_dem, {"GSP_A": 600.0, "GSP_B": 400.0, "GSP_C": 200.0})
 
+        # Embedded solar & embedded exports reduce net transmission GSP draw
+        dno_with_solar = {
+            "13": {"est_total_demand_mw": 1000.0, "solar_mw": 250.0, "embedded_export_mw": 50.0},
+            "1": {"est_total_demand_mw": 200.0, "solar_mw": 0.0, "embedded_export_mw": 0.0},
+        }
+        gsp_dem_net = allocate_gsp_demand(gsps_reg, dno_with_solar)
+        self.assertEqual(gsp_dem_net, {"GSP_A": 420.0, "GSP_B": 280.0, "GSP_C": 200.0})
+
         # 4-bus meshed ring: 0-1 (b=2), 1-2 (b=2), 0-3 (b=1), 3-2 (b=1), 1-3 (b=1)
         # Bus 0: +1000 MW wind + +200 MW IC = +1200 MW injection
         # Bus 2: -1000 MW London GSPs (GSP_A + GSP_B)

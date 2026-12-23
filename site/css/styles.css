@@ -91,6 +91,11 @@ body {
   color: var(--text-muted);
 }
 
+.lbl-short,
+.warn-label-short {
+  display: none;
+}
+
 .strip-value {
   font-size: 0.86rem;
   font-weight: 700;
@@ -1788,7 +1793,7 @@ body {
   }
 
   .maplibregl-ctrl-top-right {
-    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 140px) !important;
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 112px) !important;
   }
 
   .icon-btn {
@@ -3164,28 +3169,42 @@ button,
     top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 2px);
     left: 8px;
     right: 8px;
-    padding: 5px 8px;
+    padding: 4px 6px;
     overflow: hidden;
   }
 
   .status-strip-inner {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: 1.18fr 0.96fr 1.06fr 0.82fr 0.98fr;
     align-items: center;
-    column-gap: 4px;
-    row-gap: 4px;
+    column-gap: 2px;
+    row-gap: 0;
     width: 100%;
     overflow-x: hidden;
     white-space: nowrap;
   }
 
   .status-strip-inner.europe-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+  }
+
+  .status-strip-inner.europe-strip .strip-item {
+    flex: 1 1 0;
   }
 
   .status-strip-inner .strip-divider,
-  .status-strip-inner .ftl-freq-pips {
+  .status-strip-inner .ftl-freq-pips,
+  .status-strip-inner .strip-mobile-spark,
+  .status-strip-inner .lbl-full,
+  .status-strip-inner .warn-label-full {
     display: none !important;
+  }
+
+  .status-strip-inner .lbl-short,
+  .status-strip-inner .warn-label-short {
+    display: inline;
   }
 
   .status-strip-inner .strip-item {
@@ -3195,70 +3214,72 @@ button,
     border-right: 1px solid rgba(148, 163, 184, 0.16);
   }
 
-  .status-strip-inner .strip-item:nth-of-type(4),
   .status-strip-inner .strip-item:last-child {
-    border-right: none;
-  }
-
-  .status-strip-inner.europe-strip .strip-item:nth-of-type(3),
-  .status-strip-inner.europe-strip .strip-item:nth-of-type(6) {
     border-right: none;
   }
 
   .status-strip-inner .strip-text {
     align-items: center;
     min-width: 0;
+    gap: 1px;
   }
 
   .status-strip-inner .strip-label {
-    font-size: 0.54rem;
+    font-size: 0.5rem;
     letter-spacing: 0.03em;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .status-strip-inner .strip-value {
-    font-size: 0.78rem;
+    font-size: 0.72rem;
+    line-height: 1.15;
   }
 
   .status-strip-inner .strip-warn {
-    grid-column: 1 / -1;
-    justify-content: space-between;
+    grid-column: auto;
+    justify-content: center;
     border-right: none;
-    border-top: 1px solid rgba(148, 163, 184, 0.16);
-    padding: 4px 2px 0;
+    border-top: none;
+    padding: 0 2px;
   }
 
-  .status-strip-inner .strip-mobile-spark {
-    display: inline-flex;
-  }
-
-  .status-strip-inner .strip-mobile-spark .freq-sparkline {
-    display: block;
-    width: 78px;
-    height: 16px;
+  .status-strip-inner .strip-warn-group {
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 1px;
   }
 
   .status-strip-inner .strip-sp-tag {
-    font-size: 0.62rem;
-    font-weight: 700;
+    font-size: 0.5rem;
+    font-weight: 600;
+    text-transform: uppercase;
     letter-spacing: 0.03em;
+    color: var(--text-muted);
+    line-height: 1.1;
   }
 
   .status-strip-inner .warn-pill {
-    padding: 1px 6px;
-    font-size: 0.6rem;
+    padding: 1px 5px;
+    gap: 4px;
+    font-size: 0.58rem;
+    line-height: 1.15;
+  }
+
+  .status-strip-inner .warn-dot {
+    width: 5px;
+    height: 5px;
   }
 
   .overlay-panel {
-    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 74px);
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 46px);
     left: 8px;
     right: 8px;
-    max-height: 46dvh;
+    max-height: 48dvh;
   }
 
   body.has-grid-alert .overlay-panel {
-    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 74px);
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 46px);
   }
 
   .overlay-panel.collapsed .panel-theme-bar {
@@ -3423,7 +3444,7 @@ body.schematic-active .locate-me-btn {
 
 @media (max-width: 780px) {
   .locate-me-btn {
-    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 216px);
+    top: calc(var(--app-sat, env(safe-area-inset-top, 0px)) + 188px);
     right: 10px;
     width: 30px;
     height: 30px;

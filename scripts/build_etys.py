@@ -2281,8 +2281,17 @@ def build_etys_assets() -> dict[str, Any]:
         for a, b in pairs:
             add_circuit(a, b, True, norm_pair)
 
+    # Filter known upstream PyPSA/ETYS bus-code collision: ("BROA_P", "DUBE1") in T1
+    # mistakenly links Broadford (Skye) 186 km across the Highlands to Dunbeath (Caithness, T5).
+    IGNORED_ETYS_PAIRS = {
+        ("BROA_P", "DUBE1"),
+    }
+
     for flop, pairs in within_conns.items():
         for a, b in pairs:
+            pair_key = tuple(sorted((a.strip(), b.strip())))
+            if pair_key in IGNORED_ETYS_PAIRS:
+                continue
             add_circuit(a, b, False, flop.strip())
 
     # Include Shetland HVDC terminal bus in topology
@@ -2819,7 +2828,72 @@ def build_etys_assets() -> dict[str, Any]:
         else:
             gsp_bus[gid] = nearest_bus(g["lon"], g["lat"])
 
-    # Power stations -> prefer exact 4-char BMU prefix / ETYS node match within 15 km, else nearest HV bus
+    # Power stations -> exact official offshore/transmission landfalls first, then 4-char BMU stem
+    # match within 15 km, then harmonize with visual station_spurs.geojson so 100% of stations
+    # inject into the exact same ETYS substation shown on the map and in Spotlight.
+    STATION_EXACT_BUS: dict[str, tuple[str, ...]] = {
+        "dogger-bank-a": ("CREB4",),
+        "dogger-bank-b": ("CREB4",),
+        "hornsea": ("KILL4", "SHBA4"),
+        "hornsea-two": ("KILL4", "SHBA4"),
+        "lincs-offshore-wind-farm": ("WALP_1",),
+        "hunterston-generator": ("HUNE4", "HUER4-"),
+        "crauchan": ("CRUA2",),
+        "viking-wind-farm": ("KERG_HVDC",),
+    }
+
+    # Build early lookup of site_id -> bus_indices for synchronizing station_bus with station_spurs
+    site_buses_early: dict[str, list[int]] = {
+        sid: sdata["bus_indices"] for sid, sdata in sites_by_id.items()
+    }
+
+    # Build optional lookup from harmonized station_spurs.geojson -> ETYS site_id
+    spur_etys_by_station: dict[str, str] = {}
+    spurs_path = STATIC_DIR / "station_spurs.geojson"
+    if spurs_path.exists():
+        try:
+            spurs_geo = json.loads(spurs_path.read_text(encoding="utf-8"))
+            gsp_to_etys = {
+                g["id"]: g.get("etys_site_id")
+                for g in gsps_list
+                if g.get("id") and g.get("etys_site_id")
+            }
+            prim_to_gsp: dict[str, str] = {}
+            if PRIMARY_SUBS_PATH.exists():
+                prim_doc = json.loads(PRIMARY_SUBS_PATH.read_text(encoding="utf-8"))
+                for row in prim_doc.get("items") or []:
+                    if len(row) >= 7 and row[6]:
+                        prim_to_gsp[str(row[0])] = str(row[6])
+            for feat in spurs_geo.get("features") or []:
+                p = feat.get("properties") or {}
+                sid = str(p.get("station_id") or "")
+                tid = str(p.get("target_id") or "")
+                tkind = str(p.get("target_kind") or "")
+                if not sid or not tid:
+                    continue
+                if tkind == "etys" and tid in site_buses_early:
+                    spur_etys_by_station[sid] = tid
+                elif tkind == "gsp":
+                    esid = gsp_to_etys.get(tid)
+                    if esid and esid in site_buses_early:
+                        spur_etys_by_station[sid] = esid
+                elif tkind == "bsp":
+                    gid = prim_to_gsp.get(tid)
+                    esid = gsp_to_etys.get(gid or "")
+                    if esid and esid in site_buses_early:
+                        spur_etys_by_station[sid] = esid
+        except Exception:
+            spur_etys_by_station = {}
+
+    def pick_bus_in_site(site_id: str, pref_kv_val: int) -> int | None:
+        b_list = site_buses_early.get(site_id)
+        if not b_list:
+            return None
+        return min(
+            b_list,
+            key=lambda bi: (abs(int(compact_buses[bi][3]) - pref_kv_val), bi),
+        )
+
     stations_reg = json.loads(STATIONS_PATH.read_text(encoding="utf-8"))
     station_bus: dict[str, int] = {}
     exact_station_hits = 0
@@ -2828,21 +2902,40 @@ def build_etys_assets() -> dict[str, Any]:
         cap = float(st.get("capacity_mw") or 0.0)
         pref_kv = 400 if cap >= 400 else (275 if cap >= 150 else 132)
         matched_idx = None
-        all_bmus = list(st.get("bmus") or []) + list(st.get("ngc_bmus") or [])
-        best_match_score: tuple[int, float] | None = None
-        for bmu in all_bmus:
-            stem = re.sub(r"^(?:[A-Z]_|2__|V__)", "", str(bmu).upper())[:4]
-            cands = by_stem.get(stem) or []
-            for c in cands:
-                d_km = haversine_km(
-                    lat, lon, node_coords[c]["lat"], node_coords[c]["lon"]
-                )
-                if d_km <= 15.0:
-                    kv_diff = abs(bus_kv[c] - pref_kv)
-                    cand_score = (kv_diff, d_km)
-                    if best_match_score is None or cand_score < best_match_score:
-                        best_match_score = cand_score
-                        matched_idx = bus_id_to_idx[c]
+
+        # 1. Explicit verified GB landfall / transmission connection bus
+        if st_id in STATION_EXACT_BUS:
+            matched_idx = next(
+                (
+                    bus_id_to_idx[c]
+                    for c in STATION_EXACT_BUS[st_id]
+                    if c in bus_id_to_idx
+                ),
+                None,
+            )
+
+        # 2. Exact 4-char BMU stem -> ETYS node match within 15 km
+        if matched_idx is None:
+            all_bmus = list(st.get("bmus") or []) + list(st.get("ngc_bmus") or [])
+            best_match_score: tuple[int, float] | None = None
+            for bmu in all_bmus:
+                stem = re.sub(r"^(?:[A-Z]_|2__|V__)", "", str(bmu).upper())[:4]
+                cands = by_stem.get(stem) or []
+                for c in cands:
+                    d_km = haversine_km(
+                        lat, lon, node_coords[c]["lat"], node_coords[c]["lon"]
+                    )
+                    if d_km <= 15.0:
+                        kv_diff = abs(bus_kv[c] - pref_kv)
+                        cand_score = (kv_diff, d_km)
+                        if best_match_score is None or cand_score < best_match_score:
+                            best_match_score = cand_score
+                            matched_idx = bus_id_to_idx[c]
+
+        # 3. Sync with visual station_spurs.geojson target ETYS site when non-exact
+        if matched_idx is None and st_id in spur_etys_by_station:
+            matched_idx = pick_bus_in_site(spur_etys_by_station[st_id], pref_kv)
+
         if matched_idx is not None:
             station_bus[st_id] = matched_idx
             exact_station_hits += 1

@@ -184,6 +184,43 @@ class TestEtysTransmissionModel(unittest.TestCase):
         for sid in ("dogger-bank-a", "dogger-bank-b", "hornsea", "hornsea-two", "viking-wind-farm"):
             self.assertIn(sid, by_id, f"Missing station spur for {sid}")
 
+        # Verify visual spurs and DC power flow station_bus point to the EXACT same ETYS site
+        buses = self.flow_model["buses"]
+        station_bus = self.flow_model["station_bus"]
+        gsp_to_etys = {g["id"]: g.get("etys_site_id") for g in self.gsps["gsps"]}
+        prims = json.loads((REPO_ROOT / "site" / "static" / "primary_substations.json").read_text(encoding="utf-8"))["items"]
+        prim_to_gsp = {str(r[0]): r[6] for r in prims}
+        mismatches = []
+        for sid, sp in by_id.items():
+            b_idx = station_bus.get(sid)
+            if b_idx is None:
+                continue
+            dc_site = buses[b_idx][4]
+            tkind = sp.get("target_kind")
+            tid = str(sp.get("target_id") or "")
+            spur_site = None
+            if tkind == "etys":
+                spur_site = tid
+            elif tkind == "gsp":
+                spur_site = gsp_to_etys.get(tid) or tid
+            elif tkind == "bsp":
+                spur_site = gsp_to_etys.get(prim_to_gsp.get(tid, ""))
+            if spur_site and dc_site and spur_site != dc_site:
+                mismatches.append((sid, dc_site, spur_site))
+        self.assertEqual(mismatches, [], f"Station spur vs DC bus mismatches: {mismatches[:5]}")
+
+        # Verify major offshore landfalls & no Broadford-Dunbeath phantom wormhole edge
+        self.assertEqual(buses[station_bus["dogger-bank-a"]][4], "CREB4")
+        self.assertEqual(buses[station_bus["dogger-bank-b"]][4], "CREB4")
+        self.assertEqual(buses[station_bus["hornsea-two"]][4], "KILL4")
+        self.assertEqual(buses[station_bus["hunterston-generator"]][4], "HUNE4")
+        self.assertEqual(buses[station_bus["crauchan"]][4], "CRUA2")
+        bad_edge = [
+            e for e in self.flow_model["edges"]
+            if {e.get("u_site"), e.get("v_site")} == {"BROA_P", "DUBE1"}
+        ]
+        self.assertEqual(bad_edge, [], "Phantom 186 km Broadford-Dunbeath edge must not exist")
+
     def test_etys_voltage_integrity_flop_signs_and_shetland_hvdc(self) -> None:
         import math
         import re

@@ -288,12 +288,18 @@ class GridWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_network_container, View.GONE)
             }
 
+            val freqScopeWidthDp = (((widgetWdp - (if (theme == "lcars") 40f else 28f) - 5f) * (1.24f / 2.24f)) - 40f).coerceIn(100f, 280f)
+            val freqScopeHeightDp = 42f
+            val freqBmpW = (freqScopeWidthDp * 3f).roundToInt().coerceIn(320, 720)
+            val freqBmpH = (freqScopeHeightDp * 3f).roundToInt().coerceIn(110, 160)
+
             if (telemetry == null) {
                 views.setTextViewText(R.id.widget_updated, "SYNCING…")
+                views.setTextViewText(R.id.widget_freq_range, "SYNCING…")
                 views.setTextViewText(R.id.widget_boundary_strip, "CONNECTING TO ELEXON & NESO…")
                 views.setImageViewBitmap(
                     R.id.widget_freq_trace,
-                    renderFrequencyTraceBitmap(emptyList(), null, theme),
+                    renderFrequencyTraceBitmap(emptyList(), null, theme, freqBmpW, freqBmpH, 0.10),
                 )
                 views.setImageViewBitmap(
                     R.id.widget_fuel_bar,
@@ -410,10 +416,10 @@ class GridWidgetProvider : AppWidgetProvider() {
                 } else {
                     shortIdx
                 }
-                views.setTextViewText(R.id.widget_carbon_sub, "$formattedIdx · g/kWh")
+                views.setTextViewText(R.id.widget_carbon_sub, formattedIdx)
             } else {
                 views.setTextViewText(R.id.widget_carbon, "— g")
-                views.setTextViewText(R.id.widget_carbon_sub, "gCO₂/kWh")
+                views.setTextViewText(R.id.widget_carbon_sub, "g/kWh")
             }
 
             // Imbalance Price £/MWh + live Europe/London Settlement Period
@@ -424,7 +430,7 @@ class GridWidgetProvider : AppWidgetProvider() {
             } else {
                 views.setTextViewText(R.id.widget_price, "£—")
             }
-            views.setTextViewText(R.id.widget_price_sub, "SP$spNum · £/MWh")
+            views.setTextViewText(R.id.widget_price_sub, "SP$spNum")
 
             // Clean Power % (Renewables + Nuclear together!)
             val clean = telemetry.lowCarbonPct ?: telemetry.renewablePct
@@ -493,17 +499,47 @@ class GridWidgetProvider : AppWidgetProvider() {
                 if (parts.isNotEmpty()) parts.joinToString("  ·  ") else "LIVE GB SUPERGRID TELEMETRY",
             )
 
-            // 60-minute historic frequency sparkline bitmap
-            val showFreqTrace = effectiveHeightDp == 0 || effectiveHeightDp >= 145
-            if (showFreqTrace) {
-                views.setViewVisibility(R.id.widget_freq_trace, View.VISIBLE)
-                views.setImageViewBitmap(
-                    R.id.widget_freq_trace,
-                    renderFrequencyTraceBitmap(telemetry.frequencyTrace, telemetry.frequencyHz, theme),
+            // Unified 60-minute historic frequency oscilloscope (pure vector bitmap + crisp native scale labels)
+            val freqSeries = when {
+                telemetry.frequencyTrace.size >= 2 -> telemetry.frequencyTrace
+                telemetry.frequencyHz != null -> listOf(telemetry.frequencyHz, telemetry.frequencyHz)
+                else -> emptyList()
+            }
+            val halfSpan = if (freqSeries.isNotEmpty()) {
+                val maxDev = freqSeries.maxOf { abs(it - 50.0) }
+                // Snap symmetrically around 50.00 Hz in crisp 0.05 Hz steps (minimum ±0.10 Hz)
+                val rawHalf = (maxDev + 0.015).coerceAtLeast(0.10)
+                (kotlin.math.ceil(rawHalf * 20.0) / 20.0).coerceAtMost(0.50)
+            } else {
+                0.10
+            }
+            views.setTextViewText(
+                R.id.widget_freq_y_top,
+                String.format(Locale.UK, "%.2f", 50.0 + halfSpan).let {
+                    if (it.endsWith("0")) it.dropLast(1) else it
+                },
+            )
+            views.setTextViewText(R.id.widget_freq_y_mid, "50.0")
+            views.setTextViewText(
+                R.id.widget_freq_y_bot,
+                String.format(Locale.UK, "%.2f", 50.0 - halfSpan).let {
+                    if (it.endsWith("0")) it.dropLast(1) else it
+                },
+            )
+            if (freqSeries.isNotEmpty()) {
+                val minV = freqSeries.min()
+                val maxV = freqSeries.max()
+                views.setTextViewText(
+                    R.id.widget_freq_range,
+                    String.format(Locale.UK, "%.2f–%.2f", minV, maxV),
                 )
             } else {
-                views.setViewVisibility(R.id.widget_freq_trace, View.GONE)
+                views.setTextViewText(R.id.widget_freq_range, "—")
             }
+            views.setImageViewBitmap(
+                R.id.widget_freq_trace,
+                renderFrequencyTraceBitmap(freqSeries, telemetry.frequencyHz, theme, freqBmpW, freqBmpH, halfSpan),
+            )
 
             // High-DPI theme-styled fuel mix bar bitmap
             views.setImageViewBitmap(
@@ -514,76 +550,65 @@ class GridWidgetProvider : AppWidgetProvider() {
         }
 
         private fun renderFrequencyTraceBitmap(
-            trace: List<Double>,
+            series: List<Double>,
             currentHz: Double?,
             theme: String,
+            widthPx: Int,
+            heightPx: Int,
+            halfSpan: Double,
         ): Bitmap {
-            val w = 960
-            val h = 90
+            val w = widthPx.coerceAtLeast(240)
+            val h = heightPx.coerceAtLeast(90)
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             val isMono = theme == "ftl"
             val isLcars = theme == "lcars"
 
-            // Background & border come natively from @drawable/widget_card_* on the ImageView
-            // so corner radii, stroke width, and tint match the KPI cards pixel-for-pixel.
-            val dividerCol = when (theme) {
-                "lcars" -> Color.parseColor("#448FA8E8")
-                "standard" -> Color.parseColor("#2E405B")
-                else -> Color.parseColor("#496A89")
-            }
-            val mutedCol = when (theme) {
-                "lcars" -> Color.parseColor("#8FA8E8")
-                "standard" -> Color.parseColor("#94A3B8")
-                else -> Color.parseColor("#7FA3C2")
-            }
-            val textCol = when (theme) {
-                "lcars" -> Color.parseColor("#FFF4E6")
-                else -> Color.parseColor("#E2F0FF")
+            // Pure vector oscilloscope canvas — ZERO text inside bitmap so aspect scaling never distorts fonts.
+            val padX = 10f
+            val padY = 12f
+            val plotL = padX
+            val plotR = w - padX
+            val plotT = padY
+            val plotB = h - padY
+            val plotW = (plotR - plotL).coerceAtLeast(20f)
+            val plotH = (plotB - plotT).coerceAtLeast(20f)
+
+            val yMin = 50.0 - halfSpan
+            val yMax = 50.0 + halfSpan
+            val span = (yMax - yMin).coerceAtLeast(0.10)
+            fun yFor(hz: Double): Float {
+                val norm = ((yMax - hz) / span).toFloat().coerceIn(0f, 1f)
+                return plotT + norm * plotH
             }
 
-            val series = when {
-                trace.size >= 2 -> trace
-                currentHz != null -> listOf(currentHz, currentHz)
-                else -> emptyList()
+            // Subtle vertical time grid (15m intervals)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.4f
+            paint.color = Color.argb(34, 148, 163, 184)
+            for (q in 1..3) {
+                val gx = plotL + plotW * (q / 4f)
+                canvas.drawLine(gx, plotT, gx, plotB, paint)
             }
 
-            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-                textSize = 21f
-                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
-                isFakeBoldText = true
-                color = mutedCol
-            }
-            val rangePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-                textSize = 21f
-                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT_BOLD
-                isFakeBoldText = true
-                color = textCol
-            }
-            val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-                textSize = 18f
-                typeface = if (isMono) Typeface.MONOSPACE else Typeface.DEFAULT
-                color = mutedCol
-                textAlign = Paint.Align.RIGHT
-            }
+            // Top / bottom symmetric guide lines (aligned with native widget_freq_y_top / y_bot)
+            val y50 = yFor(50.0)
+            paint.strokeWidth = 1.6f
+            paint.color = Color.argb(58, 148, 163, 184)
+            canvas.drawLine(plotL, plotT, plotR, plotT, paint)
+            canvas.drawLine(plotL, plotB, plotR, plotB, paint)
 
-            val titleText = when {
-                isLcars -> "FREQ // 60M"
-                isMono -> "FREQ 60M"
-                else -> "Freq 60m"
-            }
-            canvas.drawText(titleText, 20f, 34f, titlePaint)
+            // Crisp dashed 50.00 Hz nominal centerline (aligned with native widget_freq_y_mid)
+            paint.strokeWidth = 2.0f
+            paint.color = Color.argb(145, 148, 163, 184)
+            paint.pathEffect = DashPathEffect(floatArrayOf(9f, 7f), 0f)
+            canvas.drawLine(plotL, y50, plotR, y50, paint)
+            paint.pathEffect = null
 
-            if (series.isEmpty()) {
-                rangePaint.color = mutedCol
-                canvas.drawText("Syncing trace…", 20f, 68f, rangePaint)
-                return bmp
-            }
+            if (series.isEmpty()) return bmp
 
-            val minV = series.min()
-            val maxV = series.max()
-            val latest = series.last()
+            val latest = currentHz ?: series.last()
             val dev = abs(latest - 50.0)
             val lineCol = when {
                 dev >= 0.15 -> Color.parseColor("#F43F5E")
@@ -593,57 +618,6 @@ class GridWidgetProvider : AppWidgetProvider() {
                 else -> Color.parseColor("#34D399")
             }
 
-            rangePaint.color = lineCol
-            canvas.drawText(
-                String.format(Locale.UK, "%.2f–%.2f Hz", minV, maxV),
-                20f,
-                68f,
-                rangePaint,
-            )
-
-            // Plot bounds (right of text column, left of y-axis scale ticks)
-            val plotL = 262f
-            val plotR = w - 74f
-            val plotT = 13f
-            val plotB = h - 13f
-            val plotW = plotR - plotL
-            val plotH = plotB - plotT
-
-            val yMin = kotlin.math.min(49.88, minV - 0.025)
-            val yMax = kotlin.math.max(50.12, maxV + 0.025)
-            val span = (yMax - yMin).coerceAtLeast(0.16)
-            fun yFor(hz: Double): Float {
-                val norm = ((yMax - hz) / span).toFloat().coerceIn(0f, 1f)
-                return plotT + norm * plotH
-            }
-
-            // Subtle vertical divider between text column & chart
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.6f
-            paint.color = dividerCol
-            canvas.drawLine(246f, 14f, 246f, h - 14f, paint)
-
-            // Subtle ±0.10 Hz guide lines + dashed 50.00 Hz nominal centerline
-            val y50 = yFor(50.0)
-            val yHi = yFor(50.1)
-            val yLo = yFor(49.9)
-            paint.strokeWidth = 1.4f
-            paint.color = Color.argb(55, 148, 163, 184)
-            canvas.drawLine(plotL, yHi, plotR, yHi, paint)
-            canvas.drawLine(plotL, yLo, plotR, yLo, paint)
-
-            paint.strokeWidth = 2.0f
-            paint.color = Color.argb(135, 148, 163, 184)
-            paint.pathEffect = DashPathEffect(floatArrayOf(8f, 6f), 0f)
-            canvas.drawLine(plotL, y50, plotR, y50, paint)
-            paint.pathEffect = null
-
-            // Right-side scale ticks (50.1 / 50.0 / 49.9)
-            canvas.drawText("50.1", w - 14f, (yHi + 6f).coerceIn(22f, h - 10f), tickPaint)
-            canvas.drawText("50.0", w - 14f, (y50 + 6f).coerceIn(22f, h - 10f), tickPaint)
-            canvas.drawText("49.9", w - 14f, (yLo + 6f).coerceIn(22f, h - 10f), tickPaint)
-
-            // Waveform polyline + subtle shaded band relative to 50.00 Hz nominal
             val linePath = Path()
             val fillPath = Path()
             val stepX = plotW / (series.size - 1).coerceAtLeast(1).toFloat()
@@ -667,23 +641,25 @@ class GridWidgetProvider : AppWidgetProvider() {
             fillPath.close()
 
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(48, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
+            paint.color = Color.argb(52, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
             canvas.drawPath(fillPath, paint)
 
-            // Soft glow + crisp main trace
+            // Soft oscilloscope glow + razor-sharp trace
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = 6.5f
+            paint.strokeWidth = 7.5f
             paint.color = Color.argb(65, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
             canvas.drawPath(linePath, paint)
 
-            paint.strokeWidth = 3.2f
+            paint.strokeWidth = 3.4f
             paint.color = lineCol
             canvas.drawPath(linePath, paint)
 
-            // Live current-value dot at right endpoint
+            // Crisp live current-value beacon dot (1:1 aspect-matched circle)
             paint.style = Paint.Style.FILL
+            paint.color = Color.argb(90, Color.red(lineCol), Color.green(lineCol), Color.blue(lineCol))
+            canvas.drawCircle(lastX, lastY, 10.5f, paint)
             paint.color = lineCol
             canvas.drawCircle(lastX, lastY, 6.2f, paint)
             paint.color = Color.WHITE

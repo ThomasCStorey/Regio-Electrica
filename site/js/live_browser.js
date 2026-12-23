@@ -884,9 +884,13 @@ function allocateGspDemandJs(gspsData, dnoRegions) {
   for (const gsp of gspsData.gsps) {
     if (!gsp?.id) continue;
     const dso = dnoRegions[String(gsp.dno_region_id || "")];
-    const dem = Number(dso?.est_total_demand_mw || 0);
+    const grossDem = Number(dso?.est_total_demand_mw || 0);
+    const embSolar = Math.max(0, Number(dso?.solar_mw || 0));
+    const embExport = Math.max(0, Number(dso?.embedded_export_mw || 0));
+    // Embedded solar & distribution-connected generation offset transmission GSP offtake.
+    const txDem = Math.max(0, grossDem - embSolar - embExport);
     const w = Number(gsp.weight_in_dso || 0);
-    const val = toNum(Math.max(0, dem * w), 1);
+    const val = toNum(Math.max(0, txDem * w), 1);
     out[gsp.id] = val;
     sumPos += val;
   }

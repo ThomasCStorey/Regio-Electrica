@@ -1871,8 +1871,10 @@ def allocate_gsp_demand(
     gsps_registry: dict[str, Any],
     dno_regions: dict[str, dict[str, Any]],
 ) -> dict[str, float]:
-    """Allocate each DSO's live estimated demand across its Grid Supply Points (GSPs)
-    using NESO tRESP demand weights (`weight_in_dso`). Returns `{gsp_id: demand_mw}`.
+    """Allocate each DSO's net transmission-level demand (gross DSO demand minus
+    in-area embedded solar & embedded VLP/E_* generation sitting behind the GSPs)
+    across its Grid Supply Points using NESO tRESP weights (`weight_in_dso`).
+    Returns `{gsp_id: demand_mw}`.
     """
     result: dict[str, float] = {}
     for gsp in gsps_registry.get("gsps", []):
@@ -1881,9 +1883,16 @@ def allocate_gsp_demand(
             continue
         rid = str(gsp.get("dno_region_id") or "")
         dso = dno_regions.get(rid)
-        dso_demand = float(dso.get("est_total_demand_mw") or 0.0) if dso else 0.0
+        if dso:
+            gross_dem = float(dso.get("est_total_demand_mw") or 0.0)
+            emb_solar = max(0.0, float(dso.get("solar_mw") or 0.0))
+            emb_export = max(0.0, float(dso.get("embedded_export_mw") or 0.0))
+            # Embedded solar & distribution-connected generation offset transmission GSP offtake.
+            dso_tx_demand = max(0.0, gross_dem - emb_solar - emb_export)
+        else:
+            dso_tx_demand = 0.0
         weight = float(gsp.get("weight_in_dso") or 0.0)
-        result[gsp_id] = round(max(0.0, dso_demand * weight), 1)
+        result[gsp_id] = round(max(0.0, dso_tx_demand * weight), 1)
     return result
 
 

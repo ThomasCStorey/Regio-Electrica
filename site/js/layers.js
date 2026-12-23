@@ -180,6 +180,7 @@ let layersInitialized = false;
 let rawGridFeatures = [];
 let rawSubtx132Features = [];
 let rawSubtxInferredFeatures = [];
+let rawIslandGridFeatures = [];
 let physicalOsmGraph = null;
 let rawInterconnectorFeatures = [];
 let rawSubseaAcFeatures = [];
@@ -211,7 +212,7 @@ let activeMapRef = null;
 
 let currentHvdcVisible = true;
 let currentBoundariesVisible = true;
-let currentDsoMode = "off"; // "off" | "carbon" | "demand" | "balance"
+let currentDsoMode = "off"; // "off" | "carbon" | "demand" | "gsp_demand" | "balance"
 let currentAnimateFlows = true;
 let currentGbActive = true;
 let currentIsolationActive = false;
@@ -1813,7 +1814,7 @@ export function initGridAndStationLayers(
     id: LAYER_ISOLATE_ARROWS,
     type: "symbol",
     source: NODE_ISOLATION_SOURCE,
-    filter: ["!=", ["get", "dir"], "idle"],
+    filter: ["all", ["!=", ["get", "dir"], "idle"], ["!=", ["get", "speculative"], 1]],
     layout: {
       "symbol-placement": "line",
       "symbol-spacing": 68,
@@ -1827,8 +1828,8 @@ export function initGridAndStationLayers(
         "interpolate",
         ["linear"],
         ["zoom"],
-        5, ["case", ["==", ["get", "speculative"], 1], 0.52, 0.56],
-        9, ["case", ["==", ["get", "speculative"], 1], 0.68, 0.78],
+        5, 0.56,
+        9, 0.78,
       ],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
@@ -2391,9 +2392,9 @@ export function initGridAndStationLayers(
     if (hoverPopup) hoverPopup.remove();
   });
 
-  // 357-Region GSP Catchment Demand hover (when Demand mode is active)
+  // 357-Region GSP Catchment Demand hover (when GSP Demand mode is active)
   map.on("mousemove", LAYER_GSP_REGIONS_FILL, (e) => {
-    if (currentDsoMode !== "demand" || !currentGbActive) return;
+    if (currentDsoMode !== "gsp_demand" || !currentGbActive) return;
     const higherHits = map.queryRenderedFeatures(e.point, {
       layers: [LAYER_CIRCLES, LAYER_GSPS, ...etysLayers, LAYER_BSP_SUBS, LAYER_PRIMARY_SUBS, ...hoverableLineLayers],
     });
@@ -2524,7 +2525,7 @@ export function initGridAndStationLayers(
     });
     if (pointHits.length) return;
 
-    if (currentDsoMode === "demand" && rawGspRegionFeatures.length) {
+    if (currentDsoMode === "gsp_demand" && rawGspRegionFeatures.length) {
       const gspRegHits = map.queryRenderedFeatures(e.point, {
         layers: [LAYER_GSP_REGIONS_FILL],
       });
@@ -3590,6 +3591,11 @@ const SPOTLIGHT_DIM_TARGETS = [
   [LAYER_STATION_SPURS, "line-opacity", 0.08],
   [LAYER_STATION_SPURS_ANIM, "line-opacity", 0.06],
   [LAYER_STATION_SPURS_OFFLINE, "line-opacity", 0.06],
+  [LAYER_ISLAND_SUBSEA_GLOW, "line-opacity", 0.03],
+  [LAYER_ISLAND_SUBSEA, "line-opacity", 0.1],
+  [LAYER_ISLAND_SUBSEA_ANIM, "line-opacity", 0.06],
+  [LAYER_ISLAND_SUBSEA_LV, "line-opacity", 0.08],
+  [LAYER_ISLAND_BACKBONE, "line-opacity", 0.08],
 ];
 
 // Major GB estuary / strait barrier polylines — prevent inferred distribution cones crossing open water
@@ -3676,6 +3682,19 @@ function getPhysicalOsmGraph() {
     const g = feat?.geometry;
     if (g?.type === "LineString" && Array.isArray(g.coordinates) && g.coordinates.length >= 2) {
       rawLines.push({ coords: g.coordinates, kv: Number(p.kv || 132), buried: true });
+    }
+  }
+  for (const feat of rawIslandGridFeatures) {
+    const p = feat?.properties || {};
+    if (p.kind !== "island_cable") continue;
+    const g = feat?.geometry;
+    if (!g) continue;
+    const kv = Number(p.voltage_kv || 33);
+    const cls = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const cl of cls) {
+      if (Array.isArray(cl) && cl.length >= 2) {
+        rawLines.push({ coords: cl, kv, buried: Boolean(p.subsea) });
+      }
     }
   }
 
@@ -3793,7 +3812,8 @@ function findPhysicalOsmPath(fromLonLat, toLonLat, targetKv = 400) {
   if (!starts.length || !goals.length) return null;
 
   const goalDistMap = new Map(goals);
-  const maxCost = Math.max(8.0, crowKm * 2.55);
+  const kvTarget = Number(targetKv || 400);
+  const maxCost = kvTarget <= 66 ? Math.max(12.0, crowKm * 3.15) : Math.max(8.0, crowKm * 2.55);
   const n = graph.nodes.length;
   const dist = new Float64Array(n);
   dist.fill(Infinity);
@@ -3848,7 +3868,6 @@ function findPhysicalOsmPath(fromLonLat, toLonLat, targetKv = 400) {
 
   let bestGoal = -1;
   let bestGoalTotal = maxCost;
-  const kvTarget = Number(targetKv || 400);
 
   while (heap.length) {
     const [curCost, u] = pop();
@@ -4179,35 +4198,8 @@ export function setNodeFlowIsolation(map, payload) {
       }
     }
 
-    if (link.straightFeeder) {
-      const coords = [link.from, link.to];
-      const midpoint = [(link.from[0] + link.to[0]) * 0.5, (link.from[1] + link.to[1]) * 0.5];
-      lineFeatures.push({
-        type: "Feature",
-        geometry: { type: "LineString", coordinates: coords },
-        properties: {
-          kind: "isolated_flow",
-          speculative: 1,
-          dir,
-          abs_mw: absMw,
-          title: link.title || "",
-          mw_label: link.mw_label || "",
-          sub: link.sub || "Inferred 66/33 kV distribution feeder",
-        },
-      });
-      if (link.label) {
-        labelFeatures.push({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: midpoint },
-          properties: { dir, label: link.label },
-        });
-      }
-      return;
-    }
-
-    // Route Spotlight directly along the REAL contiguous physical OSM + buried-cable
-    // shortest path connecting `from` -> `to`; fall back to edge-projected OSM segments
-    // or a curved arc only if no physical OSM route exists.
+    // Route Spotlight directly along REAL physical OSM + buried + island subsea cables FIRST
+    // (including 66/33 kV island subsea cables like Skye–Harris and South Uist Interconnector!)
     const routedPath = findPhysicalOsmPath(link.from, link.to, link.kv || 400);
     if (routedPath && routedPath.length >= 2) {
       lineFeatures.push({
@@ -4231,6 +4223,32 @@ export function setNodeFlowIsolation(map, payload) {
             properties: { dir, label: link.label },
           });
         }
+      }
+      return;
+    }
+
+    if (link.straightFeeder) {
+      const coords = [link.from, link.to];
+      const midpoint = [(link.from[0] + link.to[0]) * 0.5, (link.from[1] + link.to[1]) * 0.5];
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          kind: "isolated_flow",
+          speculative: 1,
+          dir,
+          abs_mw: absMw,
+          title: link.title || "",
+          mw_label: link.mw_label || "",
+          sub: link.sub || "Inferred 66/33 kV distribution feeder",
+        },
+      });
+      if (link.label) {
+        labelFeatures.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: midpoint },
+          properties: { dir, label: link.label },
+        });
       }
       return;
     }
@@ -4534,103 +4552,8 @@ function rebuildPrimaryFeeders(map) {
     return best;
   }
 
-  // Known SSEN 33 kV island subsea distribution landing hubs so Scottish islands
-  // (Orkney, Shetland outer islands, Outer Hebrides, Mull, Islay, Arran) wire cleanly
-  // to their real subsea cables instead of floating marooned.
-  const ISLAND_SUBSEA_HUBS = [
-    {
-      id: "island-orkney",
-      name: "Kirkwall (Orkney 33 kV Subsea)",
-      lon: -2.960,
-      lat: 58.980,
-      gspId: "THSO_P",
-      dnoId: 17,
-      cable: [[-3.536, 58.587], [-3.320, 58.745], [-3.185, 58.855], [-2.960, 58.980]],
-      fromName: "Thurso GSP",
-    },
-    {
-      id: "island-uist",
-      name: "Lochmaddy / Uist (33 kV Subsea)",
-      lon: -7.170,
-      lat: 57.595,
-      gspId: "ARMO_P",
-      dnoId: 17,
-      cable: [[-6.646, 57.554], [-6.910, 57.575], [-7.170, 57.595]],
-      fromName: "Ardmore GSP (Skye)",
-    },
-    {
-      id: "island-mull",
-      name: "Craignure (Mull 33 kV Subsea)",
-      lon: -5.706,
-      lat: 56.471,
-      gspId: "TAYN_P",
-      dnoId: 17,
-      cable: [[-5.475, 56.415], [-5.590, 56.445], [-5.706, 56.471]],
-      fromName: "Oban / Taynuilt GSP",
-    },
-    {
-      id: "island-islay",
-      name: "Port Ellen / Bowmore (Islay 33 kV Subsea)",
-      lon: -6.190,
-      lat: 55.760,
-      gspId: "CRSS1",
-      dnoId: 17,
-      cable: [[-5.465, 55.815], [-5.840, 55.790], [-6.190, 55.760]],
-      fromName: "Kintyre (Crossaig BSP)",
-    },
-    {
-      id: "island-arran",
-      name: "Brodick (Arran 33 kV Subsea)",
-      lon: -5.148,
-      lat: 55.578,
-      gspId: "CRSS1",
-      dnoId: 17,
-      cable: [[-5.465, 55.595], [-5.300, 55.588], [-5.148, 55.578]],
-      fromName: "Kintyre (Carradale)",
-    },
-    {
-      id: "island-yell-shetland",
-      name: "Yell / Unst (Shetland 33 kV Subsea)",
-      lon: -1.075,
-      lat: 60.595,
-      gspId: "KERG_HVDC",
-      dnoId: 17,
-      cable: [[-1.295, 60.270], [-1.185, 60.455], [-1.075, 60.595]],
-      fromName: "Kergord HVDC (Shetland)",
-    },
-  ];
-
-  for (const ih of ISLAND_SUBSEA_HUBS) {
-    registerHub({
-      id: ih.id,
-      kind: "gsp",
-      name: ih.name,
-      lon: ih.lon,
-      lat: ih.lat,
-      gspId: ih.gspId,
-      dnoId: ih.dnoId,
-      isIslandHub: true,
-      cable: ih.cable,
-      fromName: ih.fromName,
-    });
-  }
-
-  for (const ih of ISLAND_SUBSEA_HUBS) {
-    feederFeatures.push({
-      type: "Feature",
-      geometry: {
-        type: "LineString",
-        coordinates: ih.cable,
-      },
-      properties: {
-        kind: "primary_pulse",
-        primary_name: ih.name,
-        kv: 33,
-        upstream_name: ih.fromName,
-        upstream_kind: "subsea_33kv",
-      },
-    });
-  }
+  // Legacy straight-line ISLAND_SUBSEA_HUBS removed: real OSM subsea cables & 33 kV island
+  // backbones from `island_grids.geojson` now render directly and feed `getPhysicalOsmGraph()`.
 
   primaryUpstreamById = new Map();
   primariesByUpstreamHub = new Map();
@@ -4776,7 +4699,7 @@ export function setStaticGspRegions(map, geojson) {
   if (!geojson || !Array.isArray(geojson.features)) return;
   rawGspRegionFeatures = geojson.features;
   gspRegionsSourceDirty = true;
-  if (currentDsoMode === "demand" && lastGspDemandMapForRegions) {
+  if (currentDsoMode === "gsp_demand" && lastGspDemandMapForRegions) {
     flushGspRegionsSource(map);
   }
 }
@@ -4827,16 +4750,61 @@ function flushGspRegionsSource(map) {
 export function updateGspRegionsLayer(map, gspDemandMap) {
   lastGspDemandMapForRegions = gspDemandMap || {};
   gspRegionsSourceDirty = true;
-  if (currentDsoMode === "demand") {
+  if (currentDsoMode === "gsp_demand") {
     flushGspRegionsSource(map);
   }
 }
 
+function orientIslandSubseaFeatures(features) {
+  // Orient every subsea island cable outward from its nearest GB GSP/ETYS hub so marching
+  // flow pulses travel GB/hub -> island instead of following arbitrary OSM way direction.
+  const hubs = [];
+  for (const g of rawGspList) {
+    if (typeof g.lat === "number" && typeof g.lon === "number") hubs.push([g.lon, g.lat]);
+  }
+  for (const e of rawEtysSiteList) {
+    if (typeof e.lat === "number" && typeof e.lon === "number") hubs.push([e.lon, e.lat]);
+  }
+  if (!hubs.length) return features;
+
+  const nearestHubDist = (lon, lat) => {
+    let best = Infinity;
+    for (let i = 0; i < hubs.length; i += 1) {
+      const d = approxDistKm(lat, lon, hubs[i][1], hubs[i][0]);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+
+  return features.map((feat) => {
+    const p = feat?.properties || {};
+    const g = feat?.geometry;
+    if (p.kind !== "island_cable" || !p.subsea || g?.type !== "LineString" || !Array.isArray(g.coordinates) || g.coordinates.length < 2) {
+      return feat;
+    }
+    const coords = g.coordinates;
+    const dStart = nearestHubDist(coords[0][0], coords[0][1]);
+    const dEnd = nearestHubDist(coords[coords.length - 1][0], coords[coords.length - 1][1]);
+    if (dEnd + 0.05 < dStart) {
+      return {
+        ...feat,
+        geometry: {
+          ...g,
+          coordinates: [...coords].reverse(),
+        },
+      };
+    }
+    return feat;
+  });
+}
+
 export function setStaticIslandGrids(map, geojson) {
   if (!layersInitialized || !geojson || !Array.isArray(geojson.features)) return;
+  rawIslandGridFeatures = orientIslandSubseaFeatures(geojson.features);
+  physicalOsmGraph = null;
   const src = map.getSource(ISLAND_GRIDS_SOURCE);
   if (src) {
-    src.setData(geojson);
+    src.setData({ ...geojson, features: rawIslandGridFeatures });
   }
 }
 
@@ -5217,7 +5185,7 @@ export function setGridLayerVisibility(
   };
 
   const dsoVisible = dsoMode !== "off";
-  const gspDemandVisible = dsoMode === "demand" && rawGspRegionFeatures.length > 0;
+  const gspDemandVisible = dsoMode === "gsp_demand" && rawGspRegionFeatures.length > 0;
   if (gbActive && gspDemandVisible && gspRegionsSourceDirty) {
     flushGspRegionsSource(map);
   }
