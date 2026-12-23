@@ -1424,6 +1424,12 @@ function setViewMode(mode) {
   }
 
   syncHeaderSubtitle();
+  if (mode === "europe") {
+    const euMs = Date.parse(state.europeLiveData?.updated_utc || "");
+    if (!state.europeLiveData || !Number.isFinite(euMs) || Date.now() - euMs > 3 * 60 * 1000) {
+      refreshEuropeSnapshot();
+    }
+  }
   if (state.mapLoaded) {
     const isGb = state.viewMode === "gb";
     setGridLayerVisibility(map, { ...state.gridLayers, gbActive: isGb });
@@ -2252,7 +2258,26 @@ async function applyBrowserLiveUpgrade(forceDirect = false) {
   }
 }
 
+window.__regioOnEuropeData = (eu) => {
+  if (!eu || !eu.zones) return;
+  state.europeLiveData = state.liveData ? syncLiveIrelandFlow(eu, state.liveData) : eu;
+  if (state.viewMode === "europe") {
+    syncHeaderSubtitle();
+    syncUI();
+  } else if (state.mapLoaded) {
+    updateEuropeLiveData(map, state.europeLiveData, state.euLayers.mode);
+  }
+};
+
 async function refreshEuropeSnapshot() {
+  if (typeof window.AndroidBridge?.refreshEuropeLive === "function") {
+    try {
+      window.AndroidBridge.refreshEuropeLive();
+      return;
+    } catch {
+      // fall through to relative fetch
+    }
+  }
   try {
     const resp = await fetch(`${EUROPE_LIVE_URL}?t=${Date.now()}`, { cache: "no-store" });
     if (!resp.ok) return;
@@ -2294,6 +2319,19 @@ async function loadLiveData(forceDirect = false) {
     }
     if (euRes && euRes.zones) {
       state.europeLiveData = euRes;
+    } else if (typeof window.AndroidBridge?.getCachedEuropeJson === "function") {
+      try {
+        const cachedEuStr = window.AndroidBridge.getCachedEuropeJson();
+        if (cachedEuStr) {
+          const parsedEu = JSON.parse(cachedEuStr);
+          if (parsedEu && parsedEu.zones) state.europeLiveData = parsedEu;
+        }
+      } catch {
+        // ignore corrupt cache
+      }
+      if (typeof window.AndroidBridge?.refreshEuropeLive === "function") {
+        window.AndroidBridge.refreshEuropeLive();
+      }
     }
 
     let data = null;

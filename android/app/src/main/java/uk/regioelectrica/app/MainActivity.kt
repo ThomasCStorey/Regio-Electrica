@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var lastStatusBarTopDp: Float = 0f
     private var lastNavBarBottomDp: Float = 0f
     private val widgetExecutor = Executors.newSingleThreadExecutor()
+    private val europeExecutor = Executors.newSingleThreadExecutor()
 
     private val locationPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -363,6 +364,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun dispatchEuropeData(jsonStr: String) {
+        val quoted = JSONObject.quote(jsonStr)
+        val js = "window.__regioOnEuropeData && window.__regioOnEuropeData(JSON.parse($quoted));"
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(js, null)
+            }
+        }
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun onThemeChanged(themeName: String) {
@@ -397,6 +408,20 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun getCachedLiveJson(): String {
             return GridTelemetryStore.loadCachedLiveJson(applicationContext) ?: ""
+        }
+
+        @JavascriptInterface
+        fun getCachedEuropeJson(): String {
+            return EuropeApiClient.loadCachedEuropeJson(applicationContext) ?: ""
+        }
+
+        @JavascriptInterface
+        fun refreshEuropeLive() {
+            europeExecutor.execute {
+                EuropeApiClient.fetchLive(applicationContext) { jsonStr ->
+                    dispatchEuropeData(jsonStr)
+                }
+            }
         }
 
         @JavascriptInterface
